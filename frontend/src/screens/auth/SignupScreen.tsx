@@ -1,6 +1,7 @@
 //sign up screen
 import React, { useState } from "react";
 import { StyleSheet, Text, View, Pressable } from "react-native";
+
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AuthStackParams } from "../../navigation/types";
 
@@ -11,19 +12,31 @@ import { authStyles } from "../../styles/authStyles";
 type SignupScreenProps = NativeStackScreenProps<AuthStackParams, "Signup">;
 
 export default function SignupScreen({ navigation }: SignupScreenProps) {
-  const [username, setUsername] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-//add simple error checking later for inputs
+  const [confirmPassword, setConfirmPassword] = useState("");
+//add simple error checking later for inputs, make sure email format has @.com .. 
+//show error before submitting sign up
+//add astericks for mandatory fields on login and sign up
+//enter password twice 
 //add error checking later for if username or email already exists
 //post request to create new user in the database
+//first name, last name instead of just name
   const handleSignup = async () => {
-  try {
+    if (password !== confirmPassword){
+      console.log("Passwords do not match");
+      return;
+    }
+ 
+    try {
     const res = await fetch("http://127.0.0.1:8000/auth/signup", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        username,
+        first_name: firstName,
+        last_name: lastName,
         email,
         password,
       }),
@@ -50,13 +63,20 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
       <View style={authStyles.card}>
         <Text style={authStyles.header}>Create account</Text>
 
-        <TextField
-          label="Username"
-          value={username}
-          onChangeText={setUsername}
-          placeholder="Choose a username"
+         <TextField
+          label="First Name"
+          value={firstName}
+          onChangeText={setFirstName}
+          placeholder="Enter your first name"
         />
 
+        <TextField
+          label="Last Name"
+          value={lastName}
+          onChangeText={setLastName}
+          placeholder="Enter your last name"
+        />
+        
         <TextField
           label="Email"
           value={email}
@@ -69,6 +89,14 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
           value={password}
           onChangeText={setPassword}
           placeholder="Create a password"
+          secureTextEntry
+        />
+
+        <TextField
+          label="Confirm Password"
+          value={confirmPassword}
+          onChangeText={setConfirmPassword}
+          placeholder="Re-enter your password"
           secureTextEntry
         />
 

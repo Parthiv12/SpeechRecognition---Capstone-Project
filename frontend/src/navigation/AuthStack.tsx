@@ -8,7 +8,7 @@ import LoginScreen from  "../screens/auth/LoginScreen"
 import SignupScreen from "../screens/auth/SignupScreen";
 //after we implement the forgot username and password screens:
 //import ForgotPasswordScreen from "../screens/auth/ForgotPasswordScreen";
-//import ForgotUsernameScreen from "../screens/auth/ForgotUsernameScreen";
+
 
 const Stack = createNativeStackNavigator<AuthStackParams>();
 

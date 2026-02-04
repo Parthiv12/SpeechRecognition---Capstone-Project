@@ -1,8 +1,10 @@
 //Log in screen
 import React, { useState } from "react";
 import { StyleSheet, Text, View, Pressable } from "react-native";
+
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AuthStackParams } from "../../navigation/types";
+
 import TextField from "../../components/TextField";
 import PrimaryButton from "../../components/PrimaryButton";
 import { authStyles } from "../../styles/authStyles";
@@ -10,7 +12,7 @@ import { authStyles } from "../../styles/authStyles";
 type LoginScreenProps = NativeStackScreenProps<AuthStackParams, "Login">;
 
 export default function LoginScreen({ navigation }: LoginScreenProps) {
-  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
   //post request to backend to verify credentials 
@@ -20,7 +22,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        username,
+        email,
         password,
       }),
     });
@@ -47,10 +49,10 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
         <Text style={authStyles.header}>Welcome back</Text>
 
         <TextField
-          label="Username"
-          value={username}
-          onChangeText={setUsername}
-          placeholder="Enter your username"
+          label="Email"
+          value={email}
+          onChangeText={setEmail}
+          placeholder="Enter your email"
         />
 
         <TextField
@@ -62,10 +64,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
         />
 
         <View style={loginStyles.row}>
-          <Pressable onPress={() => console.log("ForgotUsername")}>   {/* replace and make navigatable when we complete the forgot username and password screen */}
-            <Text style={authStyles.link}>Forgot username?</Text>
-          </Pressable>
-          <Pressable onPress={() => console.log("ForgotPassword")}> 
+          <Pressable onPress={() => console.log("ForgotPassword")}>    {/* replace and make navigatable when we complete password screen */}
             <Text style={authStyles.link}>Forgot password?</Text>
           </Pressable>
         </View>
@@ -92,6 +91,6 @@ const loginStyles = StyleSheet.create({
   row: {
     marginTop: 2,
     flexDirection: "row",
-    justifyContent: "space-between",
+    justifyContent: "flex-end",
   },
 });
