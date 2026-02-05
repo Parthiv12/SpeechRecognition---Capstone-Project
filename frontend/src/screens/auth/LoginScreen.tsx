@@ -64,7 +64,8 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
         />
 
         <View style={loginStyles.row}>
-          <Pressable onPress={() => console.log("ForgotPassword")}>    {/* replace and make navigatable when we complete password screen */}
+          {/* replace and make navigatable when we complete password screen */}
+          <Pressable onPress={() => console.log("ForgotPassword")}>
             <Text style={authStyles.link}>Forgot password?</Text>
           </Pressable>
         </View>
