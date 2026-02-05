@@ -72,6 +72,15 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
 
         <PrimaryButton title="Log In" onPress={handleLogin} />
 
+        {/* DEV ONLY, REMOVE LATER: Quick login button for testing */}
+        <Pressable
+         style={{ marginTop: 12, alignSelf: "center"}}
+         onPress={() => navigation.navigate("Dashboard")}
+        >
+          <Text style={authStyles.link}>Quick Login (Dev Only)</Text>
+        </Pressable>
+
+
         <View style={authStyles.footerRow}>
           <Text style={authStyles.footerText}>Don't have an account? </Text>
           <Pressable onPress={() => navigation.navigate("Signup")}>
