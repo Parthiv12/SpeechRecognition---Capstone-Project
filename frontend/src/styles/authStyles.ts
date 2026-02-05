@@ -9,10 +9,29 @@ export const authStyles = StyleSheet.create({
     backgroundColor: "#F6F8FF",
   },
 
+  logoContainer: {
+    alignItems: "center",
+    marginBottom: 16,
+  },
+
+  logo: {
+    width: 120,
+    height: 120,
+    marginBottom: 10,
+  },
+
+  tagLine: {
+    marginTop:4,
+    fontSize: 14,
+    color: "#666",
+    marginBottom: 10,
+  },
+
   appTitle: {
     fontSize: 24,
     fontWeight: "700",
     textAlign: "center",
+    marginTop: -30,
   },
 
   card: {
@@ -46,4 +65,7 @@ export const authStyles = StyleSheet.create({
   footerText: {
     color: "#444",
   },
+  scrollContent: {
+    flexGrow: 1,
+  }
 });
