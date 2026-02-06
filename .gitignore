@@ -1,0 +1,5 @@
+venv
+database_access.txt
+db_testing.py
+backend/.env
+__pycache__/
