@@ -1,9 +1,12 @@
 //Log in screen
-import React, { useMemo, useState } from "react";
-import { StyleSheet, Image, Text, View, Pressable } from "react-native";
-
+import React, { useState } from "react";
+import { StyleSheet, Text, View, Pressable } from "react-native";
+import ACCESS_TOKEN from "../../api";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AuthStackParams } from "../../navigation/types";
+import { REFRESH_TOKEN } from "../../constants";
+import * as SecureStore from "expo-secure-store";
+
 
 import TextField from "../../components/TextField";
 import PrimaryButton from "../../components/PrimaryButton";
@@ -75,7 +78,11 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
 
     const data = await res.json();
     console.log("Login success:", data);
-    // add code later to navigate to the dashboardScreen.tsx and load the user data when login is successful
+    await SecureStore.setItemAsync(ACCESS_TOKEN, data.access_token);
+    await SecureStore.setItemAsync(REFRESH_TOKEN, data.refresh_token);
+    
+
+    // add code later to navigate to the dashboardScreen.tsx and load the user data
   } catch (err) {
     console.log("Login error:", err);
   }
