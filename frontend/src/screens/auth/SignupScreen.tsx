@@ -113,4 +113,3 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
     </View>
   );
 }
-

@@ -5,6 +5,8 @@ import ACCESS_TOKEN from "../../api";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AuthStackParams } from "../../navigation/types";
 import { REFRESH_TOKEN } from "../../constants";
+import * as SecureStore from "expo-secure-store";
+
 
 import TextField from "../../components/TextField";
 import PrimaryButton from "../../components/PrimaryButton";
@@ -76,15 +78,6 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
         </View>
 
         <PrimaryButton title="Log In" onPress={handleLogin} />
-
-        {/* DEV ONLY, REMOVE LATER: Quick login button for testing */}
-        <Pressable
-         style={{ marginTop: 12, alignSelf: "center"}}
-         onPress={() => navigation.navigate("Dashboard")}
-        >
-          <Text style={authStyles.link}>Quick Login (Dev Only)</Text>
-        </Pressable>
-
 
         <View style={authStyles.footerRow}>
           <Text style={authStyles.footerText}>Don't have an account? </Text>
