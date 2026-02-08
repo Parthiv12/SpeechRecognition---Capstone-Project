@@ -23,7 +23,7 @@ class UserRegistrationService:
         password = self.__hash_pass()
         conn = get_conn()
         try:
-            with conn.cursor as cursor:
+            with conn.cursor() as cursor:
                 cursor.execute(
                     "INSERT INTO users (email, pass, first_name, last_name) VALUES (%s, %s, %s, %s)",
                     (

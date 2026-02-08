@@ -8,6 +8,7 @@ type PrimaryButtonProps = {
   onPress: () => void;
 };
 
+//to trigger the primary action on the screen
 export default function PrimaryButton({ title, onPress }: PrimaryButtonProps) {
   return (
     <Pressable style={styles.button} onPress={onPress}>
