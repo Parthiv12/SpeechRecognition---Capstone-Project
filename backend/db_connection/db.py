@@ -10,7 +10,7 @@ pool = SimpleConnectionPool(
     host="localhost",
     port=5432,
     dbname="speechmatch_db",
-    user="ariq",
+    user=os.environ['DB_USER'],
     password=os.environ["DB_PASS"]
 )
 
