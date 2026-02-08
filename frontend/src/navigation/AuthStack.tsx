@@ -3,13 +3,11 @@
 import React from "react";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 
-import type { AuthStackParams } from "./types";
+import type { AuthStackParams } from "../navigation/types";
 import LoginScreen from  "../screens/auth/LoginScreen"
 import SignupScreen from "../screens/auth/SignupScreen";
-import DashboardScreen from "../screens/dashboard/dashboardScreen";
 //after we implement the forgot username and password screens:
 //import ForgotPasswordScreen from "../screens/auth/ForgotPasswordScreen";
-
 
 const Stack = createNativeStackNavigator<AuthStackParams>();
 
@@ -17,8 +15,7 @@ export default function AuthStack(){
     return(
         <Stack.Navigator screenOptions={{ headerShown: false}}>
         <Stack.Screen name="Login" component={LoginScreen} />
-        <Stack.Screen name="Signup" component={SignupScreen} />
-        <Stack.Screen name="Dashboard" component={DashboardScreen} />    
+        <Stack.Screen name="Signup" component={SignupScreen} />    
         </Stack.Navigator>
     )
 }
