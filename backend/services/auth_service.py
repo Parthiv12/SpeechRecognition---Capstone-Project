@@ -9,8 +9,8 @@ conn = psycopg2.connect(
     host="localhost",
     port=5432,
     dbname="speechmatch_db",
-    user="ariq",
-    password=os.environ["db_pass"]
+    user="postgres",
+    password=os.environ["DB_PASSWORD"]
 )
 
 cursor = conn.cursor()
