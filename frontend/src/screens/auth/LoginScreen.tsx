@@ -1,20 +1,22 @@
 //Log in screen
-import React, { useState } from "react";
-import { StyleSheet, Text, View, Pressable } from "react-native";
-import ACCESS_TOKEN from "../../api";
+import React, { useMemo, useState } from "react";
+import { StyleSheet, Text, View, Pressable, Image } from "react-native";
+
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AuthStackParams } from "../../navigation/types";
-import { REFRESH_TOKEN } from "../../constants";
-import * as SecureStore from "expo-secure-store";
 
+import * as SecureStore from "expo-secure-store";
 
 import TextField from "../../components/TextField";
 import PrimaryButton from "../../components/PrimaryButton";
 import { authStyles } from "../../styles/authStyles";
 
 import { validateEmail, validateLoginPassword } from "./validation";
+
 import { TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+
+import { ACCESS_TOKEN, REFRESH_TOKEN } from "../../constants";
 
 type LoginScreenProps = NativeStackScreenProps<AuthStackParams, "Login">;
 
