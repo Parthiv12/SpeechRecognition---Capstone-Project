@@ -3,5 +3,6 @@
 export type AuthStackParams = {
     Login: undefined; //maybe add prefilled username later?
     Signup: undefined;
-    //ForgotPassword : undefined; for when we implement the forgot password screen
+    ForgotPassword : undefined; 
+    Dashboard: undefined;
 }

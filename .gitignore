@@ -48,3 +48,7 @@ backend/.env
 # Virtual environments
 venv/
 .venv/
+
+# Python
+__pycache__/
+*.py[cod]
