@@ -1,5 +1,6 @@
-//This is the sign up screen. Functions for validation are on the validation.ts file. Styles shared between 
-//log in and sign up are on the authStyles.ts file. 
+//This is the sign up screen by Sarah.
+// Functions for validation are on the validation.ts file. Styles shared between 
+//log in and sign up styles are on the authStyles.ts file. 
 import React, { useMemo, useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, View, Text, Image, Pressable } from "react-native";
 
@@ -83,9 +84,9 @@ const handleSignup = async () => {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        first_name: firstName,
-        last_name: lastName,
-        email: email,
+        first_name: firstName.trim(),
+        last_name: lastName.trim(),
+        email: email.trim().toLowerCase(),
         password: password,
         pass2: confirmPassword
       }),
@@ -173,7 +174,7 @@ const handleSignup = async () => {
           rightIcon={
             <TouchableOpacity onPress={() => setShowPassword((v) => !v)}>
               <Ionicons
-                name={showPassword ? "eye-off" : "eye"}
+                name={showPassword ? "eye" : "eye-off"}
                 size={20}
                 color="#6B7280"
               />
@@ -194,7 +195,7 @@ const handleSignup = async () => {
           rightIcon={
             <TouchableOpacity onPress={() => setShowConfirmPassword((v) => !v)}>
               <Ionicons
-                name={showConfirmPassword ? "eye-off" : "eye"}
+                name={showConfirmPassword ? "eye" : "eye-off"}
                 size={20}
                 color="#6B7280"
               />

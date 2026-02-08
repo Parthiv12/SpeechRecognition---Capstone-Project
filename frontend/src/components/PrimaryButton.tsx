@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, Text } from "react-native";
 type PrimaryButtonProps = {
   title: string;
   onPress: () => void;
+  disabled?: boolean; //added this to make it quicker to disable buttons
 };
 
 //to trigger the primary action on the screen
