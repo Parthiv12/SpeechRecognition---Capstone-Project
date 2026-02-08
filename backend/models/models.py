@@ -20,7 +20,6 @@ class RegistrationResponse(BaseModel):
 class Login(BaseModel):
     email: str
     password: str
-    name: str
 
 class GetUser(BaseModel):
     name: str

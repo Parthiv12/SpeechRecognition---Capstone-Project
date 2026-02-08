@@ -1,19 +1,10 @@
-import psycopg2
+from db_connection.db import *
 from psycopg2.errors import UniqueViolation
 import bcrypt
 from models.token import *
 from models.models import *
 from fastapi import HTTPException, status
 
-conn = psycopg2.connect(
-    host="localhost",
-    port=5432,
-    dbname="speechmatch_db",
-    user="ariq",
-    password=os.environ["db_pass"]
-)
-
-cursor = conn.cursor()
 
 class UserRegistrationService:
     def __init__(self, user):
@@ -30,23 +21,27 @@ class UserRegistrationService:
 
     def  __register(self):
         password = self.__hash_pass()
+        conn = get_conn()
         try:
-            cursor.execute(
-                "INSERT INTO users (email, pass, first_name, last_name) VALUES (%s, %s, %s, %s)",
-                (
-                    self.__user.email.lower(),
-                    password,
-                    self.__user.first_name,
-                    self.__user.last_name
+            with conn.cursor as cursor:
+                cursor.execute(
+                    "INSERT INTO users (email, pass, first_name, last_name) VALUES (%s, %s, %s, %s)",
+                    (
+                        self.__user.email.lower(),
+                        password,
+                        self.__user.first_name,
+                        self.__user.last_name
+                    )
                 )
-            )
-            conn.commit()
+                conn.commit()
         except UniqueViolation:
             conn.rollback()
             return 2
         except Exception as e:
             conn.rollback()
             return e
+        finally:
+            release_conn(conn)
         return 1
 
 class UserLoginService:
@@ -57,26 +52,31 @@ class UserLoginService:
         return self.__check_pass()
 
     def __check_pass(self):
+        conn = get_conn()
         try:
-            cursor.execute(
-                "SELECT pass, first_name, id FROM users WHERE email = %s;",
-                (self.__user.email.lower(),)
-            )
-            hashed_pass, first_name, user_id = cursor.fetchone()
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    "SELECT pass, first_name, id FROM users WHERE email = %s",
+                    (self.__user.email.lower(),)
+                )
+                hashed_pass, first_name, user_id = cursor.fetchone()
+        
+            if bcrypt.checkpw(self.__user.password.strip().encode("utf-8"), bytes(hashed_pass)):
+                access_token = CreateToken.create_access_token(
+                    data={"sub": str(user_id)}
+                )
+                refresh_token = CreateToken.create_refresh_token(
+                    data={"sub": str(user_id)}
+                )
+                return {
+                    "access_token": access_token,
+                    "refresh_token": refresh_token,
+                    "token_type": "bearer"
+                }
         except Exception:
             return None
-        if bcrypt.checkpw(self.__user.password.strip().encode("utf-8"), bytes(hashed_pass)):
-            access_token = CreateToken.create_access_token(
-                data={"sub": str(user_id)}
-            )
-            refresh_token = CreateToken.create_refresh_token(
-                data={"sub": str(user_id)}
-            )
-            return {
-                "access_token": access_token,
-                "refresh_token": refresh_token,
-                "token_type": "bearer"
-            }
+        finally:
+            release_conn(conn)
         return None
 
 class RefreshService:
@@ -110,24 +110,29 @@ class CurrentUserService:
         return self.__current_user()
 
     def __current_user(self):
-        try:
-            payload = jwt.decode(self.__token, os.environ['SECRET_KEY'], algorithms=[os.environ['ALGORITHM']])
-            id: str = payload.get("sub")
-            if id is None:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="User not found"
-                )
-            #Call from redis eventually
-            cursor.execute(
-                "SELECT first_name FROM users WHERE id = %s;",
-                (id,)
+        
+        payload = jwt.decode(self.__token, os.environ['SECRET_KEY'], algorithms=[os.environ['ALGORITHM']])
+        id: str = payload.get("sub")
+        if id is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="User not found"
             )
-            first_name = cursor.fetchone()[0]
-            return GetUser(name=first_name)
+        #Call from redis eventually
+        conn = get_conn()
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    "SELECT first_name FROM users WHERE id = %s",
+                    (id,)
+                )
+                first_name = cursor.fetchone()[0]
+                return GetUser(name=first_name)
         except Exception:
             raise HTTPException( 
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Not authenticated"    
             )
+        finally:
+            release_conn(conn)
                 
