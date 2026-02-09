@@ -1,13 +1,3 @@
-<<<<<<< HEAD
-//Log in screen
-import React, { useMemo, useState } from "react";
-import { StyleSheet, Text, View, Pressable, Image } from "react-native";
-
-import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import type { AuthStackParams } from "../../navigation/types";
-
-import * as SecureStore from "expo-secure-store";
-=======
 //Log in screen by Sarah
 //log in and sign up styles are on the authStyles.ts file. 
 import React, { useMemo, useState } from "react";
@@ -19,7 +9,6 @@ import * as SecureStore from "expo-secure-store";
 
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AuthStackParams } from "../../navigation/types";
->>>>>>> sarah-test-2
 
 import TextField from "../../components/TextField";
 import PrimaryButton from "../../components/PrimaryButton";
@@ -30,7 +19,7 @@ import { validateEmail, validateLoginPassword } from "./validation";
 import { TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
-import { ACCESS_TOKEN, REFRESH_TOKEN } from "../../constants";
+//import { ACCESS_TOKEN, REFRESH_TOKEN } from "../../constants"; --uncomment this
 
 type LoginScreenProps = NativeStackScreenProps<AuthStackParams, "Login">;
 
