@@ -13,7 +13,7 @@ const passwordRegex = new RegExp(
 
 //for log in validation
 export function validateLoginPassword(value: string): string | null {
-  if (!value) return "Password is required";
+  if (!value) return "A password is required";
   return null;
 }
 
@@ -40,16 +40,16 @@ export function validateLastName(value: string): string | null {
 
 export function validateEmail(value: string): string | null {
   const v = value.trim();
-  if (!v) return "Email is required";
-  if (!emailRegex.test(v)) return "Enter a valid email format";
+  if (!v) return "An email is required";
+  if (!emailRegex.test(v)) return "Enter a valid email format with @.com";
   return null;
 }
 
 export function validatePassword(value: string): string | null {
-  if (!value) return "Password is required";
-  if (value.includes(" ")) return "Password cannot contain spaces";
+  if (!value) return "A password is required";
+  if (value.includes(" ")) return "The password cannot contain spaces";
   if (value.length < PASS_MIN || value.length > PASS_MAX)
-    return `Password must be ${PASS_MIN}-${PASS_MAX} characters`;
+    return `The password must be ${PASS_MIN}-${PASS_MAX} characters`;
   if (!passwordRegex.test(value))
     return "Needs upper, lower, number, and special character";
   return null;
