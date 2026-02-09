@@ -16,7 +16,9 @@ class UserRegistrationService:
     def __hash_pass(self):
         salt = bcrypt.gensalt()
         password = self.__user.password.strip().encode("utf-8")
-        hashed = bcrypt.hashpw(password, salt)
+        #hashed = bcrypt.hashpw(password, salt)
+        #return hashed
+        hashed = bcrypt.hashpw(password, salt).decode("utf-8")
         return hashed
 
     def  __register(self):
@@ -60,8 +62,9 @@ class UserLoginService:
                     (self.__user.email.lower(),)
                 )
                 hashed_pass, first_name, user_id = cursor.fetchone()
-        
-            if bcrypt.checkpw(self.__user.password.strip().encode("utf-8"), bytes(hashed_pass)):
+                                                         #hashed pass is a string not raw bites
+            #if bcrypt.checkpw(self.__user.password.strip().encode("utf-8"), bytes(hashed_pass)):
+            if bcrypt.checkpw(self.__user.password.strip().encode("utf-8"), hashed_pass.encode("utf-8")):
                 access_token = CreateToken.create_access_token(
                     data={"sub": str(user_id)}
                 )
@@ -73,7 +76,10 @@ class UserLoginService:
                     "refresh_token": refresh_token,
                     "token_type": "bearer"
                 }
-        except Exception:
+       # except Exception:
+       #     return None
+        except Exception as e: #to see how log in error was happening
+            print("LOGIN ERRORL", repr(e))
             return None
         finally:
             release_conn(conn)
