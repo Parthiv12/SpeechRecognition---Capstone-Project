@@ -1,5 +1,4 @@
-//dashboard when the user logs in, empty for now
-//add character limit for passages, and show changes in character number live
+//dashboard screen by Angelo
 import React, { useMemo } from "react";
 import { View, Text, Pressable, FlatList, StyleSheet } from "react-native";
 

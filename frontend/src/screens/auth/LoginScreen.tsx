@@ -1,11 +1,14 @@
-//Log in screen
+//Log in screen by Sarah
+//log in and sign up styles are on the authStyles.ts file. 
 import React, { useMemo, useState } from "react";
-import { StyleSheet, Text, View, Pressable, Image } from "react-native";
+import { KeyboardAvoidingView, Platform, StyleSheet, Text, View, Pressable, Image } from "react-native";
+
+//import ACCESS_TOKEN from "../../api";    --uncomment this line
+import { REFRESH_TOKEN } from "../../constants";
+import * as SecureStore from "expo-secure-store";
 
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AuthStackParams } from "../../navigation/types";
-
-import * as SecureStore from "expo-secure-store";
 
 import TextField from "../../components/TextField";
 import PrimaryButton from "../../components/PrimaryButton";
@@ -16,7 +19,7 @@ import { validateEmail, validateLoginPassword } from "./validation";
 import { TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
-import { ACCESS_TOKEN, REFRESH_TOKEN } from "../../constants";
+//import { ACCESS_TOKEN, REFRESH_TOKEN } from "../../constants"; --uncomment this
 
 type LoginScreenProps = NativeStackScreenProps<AuthStackParams, "Login">;
 
@@ -80,10 +83,8 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
 
     const data = await res.json();
     console.log("Login success:", data);
-    await SecureStore.setItemAsync(ACCESS_TOKEN, data.access_token);
-    await SecureStore.setItemAsync(REFRESH_TOKEN, data.refresh_token);
-    
-
+    //await SecureStore.setItemAsync(ACCESS_TOKEN, data.access_token);     --uncomment this line
+    //await SecureStore.setItemAsync(REFRESH_TOKEN, data.refresh_token);   --uncomment this line
     // add code later to navigate to the dashboardScreen.tsx and load the user data
   } catch (err) {
     console.log("Login error:", err);
@@ -91,6 +92,11 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
 };
 //screen contents
   return (
+  //slides the screen up so IOS keyboard doesn't block the text fields when typing
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior={Platform.OS == "ios" ? "padding" : undefined}
+    >
     <View style={authStyles.container}>
       <View style={authStyles.logoContainer}>
         <Image
@@ -128,7 +134,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
           rightIcon={
             <TouchableOpacity onPress={() => setShowPassword((v) => !v)}>
               <Ionicons
-                name={showPassword ? "eye-off" : "eye"}
+                name={showPassword ? "eye" : "eye-off"}
                 size={20}
                 color="#6B7280"
               />
@@ -138,7 +144,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
         <FieldError msg={touched.password ? errors.password : null} />
 
         <View style={loginStyles.row}>
-          <Pressable onPress={() => console.log("ForgotPassword")}>   
+          <Pressable onPress={() => navigation.navigate("ForgotPassword")}>   
             <Text style={authStyles.link}>Forgot password?</Text>
           </Pressable>
         </View>
@@ -153,6 +159,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
         </View>
       </View>
     </View>
+  </KeyboardAvoidingView>
   );
 }
 //style that isn't in the sign up screen
