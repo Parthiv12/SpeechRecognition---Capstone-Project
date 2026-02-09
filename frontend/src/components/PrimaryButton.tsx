@@ -10,9 +10,13 @@ type PrimaryButtonProps = {
 };
 
 //to trigger the primary action on the screen
-export default function PrimaryButton({ title, onPress }: PrimaryButtonProps) {
+export default function PrimaryButton({ title, onPress, disabled }: PrimaryButtonProps) {
   return (
-    <Pressable style={styles.button} onPress={onPress}>
+    <Pressable style={[
+      styles.button, 
+      disabled && styles.disabledButton 
+    ]} 
+    onPress={onPress}>
       <Text style={styles.text}>{title}</Text>
     </Pressable>
   );
@@ -27,7 +31,11 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginTop: 8,
   },
-
+  
+  disabledButton: {
+  opacity: 0.6,
+  },
+  
   //button text style
   text: { color: "#fff", fontSize: 16, fontWeight: "600" },
 });
