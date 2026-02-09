@@ -2,7 +2,7 @@
 // Functions for validation are on the validation.ts file. Styles shared between 
 //log in and sign up styles are on the authStyles.ts file. 
 import React, { useMemo, useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, View, Text, Image, Pressable } from "react-native";
+import { Alert, KeyboardAvoidingView, Platform, ScrollView, View, Text, Image, Pressable } from "react-native";
 
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AuthStackParams } from "../../navigation/types";
@@ -75,12 +75,20 @@ const handleSignup = async () => {
     });
 
     if (hasError) {
-      console.log("Fix errors before signing up.");
+      console.log("Fix validation errors before signing up.");
       return;
     }
 
     try {
-    const res = await fetch("http://127.0.0.1:8000/auth/register", {
+    const API_URL = process.env.EXPO_PUBLIC_API_URL;
+    if (!API_URL) {
+      throw new Error("API URL not configured, double check your frontend/.env");
+    }
+    //const res = await fetch("http://127.0.0.1:8000/auth/register", {
+    //instead of hard-coding the backend URL port, make the app
+    //read it dynamically from each persons frontend/.env file. 
+    //fixed what may have been the problem on our own set ups -sarah
+    const res = await fetch(`${API_URL}/auth/register`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -99,7 +107,13 @@ const handleSignup = async () => {
     const data = await res.json();
     console.log("Signup success:", data);
 
-    navigation.navigate("Login");
+    Alert.alert(
+      "Account created",
+      "Your account was created successfully. Please log in.",
+      [{ text: "OK", onPress: () => navigation.navigate("Login") }]
+    );
+
+    //navigation.navigate("Login");
   } catch (err) {
     console.log("Signup error:", err);
   }
