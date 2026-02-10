@@ -11,6 +11,8 @@ type TextFieldProps = {
   secureTextEntry?: boolean;
 
   rightIcon?: React.ReactNode; //password visibility toggle
+  required?: boolean;          // for *
+  labelRight?: React.ReactNode;  //info icon for password conditions
 };
 
 export default function TextField({
@@ -20,10 +22,22 @@ export default function TextField({
   placeholder,
   secureTextEntry,
   rightIcon,
+  required,
+  labelRight,
 }: TextFieldProps) {
   return (
     <View style={styles.wrapper}>
-      <Text style={styles.label}>{label}</Text>
+      <View style={styles.labelRow}>
+      <View style={styles.labelInline}>
+        <Text style={styles.label}>
+        {label}
+        {required ? <Text style={styles.required}>*</Text> : null}
+        </Text>
+       
+        {labelRight ? <View style={styles.inlineIcon}>{labelRight}</View> : null}
+        </View>
+      </View>
+
       <View style={styles.inputContainer}>
       <TextInput
         value={value}
@@ -36,10 +50,9 @@ export default function TextField({
       />
       {rightIcon ? (
         <View style={styles.rightIcon}>
-            {rightIcon}
-        </View>
+            {rightIcon}</View>
       ) : null}
-    </View>
+     </View>
     </View>
   );
 }
@@ -49,12 +62,32 @@ const styles = StyleSheet.create({
  wrapper: { 
     marginBottom: 14 
     },
-  
+ 
+  labelRow: {
+    //flexDirection: "row",
+    //alignItems: "center",
+    //justifyContent: "space-between",
+    marginBottom: 6,
+  },
+ 
+  labelInline: {
+  flexDirection: "row",
+  alignItems: "center", 
+  },
+
+  inlineIcon: {
+  marginLeft: 4,
+  },
+
  label: { 
-    marginBottom: 6, 
+    //marginBottom: 6, 
     fontSize: 14, 
     color: "#4B5563" 
     },
+  
+   required: {
+    color: "#324969",
+  },
 
  inputContainer: {
     flexDirection: "row",

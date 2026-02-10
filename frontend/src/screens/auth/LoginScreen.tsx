@@ -128,6 +128,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
 
         <TextField
           label="Email"
+          required
           value={email}
           onChangeText={(text) => {
             setEmail(text);
@@ -139,6 +140,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
 
         <TextField
           label="Password"
+          required
           value={password}
           onChangeText={(text) => {
             setPassword(text);
