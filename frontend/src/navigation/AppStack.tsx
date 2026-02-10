@@ -1,1 +1,2 @@
-//nav within application for logged in users
+//navigation within the app after login/signup
+//AppStack.tsx

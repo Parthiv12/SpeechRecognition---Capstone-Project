@@ -2,7 +2,7 @@
 // Functions for validation are on the validation.ts file. Styles shared between 
 //log in and sign up styles are on the authStyles.ts file. 
 import React, { useMemo, useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, View, Text, Image, Pressable } from "react-native";
+import { Alert, KeyboardAvoidingView, Platform, ScrollView, View, Text, Image, Pressable } from "react-native";
 
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AuthStackParams } from "../../navigation/types";
@@ -30,7 +30,8 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
   //For toggling password visibility 
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  
+  const [showPasswordInfo, setShowPasswordInfo] = useState(false); //for info icon
+
   //to track if the user interacted with the field yet, for field errors
   const [touched, setTouched] = useState({
     firstName: false,
@@ -65,6 +66,7 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
 //TO DO: add astericks for mandatory fields on login and sign up
 //TO DO: wait to add email exists check until backend is set up, easier for live errors
 const handleSignup = async () => {
+
   
     setTouched({
       firstName: true,
@@ -75,12 +77,20 @@ const handleSignup = async () => {
     });
 
     if (hasError) {
-      console.log("Fix errors before signing up.");
+      console.log("Fix validation errors before signing up.");
       return;
     }
 
     try {
-    const res = await fetch("http://127.0.0.1:8000/auth/register", {
+    const API_URL = process.env.EXPO_PUBLIC_API_URL;
+    if (!API_URL) {
+      throw new Error("API URL not configured, double check your frontend/.env");
+    }
+    //const res = await fetch("http://127.0.0.1:8000/auth/register", {
+    //instead of hard-coding the backend URL port, make the app
+    //read it dynamically from each persons frontend/.env file. 
+    //fixed what may have been the problem on our own set ups -sarah
+    const res = await fetch(`${API_URL}/auth/register`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -99,7 +109,13 @@ const handleSignup = async () => {
     const data = await res.json();
     console.log("Signup success:", data);
 
-    navigation.navigate("Login");
+    Alert.alert(
+      "Account created",
+      "Your account was created successfully. Please log in.",
+      [{ text: "OK", onPress: () => navigation.navigate("Login") }]
+    );
+
+    //navigation.navigate("Login");
   } catch (err) {
     console.log("Signup error:", err);
   }
@@ -131,6 +147,7 @@ const handleSignup = async () => {
         <Text style={authStyles.header}>Create account</Text> 
          <TextField
           label="First Name"
+          required
           value={firstName}
           onChangeText={(text) => {
             setFirstName(text);
@@ -142,6 +159,7 @@ const handleSignup = async () => {
         
         <TextField
           label="Last Name"
+          required
           value={lastName}
           onChangeText={(text) => {
             setLastName(text);
@@ -153,6 +171,7 @@ const handleSignup = async () => {
 
         <TextField
           label="Email"
+          required
           value={email}
           onChangeText={(text) => {
             setEmail(text);
@@ -164,9 +183,18 @@ const handleSignup = async () => {
 
         <TextField
           label="Password"
+          required
+          labelRight={
+            <TouchableOpacity 
+            onPress={() => setShowPasswordInfo((v) => !v)} 
+            hitSlop={10}>
+              <Ionicons name="information-circle-outline" size={16} color="#6B7280" />
+            </TouchableOpacity>
+          }
           value={password}
           onChangeText={(text) => {
             setPassword(text);
+            setShowPasswordInfo(false);
             if (!touched.password) setTouched((p) => ({ ...p, password: true})); 
           }} 
           placeholder="Create a password"
@@ -181,10 +209,36 @@ const handleSignup = async () => {
             </TouchableOpacity>
           }
         />
+        {showPasswordInfo && (
+          <Pressable
+            onPress={() => setShowPasswordInfo(false)}
+            style={{
+              backgroundColor: "#F9FAFB",
+              borderWidth: 1,
+              borderColor: "#D1D5DB",
+              borderRadius: 10,
+              padding: 10,
+              marginTop: 4,
+              marginBottom: 8,
+              borderLeftWidth: 3,
+              borderLeftColor: "#6B7280",
+            }}
+          >
+           <Text style={{ fontSize: 12, color: "#374151", lineHeight: 18 }}>
+            • 8–20 characters{"\n"}
+            • At least 1 uppercase letter{"\n"}
+            • At least 1 lowercase letter{"\n"}
+            • At least 1 number{"\n"}
+            • At least 1 special character{"\n"}
+            • No spaces
+           </Text>
+         </Pressable>
+        )}
         <FieldError msg={touched.password ? errors.password : null} />
 
         <TextField
           label="Confirm Password"
+          required
           value={confirmPassword}
           onChangeText={(text) => {
             setConfirmPassword(text);

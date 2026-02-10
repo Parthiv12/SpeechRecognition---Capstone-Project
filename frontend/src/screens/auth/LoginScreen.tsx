@@ -3,8 +3,8 @@
 import React, { useMemo, useState } from "react";
 import { KeyboardAvoidingView, Platform, StyleSheet, Text, View, Pressable, Image } from "react-native";
 
-//import ACCESS_TOKEN from "../../api";    --uncomment this line
-import { REFRESH_TOKEN } from "../../constants";
+//import ACCESS_TOKEN from "../../api";  -was this a mistake? there was no ACCESS_TOKEN in /frontend/src/api
+import { ACCESS_TOKEN, REFRESH_TOKEN } from "../../constants"; //but there is in constants.ts
 import * as SecureStore from "expo-secure-store";
 
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
@@ -43,6 +43,9 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
         password: validateLoginPassword(password),
       };
     }, [email, password]);
+
+  //Tracking if the user is logging in
+  const [isLoading, setIsLoading] = useState(false);
   
   //The user can't submit if there's an error
   const hasError = !!errors.email || !!errors.password;
@@ -66,9 +69,17 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
       console.log("Fix errors before logging in.");
       return;
     }
+    //start loading the "logging in" text on the log in button
+    setIsLoading(true);
 
     try {
-    const res = await fetch("http://127.0.0.1:8000/auth/login", {
+    const API_URL = process.env.EXPO_PUBLIC_API_URL;
+    if (!API_URL) {
+      throw new Error("API URL not configured, double check your frontend/.env");
+    }
+  
+    const res = await fetch(`${API_URL}/auth/login`, { //make it dynamic
+    //const res = await fetch("http://127.0.0.1:8000/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -83,11 +94,18 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
 
     const data = await res.json();
     console.log("Login success:", data);
-    //await SecureStore.setItemAsync(ACCESS_TOKEN, data.access_token);     --uncomment this line
-    //await SecureStore.setItemAsync(REFRESH_TOKEN, data.refresh_token);   --uncomment this line
-    // add code later to navigate to the dashboardScreen.tsx and load the user data
+
+    await SecureStore.setItemAsync(ACCESS_TOKEN, data.access_token);     
+    await SecureStore.setItemAsync(REFRESH_TOKEN, data.refresh_token);   
+    // for now we are using "replace" not navigate, so the user cant just click
+    // back and go back to log in without signing out
+    // until we load user info and have a log out option:
+    navigation.replace("Dashboard");
   } catch (err) {
     console.log("Login error:", err);
+  } finally {
+    //stop loading the "logging in" state
+    setIsLoading(false);
   }
 };
 //screen contents
@@ -113,6 +131,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
 
         <TextField
           label="Email"
+          required
           value={email}
           onChangeText={(text) => {
             setEmail(text);
@@ -124,6 +143,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
 
         <TextField
           label="Password"
+          required
           value={password}
           onChangeText={(text) => {
             setPassword(text);
@@ -149,7 +169,10 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
           </Pressable>
         </View>
 
-        <PrimaryButton title="Log In" onPress={handleLogin} />
+        <PrimaryButton title={isLoading ? "Logging in..." : "Log In"} //dynamic label
+         onPress={handleLogin} 
+         disabled={isLoading}
+         />
 
         <View style={authStyles.footerRow}>
           <Text style={authStyles.footerText}>Don't have an account? </Text>
