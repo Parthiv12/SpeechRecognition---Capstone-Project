@@ -86,6 +86,7 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
 
           <TextField
             label="Email"
+            required
             value={email}
             onChangeText={(text) => {
               setEmail(text);
