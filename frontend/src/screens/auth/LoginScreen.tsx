@@ -74,6 +74,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
 
     try {
     const API_URL = process.env.EXPO_PUBLIC_API_URL;
+    console.log("yo look here", API_URL);
     if (!API_URL) {
       throw new Error("API URL not configured, double check your frontend/.env");
     }
