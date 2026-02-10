@@ -112,6 +112,11 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
   []
 );
 
+// Calculate total passages across all sessions for the Progress Analytics screen
+const totalPassages = useMemo(() => {
+  return sessions.reduce((sum, s) => sum + s.passagesCount, 0);
+}, [sessions]);
+
   /**
    * These values are calculated from the sessions list for the top 3 stat cards.
    * - avg = average of all session average scores
@@ -190,26 +195,39 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
       <Text style={styles.headerTitle}>Dashboard</Text>
       <Text style={dashboardStyles.subtitle}>Track your progress and practice</Text>
 
-      {/* Top stat cards row */}
+      {/* Top stat cards row and pressable for the progress analytics*/}
       <View style={[dashboardStyles.row, { marginTop: 18 }]}>
-        <View style={[dashboardStyles.card, styles.statCard]}>
+        <Pressable
+        onPress={() =>
+          navigation.navigate("ProgressAnalytics", {
+            overallAvgScore: stats.avg,
+            totalPassages,
+          })
+        }
+        style={({ pressed }) => [
+          dashboardStyles.card,
+          styles.statCard,
+          pressed && { opacity: 0.92 },
+        ]}
+        >
           <Text style={styles.statIcon}>📊</Text>
           <Text style={styles.statValue}>{stats.avg}%</Text>
           <Text style={styles.statLabel}>Avg Score</Text>
-        </View>
+          </Pressable>
+          
+          <View style={[dashboardStyles.card, styles.statCard]}>
+            <Text style={styles.statIcon}>🕒</Text>
+            <Text style={styles.statValue}>{stats.count}</Text>
+            <Text style={styles.statLabel}>Sessions</Text>
+            </View>
+            
+            <View style={[dashboardStyles.card, styles.statCard]}>
+              <Text style={styles.statIcon}>🏆</Text>
+              <Text style={styles.statValue}>{stats.best}%</Text>
+              <Text style={styles.statLabel}>Best</Text>
+              </View>
+              </View>
 
-        <View style={[dashboardStyles.card, styles.statCard]}>
-          <Text style={styles.statIcon}>🕒</Text>
-          <Text style={styles.statValue}>{stats.count}</Text>
-          <Text style={styles.statLabel}>Sessions</Text>
-        </View>
-
-        <View style={[dashboardStyles.card, styles.statCard]}>
-          <Text style={styles.statIcon}>🏆</Text>
-          <Text style={styles.statValue}>{stats.best}%</Text>
-          <Text style={styles.statLabel}>Best</Text>
-        </View>
-      </View>
 
       {/* Start new session button (we'll hook this up later) */}
       <Pressable style={styles.startBtn}>
