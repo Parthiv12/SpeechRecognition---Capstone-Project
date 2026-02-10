@@ -10,6 +10,8 @@ import type { AuthStackParams, PracticeSession } from "../../navigation/types";
 
 import { dashboardStyles } from "../../styles/dashboardStyles";
 
+import { Ionicons } from "@expo/vector-icons"; //for profile icon
+
 type DashboardScreenProps = NativeStackScreenProps<AuthStackParams, "Dashboard">;
 
 export default function DashboardScreen({ navigation }: DashboardScreenProps) {
@@ -192,8 +194,21 @@ const totalPassages = useMemo(() => {
   return (
     <View style={dashboardStyles.container}>
       {/* Header text at the top */}
-      <Text style={styles.headerTitle}>Dashboard</Text>
-      <Text style={dashboardStyles.subtitle}>Track your progress and practice</Text>
+      <View style={styles.blueHeader}>
+      <View style={styles.headerRow}>
+        <View>
+           <Text style={styles.headerTitle}>Dashboard</Text>
+           <Text style={dashboardStyles.subtitle}>Track your progress and practice</Text>
+        </View>
+
+        <Pressable
+          onPress={() => navigation.navigate("ProfileSettings")}
+          style={({ pressed }) => [styles.profileButton, pressed && { opacity: 0.85 }]}
+        >
+          <Ionicons name="person" size={34} color="#fff" />
+        </Pressable>
+      </View>
+      </View>
 
       {/* Top stat cards row and pressable for the progress analytics*/}
       <View style={[dashboardStyles.row, { marginTop: 18 }]}>
@@ -265,7 +280,36 @@ function scoreColor(score: number) {
 
 const styles = StyleSheet.create({
   // Header
-  headerTitle: { fontSize: 28, fontWeight: "800", color: "#111" },
+  headerTitle: { fontSize: 28, fontWeight: "800", color: "#fff" },
+
+  //added styles for blue header and profile icon -Sarah
+  blueHeader: {
+   backgroundColor: "#2F5BFF",
+   paddingTop: 70,          // matches your old container paddingTop
+   paddingBottom: 22,
+   paddingHorizontal: 18,
+   borderBottomLeftRadius: 28,
+   borderBottomRightRadius: 28,
+  },
+
+// NEW: header row layout (title/subtitle left, icon right)
+  headerRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+
+// NEW: subtitle style for blue header
+  headerSubtitle: {
+    marginTop: 6,
+    fontSize: 14,
+    color: "#E0E7FF",
+    fontWeight: "600",
+  },
+
+  profileButton: {
+    padding: 4,
+  },
 
   // Stat cards
   statCard: { flex: 1, alignItems: "center", paddingVertical: 16 },
