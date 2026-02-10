@@ -1,12 +1,13 @@
 // AuthStack.tsx
 import React from "react";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import { Pressable, Text } from "react-native";
 
 import type { AuthStackParams } from "./types";
 import LoginScreen from "../screens/auth/LoginScreen";
 import SignupScreen from "../screens/auth/SignupScreen";
 import ForgotPasswordScreen from "../screens/auth/ForgotPasswordScreen";
-import DashboardScreen from "../screens/dashboard/dashboardScreen";
+import DashboardScreen from "../screens/dashboard/DashboardScreen";
 import ProfileSettingsScreen from "../screens/dashboard/ProfileSettingsScreen";
 import SessionDetailsScreen from "../screens/dashboard/SessionDetailsScreen";
 import LibraryScreen from "../screens/library/LibraryScreen";
@@ -29,9 +30,55 @@ export default function AuthStack() {
       <Stack.Screen name="ProfileSettings" component={ProfileSettingsScreen} options={{ headerShown: false }} />
 
       {/* Library screens */}
-      <Stack.Screen name="Library" component={LibraryScreen} options={{ headerShown: false }} />
-      <Stack.Screen name="UploadCustom" component={UploadCustomScreen} options={{ headerShown: false }} />
-      <Stack.Screen name="PassageDetail" component={PassageDetailScreen} options={{ headerShown: false }} />
+      {/* The Library, UploadCustom, and PassageDetail screens will show a header with a back button to return to the Dashboard */}
+      <Stack.Screen
+      name="Library"
+      component={LibraryScreen}
+      options={({ navigation }) => ({
+      headerShown: true,
+      title: "Select Passage",
+      headerLeft: () => (
+      <Pressable
+      onPress={() => navigation.popToTop()}
+      style={{ paddingHorizontal: 8 }}
+      >
+        <Text style={{ fontSize: 16 }}>← Back</Text>
+        </Pressable>
+        ),
+      })}
+      />
+      <Stack.Screen
+      name="UploadCustom"
+      component={UploadCustomScreen}
+      options={({ navigation }) => ({
+      headerShown: true,
+      title: "Upload Custom",
+      headerLeft: () => (
+      <Pressable
+      onPress={() => navigation.popToTop()}
+      style={{ paddingHorizontal: 8 }}
+      >
+        <Text style={{ fontSize: 16 }}>← Back</Text>
+        </Pressable>
+        ),
+      })}
+      />
+      <Stack.Screen
+      name="PassageDetail"
+      component={PassageDetailScreen}
+      options={({ navigation }) => ({
+      headerShown: true,
+      title: "Passage Details",
+      headerLeft: () => (
+      <Pressable
+      onPress={() => navigation.popToTop()}
+      style={{ paddingHorizontal: 8 }}
+      >
+        <Text style={{ fontSize: 16 }}>← Back</Text>
+        </Pressable>
+        ),
+      })}
+      />
 
       {/* SessionDetails SHOULD show header */}
       <Stack.Screen
@@ -43,6 +90,7 @@ export default function AuthStack() {
           headerBackTitle: "Back",
         }}
       />
+      {/* ProgressAnalytics SHOULD show header */}
       <Stack.Screen
         name="ProgressAnalytics"
         component={ProgressAnalyticsScreen}

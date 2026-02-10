@@ -229,8 +229,12 @@ const totalPassages = useMemo(() => {
               </View>
 
 
-      {/* Start new session button (we'll hook this up later) */}
-      <Pressable style={styles.startBtn}>
+      {/* Start new session button */}
+      <Pressable 
+        style={styles.startBtn}
+        onPress={() => 
+          navigation.navigate("Library")}
+      >
         <Text style={styles.startBtnText}>+  Start New Session</Text>
       </Pressable>
 
