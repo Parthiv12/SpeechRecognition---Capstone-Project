@@ -1,9 +1,9 @@
 from typing import Union
 from fastapi import FastAPI, HTTPException, status, Depends
 from fastapi.security import OAuth2PasswordBearer
-from services.auth_service import *
-from routers import auth
-from models.models import *
+from backend.services.auth_service import *
+from backend.routers import auth, email
+from backend.models.models import *
 from fastapi.middleware.cors import CORSMiddleware
 
 
@@ -25,6 +25,7 @@ app.add_middleware(
 )
 
 app.include_router(auth.router, prefix='/auth')
+app.include_router(email.router, prefix='')
 
 #Testing home page (need jwt auth)
 #Move this code later

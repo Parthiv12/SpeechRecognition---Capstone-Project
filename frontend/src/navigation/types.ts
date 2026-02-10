@@ -36,6 +36,17 @@ export type AuthStackParams = {
   Signup: undefined;
   ForgotPassword: undefined;
   Dashboard: undefined;
+  ProfileSettings: undefined;
+  Library: undefined;
+  UploadCustom: undefined;
+  PassageDetail: {
+    passageId: string;
+    title: string;
+    languageCode: string;
+    difficulty: "easy" | "medium" | "hard";
+    excerpt: string;
+    fullText: string;
+  };
 
   // tap a session -> details
   SessionDetails: { session: PracticeSession };
