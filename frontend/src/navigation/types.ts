@@ -42,4 +42,9 @@ export type AuthStackParams = {
 
   // tap a session -> details
   SessionDetails: { session: PracticeSession };
+
+  ProgressAnalytics: {
+    overallAvgScore: number;
+    totalPassages: number;
+  }
 };
