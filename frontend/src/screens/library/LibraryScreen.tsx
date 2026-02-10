@@ -119,16 +119,17 @@ export default function LibraryScreen({ navigation }: LibraryScreenProps) {
         styles.passageCard,
         pressed && styles.passageCardPressed,
       ]}
-      onPress={() => {
-        navigation.navigate("PassageDetail", {
-          passageId: item.id,
-          title: item.title,
-          languageCode: item.languageCode,
-          difficulty: item.difficulty,
-          excerpt: item.excerpt,
-          fullText: item.fullText || item.excerpt,
-        });
-      }}
+      onPress={() => navigation.navigate("RecordingScreen")}
+      //onPress={() => {
+        //navigation.navigate("PassageDetail", {  
+          //passageId: item.id,
+          //title: item.title,
+          //languageCode: item.languageCode,
+          //difficulty: item.difficulty,
+          //excerpt: item.excerpt,
+          //fullText: item.fullText || item.excerpt,
+      //   });
+     //  }}
     >
       <View style={styles.passageHeader}>
         <Text style={styles.passageTitle}>{item.title}</Text>

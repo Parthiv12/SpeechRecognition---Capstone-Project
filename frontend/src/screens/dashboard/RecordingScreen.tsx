@@ -8,10 +8,7 @@ import { AuthStackParams, WordStatus } from '../../navigation/types';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-type UploadCustomScreenProps = NativeStackScreenProps<
-    AuthStackParams,
-    "RecordingScreen"
->;
+type UploadCustomScreenProps = NativeStackScreenProps< AuthStackParams, "RecordingScreen">;
 
 
 
