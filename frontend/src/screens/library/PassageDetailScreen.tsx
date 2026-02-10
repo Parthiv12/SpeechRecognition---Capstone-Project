@@ -22,14 +22,6 @@ export default function PassageDetailScreen({
 
   return (
     <ScrollView style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <Pressable onPress={() => navigation.goBack()}>
-          <Text style={styles.backButton}>← Back</Text>
-        </Pressable>
-        <Text style={styles.headerTitle}>{title}</Text>
-      </View>
-
       {/* Passage Info */}
       <View style={styles.infoSection}>
         <View style={styles.badgeRow}>

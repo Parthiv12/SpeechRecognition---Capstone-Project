@@ -30,7 +30,7 @@ export default function AuthStack() {
       <Stack.Screen name="ProfileSettings" component={ProfileSettingsScreen} options={{ headerShown: false }} />
 
       {/* Library screens */}
-      {/* Both the Library and UploadCustom screens will show a header with a back button to return to the Dashboard */}
+      {/* The Library, UploadCustom, and PassageDetail screens will show a header with a back button to return to the Dashboard */}
       <Stack.Screen
       name="Library"
       component={LibraryScreen}
@@ -63,7 +63,22 @@ export default function AuthStack() {
         ),
       })}
       />
-      <Stack.Screen name="PassageDetail" component={PassageDetailScreen} options={{ headerShown: false }} />
+      <Stack.Screen
+      name="PassageDetail"
+      component={PassageDetailScreen}
+      options={({ navigation }) => ({
+      headerShown: true,
+      title: "Passage Details",
+      headerLeft: () => (
+      <Pressable
+      onPress={() => navigation.popToTop()}
+      style={{ paddingHorizontal: 8 }}
+      >
+        <Text style={{ fontSize: 16 }}>← Back</Text>
+        </Pressable>
+        ),
+      })}
+      />
 
       {/* SessionDetails SHOULD show header */}
       <Stack.Screen
