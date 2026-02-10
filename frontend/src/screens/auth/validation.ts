@@ -41,7 +41,7 @@ export function validateLastName(value: string): string | null {
 export function validateEmail(value: string): string | null {
   const v = value.trim();
   if (!v) return "An email is required";
-  if (!emailRegex.test(v)) return "Enter a valid email format with @.com";
+  if (!emailRegex.test(v)) return "Enter a valid email address (e.g. name@example.com)";
   return null;
 }
 
