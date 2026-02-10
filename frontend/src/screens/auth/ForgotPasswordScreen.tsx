@@ -46,8 +46,13 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
 
     try {
       setIsSubmitting(true);
-      //future backend route
-      await fetch("http://127.0.0.1:8000/auth/forgot-password", {
+
+      const API_URL = process.env.EXPO_PUBLIC_API_URL;
+      if (!API_URL) {
+        throw new Error("API URL not configured, double check your frontend/.env");
+      }
+      //replaced hard coded URL
+      await fetch(`${API_URL}/auth/forgot-password`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: emailFinal }),
