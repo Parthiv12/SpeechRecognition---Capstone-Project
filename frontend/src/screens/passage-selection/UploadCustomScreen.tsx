@@ -118,7 +118,7 @@ export default function UploadCustomScreen({
 
         {/* Reference Audio */}
         <View style={styles.formGroup}>
-          <Text style={styles.label}>Reference Audio (Optional)</Text>
+          <Text style={styles.label}>Reference Audio</Text>
           <Pressable
             style={styles.uploadArea}
             onPress={handleAudioUpload}

@@ -192,22 +192,18 @@ export default function ProfileSettingsScreen({
               <Text style={styles.saveButtonText}>Save Changes</Text>
             </Pressable>
 
-            {/* Danger Zone Divider */}
             <View style={styles.divider}>
               <View style={styles.dividerLine} />
-              <Text style={styles.dividerText}>Danger Zone</Text>
               <View style={styles.dividerLine} />
             </View>
 
             {/* Delete Account Button */}
             <Pressable style={styles.deleteButton} onPress={handleDeleteAccount}>
-              <Text style={styles.deleteIcon}>🗑</Text>
               <Text style={styles.deleteButtonText}>Delete Account</Text>
             </Pressable>
 
             {/* Sign Out Button */}
             <Pressable style={styles.signOutButton} onPress={handleSignOut}>
-              <Text style={styles.signOutIcon}>🚪</Text>
               <Text style={styles.signOutButtonText}>Sign Out</Text>
             </Pressable>
 
