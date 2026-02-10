@@ -39,6 +39,14 @@ export type AuthStackParams = {
   ProfileSettings: undefined;
   Library: undefined;
   UploadCustom: undefined;
+  PassageDetail: {
+    passageId: string;
+    title: string;
+    languageCode: string;
+    difficulty: "easy" | "medium" | "hard";
+    excerpt: string;
+    fullText: string;
+  };
 
   // tap a session -> details
   SessionDetails: { session: PracticeSession };
