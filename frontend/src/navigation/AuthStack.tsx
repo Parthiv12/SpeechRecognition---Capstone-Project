@@ -43,6 +43,7 @@ export default function AuthStack() {
           headerBackTitle: "Back",
         }}
       />
+      {/* ProgressAnalytics SHOULD show header */}
       <Stack.Screen
         name="ProgressAnalytics"
         component={ProgressAnalyticsScreen}
