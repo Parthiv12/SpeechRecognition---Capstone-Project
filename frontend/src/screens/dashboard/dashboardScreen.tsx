@@ -112,6 +112,7 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
   []
 );
 
+// Calculate total passages across all sessions for the Progress Analytics screen
 const totalPassages = useMemo(() => {
   return sessions.reduce((sum, s) => sum + s.passagesCount, 0);
 }, [sessions]);
