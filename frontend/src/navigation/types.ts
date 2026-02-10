@@ -1,4 +1,3 @@
-//This file is to indicate that no data is passed between navigation through log in and sign up
 //navigation/types.ts
 
 export type WordStatus = "correct" | "mispronounced" | "skipped" | "timing" | "added";
@@ -39,6 +38,9 @@ export type AuthStackParams = {
   ProfileSettings: undefined;
   Library: undefined;
   UploadCustom: undefined;
+
+  RecordingScreen: undefined;
+
   PassageDetail: {
     passageId: string;
     title: string;

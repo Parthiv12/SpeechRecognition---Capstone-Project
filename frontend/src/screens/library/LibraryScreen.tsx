@@ -119,16 +119,17 @@ export default function LibraryScreen({ navigation }: LibraryScreenProps) {
         styles.passageCard,
         pressed && styles.passageCardPressed,
       ]}
-      onPress={() => {
-        navigation.navigate("PassageDetail", {
-          passageId: item.id,
-          title: item.title,
-          languageCode: item.languageCode,
-          difficulty: item.difficulty,
-          excerpt: item.excerpt,
-          fullText: item.fullText || item.excerpt,
-        });
-      }}
+      onPress={() => navigation.navigate("RecordingScreen")}
+      //onPress={() => {
+        //navigation.navigate("PassageDetail", {  
+          //passageId: item.id,
+          //title: item.title,
+          //languageCode: item.languageCode,
+          //difficulty: item.difficulty,
+          //excerpt: item.excerpt,
+          //fullText: item.fullText || item.excerpt,
+      //   });
+     //  }}
     >
       <View style={styles.passageHeader}>
         <Text style={styles.passageTitle}>{item.title}</Text>
@@ -158,10 +159,10 @@ export default function LibraryScreen({ navigation }: LibraryScreenProps) {
     <View style={styles.container}>
       <View style={styles.buttonRow}>
         <Pressable style={[styles.topButton, styles.activeButton]}>
-          <Text style={styles.topButtonText}>📚 Library</Text>
+          <Text style={styles.topButtonText}> Library</Text>
         </Pressable>
         <Pressable style={styles.topButton} onPress={() => navigation.navigate("UploadCustom")}>
-          <Text style={styles.topButtonText}>⬆ Upload Custom</Text>
+          <Text style={styles.topButtonText}> Upload Custom</Text>
         </Pressable>
       </View>
 
@@ -232,7 +233,7 @@ const styles = StyleSheet.create({
     color: "#007AFF",
   },
   activeButton: {
-    backgroundColor: "#007AFF",
+    backgroundColor: "#fff",
     borderColor: "#007AFF",
   },
   listContent: {
