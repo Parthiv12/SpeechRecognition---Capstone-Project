@@ -1,8 +1,5 @@
 //styles for dashboard based on authStyles.ts
-<<<<<<< HEAD
-=======
 //This file was coded by Angelo
->>>>>>> sarah-test-2
 import { StyleSheet } from "react-native";
 
 export const dashboardStyles = StyleSheet.create({
