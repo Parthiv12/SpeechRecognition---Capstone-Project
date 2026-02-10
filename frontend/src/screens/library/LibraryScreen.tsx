@@ -156,15 +156,6 @@ export default function LibraryScreen({ navigation }: LibraryScreenProps) {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <Pressable
-          style={styles.backButton}
-          onPress={() => navigation.goBack()}
-        >
-          <Text style={styles.backButtonText}>← Select Passage</Text>
-        </Pressable>
-      </View>
-
       <View style={styles.buttonRow}>
         <Pressable style={[styles.topButton, styles.activeButton]}>
           <Text style={styles.topButtonText}>📚 Library</Text>

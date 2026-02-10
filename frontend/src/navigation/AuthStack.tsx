@@ -1,6 +1,7 @@
 // AuthStack.tsx
 import React from "react";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import { Pressable, Text } from "react-native";
 
 import type { AuthStackParams } from "./types";
 import LoginScreen from "../screens/auth/LoginScreen";
@@ -29,8 +30,39 @@ export default function AuthStack() {
       <Stack.Screen name="ProfileSettings" component={ProfileSettingsScreen} options={{ headerShown: false }} />
 
       {/* Library screens */}
-      <Stack.Screen name="Library" component={LibraryScreen} options={{ headerShown: false }} />
-      <Stack.Screen name="UploadCustom" component={UploadCustomScreen} options={{ headerShown: false }} />
+      {/* Both the Library and UploadCustom screens will show a header with a back button to return to the Dashboard */}
+      <Stack.Screen
+      name="Library"
+      component={LibraryScreen}
+      options={({ navigation }) => ({
+      headerShown: true,
+      title: "Select Passage",
+      headerLeft: () => (
+      <Pressable
+      onPress={() => navigation.popToTop()}
+      style={{ paddingHorizontal: 8 }}
+      >
+        <Text style={{ fontSize: 16 }}>← Back</Text>
+        </Pressable>
+        ),
+      })}
+      />
+      <Stack.Screen
+      name="UploadCustom"
+      component={UploadCustomScreen}
+      options={({ navigation }) => ({
+      headerShown: true,
+      title: "Upload Custom",
+      headerLeft: () => (
+      <Pressable
+      onPress={() => navigation.popToTop()}
+      style={{ paddingHorizontal: 8 }}
+      >
+        <Text style={{ fontSize: 16 }}>← Back</Text>
+        </Pressable>
+        ),
+      })}
+      />
       <Stack.Screen name="PassageDetail" component={PassageDetailScreen} options={{ headerShown: false }} />
 
       {/* SessionDetails SHOULD show header */}

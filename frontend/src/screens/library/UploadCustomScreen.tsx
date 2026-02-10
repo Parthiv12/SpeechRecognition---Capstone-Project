@@ -53,13 +53,6 @@ export default function UploadCustomScreen({
 
   return (
     <View style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <Pressable onPress={() => navigation.goBack()}>
-          <Text style={styles.backButton}>← Select Passage</Text>
-        </Pressable>
-      </View>
-
       {/* Tab buttons */}
       <View style={styles.buttonRow}>
         <Pressable style={styles.topButton} onPress={() => navigation.goBack()}>
@@ -104,7 +97,7 @@ export default function UploadCustomScreen({
 
         {/* Reference Audio */}
         <View style={styles.formGroup}>
-          <Text style={styles.label}>Reference Audio (Optional)</Text>
+          <Text style={styles.label}>Reference Audio</Text>
           <Pressable style={styles.uploadArea} onPress={handleAudioUpload}>
             <View style={styles.uploadContent}>
               <Text style={styles.uploadIcon}>⬆</Text>
