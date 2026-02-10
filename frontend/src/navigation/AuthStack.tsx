@@ -6,7 +6,7 @@ import type { AuthStackParams } from "./types";
 import LoginScreen from "../screens/auth/LoginScreen";
 import SignupScreen from "../screens/auth/SignupScreen";
 import ForgotPasswordScreen from "../screens/auth/ForgotPasswordScreen";
-import DashboardScreen from "../screens/dashboard/dashboardScreen";
+import DashboardScreen from "../screens/dashboard/DashboardScreen";
 import ProfileSettingsScreen from "../screens/dashboard/ProfileSettingsScreen";
 import SessionDetailsScreen from "../screens/dashboard/SessionDetailsScreen";
 import LibraryScreen from "../screens/library/LibraryScreen";
