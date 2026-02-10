@@ -1,24 +1,37 @@
-//This is the navigation for auth flows
-//A stack based navigator is used to make the nav go forwards and backwards
+// AuthStack.tsx
 import React from "react";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 
 import type { AuthStackParams } from "./types";
-import LoginScreen from  "../screens/auth/LoginScreen"
+import LoginScreen from "../screens/auth/LoginScreen";
 import SignupScreen from "../screens/auth/SignupScreen";
-import DashboardScreen from "../screens/dashboard/dashboardScreen";
-//after we implement the forgot username and password screens:
-//import ForgotPasswordScreen from "../screens/auth/ForgotPasswordScreen";
-
+import ForgotPasswordScreen from "../screens/auth/ForgotPasswordScreen";
+import DashboardScreen from "../screens/dashboard/DashboardScreen";
+import SessionDetailsScreen from "../screens/dashboard/SessionDetailsScreen";
 
 const Stack = createNativeStackNavigator<AuthStackParams>();
 
-export default function AuthStack(){
-    return(
-        <Stack.Navigator screenOptions={{ headerShown: false}}>
-        <Stack.Screen name="Login" component={LoginScreen} />
-        <Stack.Screen name="Signup" component={SignupScreen} />
-        <Stack.Screen name="Dashboard" component={DashboardScreen} />    
-        </Stack.Navigator>
-    )
+export default function AuthStack() {
+  return (
+    <Stack.Navigator>
+      {/* Hide header for the auth screens */}
+      <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="Signup" component={SignupScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} options={{ headerShown: false }} />
+
+      {/* Dashboard already has header */}
+      <Stack.Screen name="Dashboard" component={DashboardScreen} options={{ headerShown: false }} />
+
+      {/* SessionDetails SHOULD show header */}
+      <Stack.Screen
+        name="SessionDetails"
+        component={SessionDetailsScreen}
+        options={{
+          headerShown: true,
+          title: "Session Details",
+          headerBackTitle: "Back",
+        }}
+      />
+    </Stack.Navigator>
+  );
 }

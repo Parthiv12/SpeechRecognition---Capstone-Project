@@ -1,6 +1,8 @@
-//sign up screen
-import React, { useState } from "react";
-import { StyleSheet, Text, View, Pressable } from "react-native";
+//This is the sign up screen by Sarah.
+// Functions for validation are on the validation.ts file. Styles shared between 
+//log in and sign up styles are on the authStyles.ts file. 
+import React, { useMemo, useState } from "react";
+import { Alert, KeyboardAvoidingView, Platform, ScrollView, View, Text, Image, Pressable } from "react-native";
 
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AuthStackParams } from "../../navigation/types";
@@ -8,6 +10,13 @@ import type { AuthStackParams } from "../../navigation/types";
 import TextField from "../../components/TextField";
 import PrimaryButton from "../../components/PrimaryButton";
 import { authStyles } from "../../styles/authStyles";
+
+import {validateFirstName, validateLastName, validateEmail, 
+        validatePassword, validateConfirmPassword,}
+        from "./validation";
+
+import { TouchableOpacity } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 
 type SignupScreenProps = NativeStackScreenProps<AuthStackParams, "Signup">;
 
@@ -17,28 +26,79 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-//add simple error checking later for inputs, make sure email format has @.com .. 
-//show error before submitting sign up
-//add astericks for mandatory fields on login and sign up
-//enter password twice 
-//add error checking later for if username or email already exists
-//post request to create new user in the database
-//first name, last name instead of just name
-  const handleSignup = async () => {
-    if (password !== confirmPassword){
-      console.log("Passwords do not match");
+
+  //For toggling password visibility 
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [showPasswordInfo, setShowPasswordInfo] = useState(false); //for info icon
+
+  //to track if the user interacted with the field yet, for field errors
+  const [touched, setTouched] = useState({
+    firstName: false,
+    lastName: false,
+    email: false,
+    password: false,
+    confirmPassword: false,
+  });
+
+  //for the live field validation
+  const errors = useMemo(() => {
+    return{
+      firstName: validateFirstName(firstName),
+      lastName: validateLastName(lastName),
+      email: validateEmail(email),
+      password: validatePassword(password),
+      confirmPassword: validateConfirmPassword(password, confirmPassword),
+    };
+  }, [firstName, lastName, email, password, confirmPassword]);
+
+  //User can't submit if there's any error
+  const hasError =
+    !!errors.firstName || !!errors.lastName || !!errors.email ||
+    !!errors.password || !!errors.confirmPassword;
+
+  const FieldError = ({ msg }: { msg: string | null}) =>
+    msg ? (
+      <Text style ={{ marginTop: -6, marginBottom: 10, fontSize: 12, color: "#B00020"}}>
+        {msg}
+      </Text>
+    ) : null;
+//TO DO: add astericks for mandatory fields on login and sign up
+//TO DO: wait to add email exists check until backend is set up, easier for live errors
+const handleSignup = async () => {
+
+  
+    setTouched({
+      firstName: true,
+      lastName: true,
+      email: true,
+      password: true,
+      confirmPassword: true,
+    });
+
+    if (hasError) {
+      console.log("Fix validation errors before signing up.");
       return;
     }
- 
+
     try {
-    const res = await fetch("http://127.0.0.1:8000/auth/signup", {
+    const API_URL = process.env.EXPO_PUBLIC_API_URL;
+    if (!API_URL) {
+      throw new Error("API URL not configured, double check your frontend/.env");
+    }
+    //const res = await fetch("http://127.0.0.1:8000/auth/register", {
+    //instead of hard-coding the backend URL port, make the app
+    //read it dynamically from each persons frontend/.env file. 
+    //fixed what may have been the problem on our own set ups -sarah
+    const res = await fetch(`${API_URL}/auth/register`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        first_name: firstName,
-        last_name: lastName,
-        email,
-        password,
+        first_name: firstName.trim(),
+        last_name: lastName.trim(),
+        email: email.trim().toLowerCase(),
+        password: password,
+        pass2: confirmPassword
       }),
     });
 
@@ -49,56 +109,154 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
     const data = await res.json();
     console.log("Signup success:", data);
 
-    navigation.navigate("Login");
+    Alert.alert(
+      "Account created",
+      "Your account was created successfully. Please log in.",
+      [{ text: "OK", onPress: () => navigation.navigate("Login") }]
+    );
+
+    //navigation.navigate("Login");
   } catch (err) {
     console.log("Signup error:", err);
   }
 };
 //screen contents
   return (
+  //slides the screen up so IOS keyboard doesn't block the text fields when typing
+  <KeyboardAvoidingView
+    style={{ flex: 1 }}
+    behavior={Platform.OS == "ios" ? "padding" : undefined}
+  >
+    <ScrollView
+      contentContainerStyle={authStyles.scrollContent}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+      >
     <View style={authStyles.container}>
-       {/* TODO: Add our logo above the title */}
-      <Text style={authStyles.appTitle}>SpeechMatch</Text>
+       <View style={authStyles.logoContainer}>
+        <Image
+        source={require("../../../assets/SpeechMatchLogo.png")}
+        style={authStyles.logo}
+        resizeMode="contain"
+        />
+        <Text style={authStyles.appTitle}>SpeechMatch</Text>
+        <Text style={authStyles.tagLine}>Practice your pronounciation</Text>
+       </View>
 
       <View style={authStyles.card}>
-        <Text style={authStyles.header}>Create account</Text>
-
+        <Text style={authStyles.header}>Create account</Text> 
          <TextField
           label="First Name"
+          required
           value={firstName}
-          onChangeText={setFirstName}
+          onChangeText={(text) => {
+            setFirstName(text);
+            if (!touched.firstName) setTouched((p) => ({ ...p, firstName: true})); 
+          }}
           placeholder="Enter your first name"
         />
-
-        <TextField
-          label="Last Name"
-          value={lastName}
-          onChangeText={setLastName}
-          placeholder="Enter your last name"
-        />
+        <FieldError msg={touched.firstName ? errors.firstName : null} />
         
         <TextField
+          label="Last Name"
+          required
+          value={lastName}
+          onChangeText={(text) => {
+            setLastName(text);
+            if (!touched.lastName) setTouched((p) => ({ ...p, lastName: true})); 
+          }}
+          placeholder="Enter your last name"
+        />
+        <FieldError msg={touched.lastName ? errors.lastName : null} />
+
+        <TextField
           label="Email"
+          required
           value={email}
-          onChangeText={setEmail}
+          onChangeText={(text) => {
+            setEmail(text);
+            if (!touched.email) setTouched((p) => ({ ...p, email: true}));
+          }}
           placeholder="Enter your email"
         />
+        <FieldError msg={touched.email ? errors.email : null} />
 
         <TextField
           label="Password"
+          required
+          labelRight={
+            <TouchableOpacity 
+            onPress={() => setShowPasswordInfo((v) => !v)} 
+            hitSlop={10}>
+              <Ionicons name="information-circle-outline" size={16} color="#6B7280" />
+            </TouchableOpacity>
+          }
           value={password}
-          onChangeText={setPassword}
+          onChangeText={(text) => {
+            setPassword(text);
+            setShowPasswordInfo(false);
+            if (!touched.password) setTouched((p) => ({ ...p, password: true})); 
+          }} 
           placeholder="Create a password"
-          secureTextEntry
+          secureTextEntry={!showPassword}  
+          rightIcon={
+            <TouchableOpacity onPress={() => setShowPassword((v) => !v)}>
+              <Ionicons
+                name={showPassword ? "eye" : "eye-off"}
+                size={20}
+                color="#6B7280"
+              />
+            </TouchableOpacity>
+          }
         />
+        {showPasswordInfo && (
+          <Pressable
+            onPress={() => setShowPasswordInfo(false)}
+            style={{
+              backgroundColor: "#F9FAFB",
+              borderWidth: 1,
+              borderColor: "#D1D5DB",
+              borderRadius: 10,
+              padding: 10,
+              marginTop: 4,
+              marginBottom: 8,
+              borderLeftWidth: 3,
+              borderLeftColor: "#6B7280",
+            }}
+          >
+           <Text style={{ fontSize: 12, color: "#374151", lineHeight: 18 }}>
+            • 8–20 characters{"\n"}
+            • At least 1 uppercase letter{"\n"}
+            • At least 1 lowercase letter{"\n"}
+            • At least 1 number{"\n"}
+            • At least 1 special character{"\n"}
+            • No spaces
+           </Text>
+         </Pressable>
+        )}
+        <FieldError msg={touched.password ? errors.password : null} />
 
         <TextField
           label="Confirm Password"
+          required
           value={confirmPassword}
-          onChangeText={setConfirmPassword}
+          onChangeText={(text) => {
+            setConfirmPassword(text);
+            if (!touched.confirmPassword) setTouched((p) => ({ ...p, confirmPassword: true}));
+          }}
           placeholder="Re-enter your password"
-          secureTextEntry
+          secureTextEntry={!showConfirmPassword}
+          rightIcon={
+            <TouchableOpacity onPress={() => setShowConfirmPassword((v) => !v)}>
+              <Ionicons
+                name={showConfirmPassword ? "eye" : "eye-off"}
+                size={20}
+                color="#6B7280"
+              />
+            </TouchableOpacity>
+          }
         />
+        <FieldError msg={touched.confirmPassword ? errors.confirmPassword : null} />
 
         <PrimaryButton title="Sign Up" onPress={handleSignup} />
 
@@ -110,6 +268,7 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
         </View>
       </View>
     </View>
+    </ScrollView>
+  </KeyboardAvoidingView>
   );
 }
-
