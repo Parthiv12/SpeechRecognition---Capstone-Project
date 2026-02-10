@@ -8,6 +8,7 @@ import SignupScreen from "../screens/auth/SignupScreen";
 import ForgotPasswordScreen from "../screens/auth/ForgotPasswordScreen";
 import DashboardScreen from "../screens/dashboard/DashboardScreen";
 import SessionDetailsScreen from "../screens/dashboard/SessionDetailsScreen";
+import ProgressAnalyticsScreen from "../screens/dashboard/ProgressAnalyticsScreen";
 
 const Stack = createNativeStackNavigator<AuthStackParams>();
 
@@ -29,6 +30,15 @@ export default function AuthStack() {
         options={{
           headerShown: true,
           title: "Session Details",
+          headerBackTitle: "Back",
+        }}
+      />
+      <Stack.Screen
+        name="ProgressAnalytics"
+        component={ProgressAnalyticsScreen}
+        options={{
+          headerShown: true,
+          title: "Progress Analytics",
           headerBackTitle: "Back",
         }}
       />
