@@ -1,5 +1,5 @@
-from services.auth_service import *
-from models.models import *
+from backend.services.auth_service import *
+from backend.models.models import *
 from fastapi import HTTPException, status, APIRouter
 
 router = APIRouter()
@@ -24,11 +24,15 @@ def register(user: Registration):
 
 
 @router.post('/login')
-def login(user: Login):
+async def login(user: Login):
     services = UserLoginService(user)
     login = services.login()
     if login is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Email or pass is incorrect")
+    if not login.get("verified"):
+        service = EmailVerificationService(user.email)
+        await service.email_verification()
+        return {"message": "Verificaiton required to login, another verification link has been sent to your email"}
     return login
 
 

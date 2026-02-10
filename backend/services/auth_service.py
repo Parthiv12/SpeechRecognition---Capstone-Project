@@ -1,10 +1,10 @@
-from db_connection.db import *
+from backend.db_connection.db import *
 from psycopg2.errors import UniqueViolation
 import bcrypt
-from models.token import *
-from models.models import *
+from backend.models.token import *
+from backend.models.models import *
 from fastapi import HTTPException, status
-
+from backend.services.email_service import *
 
 class UserRegistrationService:
     def __init__(self, user):
@@ -16,8 +16,7 @@ class UserRegistrationService:
     def __hash_pass(self):
         salt = bcrypt.gensalt()
         password = self.__user.password.strip().encode("utf-8")
-        #hashed = bcrypt.hashpw(password, salt)
-        #return hashed
+        # hashed = bcrypt.hashpw(password, salt)
         hashed = bcrypt.hashpw(password, salt).decode("utf-8")
         return hashed
 
@@ -37,6 +36,7 @@ class UserRegistrationService:
                 )
                 conn.commit()
         except UniqueViolation:
+            print("error1")
             conn.rollback()
             return 2
         except Exception as e:
@@ -58,12 +58,21 @@ class UserLoginService:
         try:
             with conn.cursor() as cursor:
                 cursor.execute(
-                    "SELECT pass, first_name, id FROM users WHERE email = %s",
+                    "SELECT pass, first_name, id, is_verified FROM users WHERE email = %s",
                     (self.__user.email.lower(),)
                 )
-                hashed_pass, first_name, user_id = cursor.fetchone()
-                                                         #hashed pass is a string not raw bites
+                row = cursor.fetchone()
+                if not row:
+                    raise HTTPException(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail="User does not exist"
+                    )
+                hashed_pass, first_name, user_id, verified = row
             #if bcrypt.checkpw(self.__user.password.strip().encode("utf-8"), bytes(hashed_pass)):
+            if not verified:
+                return {
+                    "verified": False
+                }
             if bcrypt.checkpw(self.__user.password.strip().encode("utf-8"), hashed_pass.encode("utf-8")):
                 access_token = CreateToken.create_access_token(
                     data={"sub": str(user_id)}
@@ -74,12 +83,13 @@ class UserLoginService:
                 return {
                     "access_token": access_token,
                     "refresh_token": refresh_token,
-                    "token_type": "bearer"
+                    "token_type": "bearer",
+                    "verified": True
                 }
-       # except Exception:
-       #     return None
-        except Exception as e: #to see how log in error was happening
-            print("LOGIN ERRORL", repr(e))
+        # except Exception:
+        #     return None
+        except Exception as e:
+            print("Login Error: ", repr(e))
             return None
         finally:
             release_conn(conn)
