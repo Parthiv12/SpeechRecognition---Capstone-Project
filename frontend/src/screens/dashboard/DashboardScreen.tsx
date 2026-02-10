@@ -9,7 +9,8 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AuthStackParams, PracticeSession } from "../../navigation/types";
 
 import { dashboardStyles } from "../../styles/dashboardStyles";
-
+//for the profile icon
+import { Ionicons } from "@expo/vector-icons";
 type DashboardScreenProps = NativeStackScreenProps<AuthStackParams, "Dashboard">;
 
 export default function DashboardScreen({ navigation }: DashboardScreenProps) {
@@ -191,8 +192,23 @@ const totalPassages = useMemo(() => {
 
   return (
     <View style={dashboardStyles.container}>
-      {/* Header text at the top */}
+      <View style={styles.headerRow}>
       <Text style={styles.headerTitle}>Dashboard</Text>
+
+      <Pressable
+       onPress={() => navigation.navigate("ProfileSettings")}
+        style={({ pressed }) => [
+         styles.profileIcon,
+         pressed && { opacity: 0.7 },
+        ]}
+      >
+        <Ionicons
+          name="person-circle-outline"
+          size={28}
+          color="#2F5BFF"
+        />
+      </Pressable>
+    </View>
       <Text style={dashboardStyles.subtitle}>Track your progress and practice</Text>
 
       {/* Top stat cards row and pressable for the progress analytics*/}
@@ -266,7 +282,16 @@ function scoreColor(score: number) {
 const styles = StyleSheet.create({
   // Header
   headerTitle: { fontSize: 28, fontWeight: "800", color: "#111" },
+  
+  headerRow: {
+  flexDirection: "row",
+  alignItems: "center",
+  justifyContent: "space-between",
+  },
 
+  profileIcon: {
+  padding: 2,
+  },
   // Stat cards
   statCard: { flex: 1, alignItems: "center", paddingVertical: 16 },
   statIcon: { fontSize: 18, marginBottom: 6 },
