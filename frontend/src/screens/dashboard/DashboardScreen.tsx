@@ -2,7 +2,7 @@
 // Dashboard screen by Angelo
 // Purpose: show a quick summary of the user's practice history (mock data for now)
 
-import React, { useMemo, useCallback } from "react";
+import React, { useMemo, useCallback, useEffect, useState } from "react";
 import { View, Text, Pressable, FlatList, StyleSheet } from "react-native";
 
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
@@ -11,9 +11,43 @@ import type { AuthStackParams, PracticeSession } from "../../navigation/types";
 import { dashboardStyles } from "../../styles/dashboardStyles";
 //for the profile icon
 import { Ionicons } from "@expo/vector-icons";
+//for loading the user's name from the backend
+import * as SecureStore from "expo-secure-store";
+import { ACCESS_TOKEN } from "../../constants";
+import { api } from "../../api";
+
 type DashboardScreenProps = NativeStackScreenProps<AuthStackParams, "Dashboard">;
 
 export default function DashboardScreen({ navigation }: DashboardScreenProps) {
+  // Start with empty string until we load the user's name from the backend. 
+  // This way we can personalize the greeting (like "Hello, Angelo!") if the name is available, or just show "Welcome!" if not.
+  const [firstName, setFirstName] = useState<string>("");
+  // useEffect after component renders
+  useEffect(() => {
+  const loadUserName = async () => {
+    try {
+      //Read access token saved during login from SecureStore
+      const token = await SecureStore.getItemAsync(ACCESS_TOKEN);
+      // If there's no token, stop here (user is not logged in or token is missing)
+      if (!token) return;
+
+      // "/home" that returns { name: "Angelo" }
+      const res = await api.get("/home", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      //Pull name out and support a few different possible fields just in case the backend sends it in a different way. 
+      // If name isn't found, default to empty string.
+      const name =
+      res.data?.name || res.data?.first_name || res.data?.firstName || "";
+      setFirstName(name);
+    } catch (err) {
+      // Prevent app from crashing and logs issue
+      console.log("Failed to load user name:", err);
+    }
+  };
+
+    loadUserName();
+  }, []);
   // Mock session data so we can build the UI before the backend is connected.
   const sessions: PracticeSession[] = useMemo(
     () => [
@@ -193,7 +227,9 @@ const totalPassages = useMemo(() => {
   return (
     <View style={dashboardStyles.container}>
       <View style={styles.headerRow}>
-      <Text style={styles.headerTitle}>Dashboard</Text>
+      <Text style={styles.headerTitle}>
+        {firstName ? `Hello, ${firstName}!` : "Welcome!"}
+      </Text>
 
       <Pressable
        onPress={() => navigation.navigate("ProfileSettings")}

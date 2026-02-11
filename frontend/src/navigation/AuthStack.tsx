@@ -30,7 +30,7 @@ export default function AuthStack() {
       <Stack.Screen name="Dashboard" component={DashboardScreen} options={{ headerShown: false }} />
       <Stack.Screen name="ProfileSettings" component={ProfileSettingsScreen} options={{ headerShown: false }} />
 
-      <Stack.Screen name="RecordingScreen" component={RecordingScreen}/>
+      <Stack.Screen name="RecordingScreen" component={RecordingScreen} options={{ headerShown: false }}/>
 
     
 
