@@ -1,13 +1,23 @@
 //Log in screen by Sarah
 //log in and sign up styles are on the authStyles.ts file. 
 import React, { useMemo, useState } from "react";
-import { KeyboardAvoidingView, Platform, StyleSheet, Text, View, Pressable, Image } from "react-native";
+import {
+  KeyboardAvoidingView,
+  Platform,
+  StyleSheet,
+  Text,
+  View,
+  Image,
+  Pressable,
+  TouchableOpacity,
+} from "react-native";
 
-//import ACCESS_TOKEN from "../../api";  -was this a mistake? there was no ACCESS_TOKEN in /frontend/src/api
-import { ACCESS_TOKEN, REFRESH_TOKEN } from "../../constants"; //but there is in constants.ts
+import { Ionicons } from "@expo/vector-icons";
+import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+
 import * as SecureStore from "expo-secure-store";
 
-import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { ACCESS_TOKEN, REFRESH_TOKEN } from "../../constants";
 import type { AuthStackParams } from "../../navigation/types";
 
 import TextField from "../../components/TextField";
@@ -16,8 +26,29 @@ import { authStyles } from "../../styles/authStyles";
 
 import { validateEmail, validateLoginPassword } from "./validation";
 
-import { TouchableOpacity } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+
+export async function setToken(key: string, value: string) {
+  console.log("Platform.OS =", Platform.OS);
+  if (Platform.OS === "web") {
+    localStorage.setItem(key, value);
+    return;
+  }
+  await SecureStore.setItemAsync(key, value);
+}
+
+export async function getToken(key: string) {
+  if (Platform.OS === "web") return localStorage.getItem(key);
+  return await SecureStore.getItemAsync(key);
+}
+
+export async function deleteToken(key: string) {
+  if (Platform.OS === "web") {
+    localStorage.removeItem(key);
+    return;
+  }
+  await SecureStore.deleteItemAsync(key);
+}
+
 
 //import { ACCESS_TOKEN, REFRESH_TOKEN } from "../../constants"; --uncomment this
 
@@ -96,8 +127,9 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
     const data = await res.json();
     console.log("Login success:", data);
 
-    await SecureStore.setItemAsync(ACCESS_TOKEN, data.access_token);     
-    await SecureStore.setItemAsync(REFRESH_TOKEN, data.refresh_token);   
+await setToken(ACCESS_TOKEN, data.access_token);
+await setToken(REFRESH_TOKEN, data.refresh_token);
+
     // for now we are using "replace" not navigate, so the user cant just click
     // back and go back to log in without signing out
     // until we load user info and have a log out option:
