@@ -1,14 +1,18 @@
 // SessionDetailsScreen.tsx
 // Session Details screen by Angelo
-// Purpose: Show details of a practice session, including passages attempted and error breakdowns
+// Shows a session summary + per-passage breakdown
+// This screen may be popped when returning to Dashboard, so UI state is cached by sessionId
 
 import React, { useMemo, useState } from "react";
-import { View, Text, Pressable, ScrollView, StyleSheet } from "react-native";
+import { View, Text, Pressable, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useFocusEffect } from "@react-navigation/native";
+
+import { loadSessionUI, saveSessionUI } from "../../state/sessionUIStore";
 
 // Navigation types 
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import type { AuthStackParams, PassageAttempt, WordStatus } from "../../navigation/types";
+import type { AuthStackParams, PassageAttempt, WordStatus, UIState } from "../../navigation/types";
 
 import { sessionDetailsStyles as styles } from "../../styles/sessionDetailsStyles";
 
@@ -16,15 +20,36 @@ type Props = NativeStackScreenProps<AuthStackParams, "SessionDetails">;
 
 export default function SessionDetailsScreen({ route }: Props) {
   const { session } = route.params;
+  // For restoring UI state if it's available
+  const initialUI = loadSessionUI(session.id);
+  const [expandedById, setExpandedById] = useState<Record<string, boolean>>(initialUI.expandedById);
+  const [showTextById, setShowTextById] = useState<Record<string, boolean>>(initialUI.showTextById);
 
-  // Don't calculate on every render - only when session.passages changes
+  // When user comes back from dashboard, reload cached UI
+  useFocusEffect(
+    React.useCallback(() => {
+      const cached = loadSessionUI(session.id);
+      setExpandedById(cached.expandedById);
+      setShowTextById(cached.showTextById);
+    }, [session.id])
+  );
+
+  // Save UI state to session cache so it persists when leaving/re-entering the screen
+  const commitUI = (next: UIState) => {
+    setExpandedById(next.expandedById);
+    setShowTextById(next.showTextById);
+    saveSessionUI(session.id, next);
+  };
+
+  // Don't calculate on every render, only when session.passages changes
   const totalWords = useMemo(() => {
     return session.passages.reduce((sum, p) => sum + (p.wordsTotal ?? 0), 0);
   }, [session.passages]);
 
   return (
-    // Prevents UI from being cut off on phones with notches, and allows content to go under header
-    <SafeAreaView style={styles.safe} edges={["top"]}>
+    // SafeAreaView keeps content clear of notches / home indicator.
+    // I am excluding "top" because this screen has its own header spacing
+    <SafeAreaView style={styles.safe} edges={["left", "right", "bottom"]}>
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.content}
@@ -65,10 +90,37 @@ export default function SessionDetailsScreen({ route }: Props) {
             </Text>
           </View>
         ) : (
-          session.passages.map((p, idx) => <PassageCard key={p.id} index={idx + 1} passage={p} />)
+          session.passages.map((p, idx) => {
+            const expanded = !!expandedById[p.id];
+            const showText = !!showTextById[p.id];
+            return (
+            <PassageCard
+              key={p.id}
+              passage={p}
+              index={idx + 1}
+              isExpanded={expanded}
+              showText={showText}
+              onToggleExpanded={() => {
+                const nextExpanded = { ...expandedById, [p.id]: !expanded };
+
+              // if collapsing, also hide passage text
+              const nextShowText = expanded
+              ? { ...showTextById, [p.id]: false }
+            : { ...showTextById };
+
+            commitUI({ expandedById: nextExpanded, showTextById: nextShowText });
+            }}
+            onToggleShowText={() => {
+            const nextShowText = { ...showTextById, [p.id]: !showText };
+            commitUI({ expandedById: { ...expandedById }, showTextById: nextShowText });
+    }}
+
+            />
+          );
+        })
         )}
-      </ScrollView>
-    </SafeAreaView>
+        </ScrollView>
+        </SafeAreaView>
   );
 }
 
@@ -95,97 +147,94 @@ function MiniStat({ icon, label, value }: { icon: string; label: string; value: 
  * accuracy, error breakdown, and passage text with word-level feedback
  * 
  */
-function PassageCard({ passage, index }: { passage: PassageAttempt; index: number }) {
-  // Local state controling whether we shoe the passage text tokens
-  const [showText, setShowText] = useState(false);
-
+function PassageCard({
+  passage,
+  index,
+  isExpanded,
+  showText,
+  onToggleExpanded,
+  onToggleShowText,
+}: {
+  passage: PassageAttempt;
+  index: number;
+  isExpanded: boolean;
+  showText: boolean;
+  onToggleExpanded: () => void;
+  onToggleShowText: () => void;
+}) {
   return (
     <View style={styles.passageCard}>
-      {/* Header row with passage title, language, and score */}
+      {/* ALWAYS VISIBLE HEADER */}
       <View style={styles.passageHeader}>
         <View style={{ flex: 1 }}>
           <View style={styles.passageTitleRow}>
-            {/* Index bubble with passage number in session */}
             <View style={styles.indexBubble}>
               <Text style={styles.indexText}>{index}</Text>
             </View>
 
-            {/* Passage title and language tag */}
             <Text style={styles.passageTitle} numberOfLines={1}>
               {passage.title}
             </Text>
-
-            {/* Language tag pill on the right side of the title */}
-            <View style={styles.langPill}>
-              <Text style={styles.langPillText}>{passage.languageTag}</Text>
-            </View>
           </View>
         </View>
-
-        {/* Score on the right side of the header row */}
         <View style={{ alignItems: "flex-end" }}>
           <Text style={[styles.passageScore, scoreColor(passage.scorePercent)]}>
-            {passage.scorePercent}%
+          {passage.scorePercent}%
           </Text>
           <Text style={styles.passageScoreLabel}>Score</Text>
-        </View>
-      </View>
+          </View>
+          </View>
+          {/* TOGGLE FOR PASSAGE DETAILS */}
+          <Pressable
+          onPress={() => {
+            onToggleExpanded();
+          }}
+          style={styles.toggle}
+          >
+            <Text style={styles.toggleText}>
+            {isExpanded ? "▼ Hide Details" : "ᐅ Show Details"}
+            </Text>
+            </Pressable>
 
-      {/* Summary stats for this passage */}
-      <View style={styles.row2}>
-        <StatBox label="Accuracy" value={`${passage.accuracyPercent}%`} />
-        <StatBox label="Words" value={`${passage.wordsMatched}/${passage.wordsTotal}`} />
-      </View>
+      {/* COLLAPSIBLE DETAILS */}
+      {isExpanded ? (
+        <View style={{ marginTop: 8 }}>
+          <View style={styles.row2}>
+            <StatBox label="Accuracy" value={`${passage.accuracyPercent}%`} />
+            <StatBox
+              label="Words"
+              value={`${passage.wordsMatched}/${passage.wordsTotal}`}
+              tone="correct"
+            />
+          </View>
 
-      {/* Error breakdown section with custom "BreakBox" components for each error type */}
-      <Text style={styles.breakdownTitle}>Error Breakdown</Text>
-      <View style={styles.breakdownRow}>
-        <BreakBox label="Mispronounced" value={passage.mispronounced} tone="mis" />
-        <BreakBox label="Skipped" value={passage.skipped} tone="skip" />
-        <BreakBox label="Added" value={passage.added} tone="add" />
-        <BreakBox label="Timing" value={passage.timing} tone="time" />
-      </View>
+          <Text style={styles.breakdownTitle}>Error Breakdown</Text>
+          <View style={styles.breakdownRow}>
+            <BreakBox label="Mispronounced" value={passage.mispronounced} tone="mis" />
+            <BreakBox label="Skipped" value={passage.skipped} tone="skip" />
+            <BreakBox label="Added" value={passage.added} tone="add" />
+            <BreakBox label="Timing" value={passage.timing} tone="time" />
+          </View>
 
-      {/* Toggle for showing the passage tokens */}
-      <Pressable onPress={() => setShowText((s) => !s)} style={styles.toggle}>
-        <Text style={styles.toggleText}>{showText ? "▲ Hide Passage Text" : "▼ Show Passage Text"}</Text>
-      </Pressable>
+          <Pressable onPress={onToggleShowText} style={styles.toggle}>
+            <Text style={styles.toggleText}>
+              {showText ? "▼ Hide Passage Text" : "ᐅ Show Passage Text"}
+            </Text>
+          </Pressable>
 
-      {/* When showText is true, render the token and legend */}
-      {showText && passage.tokens?.length ? (
-        <View style={{ marginTop: 10 }}>
-          <View style={styles.tokensWrap}>
-            {passage.tokens.map((t, i) => (
-              <View key={`${t.word}-${i}`} style={[styles.tokenChip, tokenBg(t.status)]}>
-                <Text style={styles.tokenText}>{t.word}</Text>
+          {showText && passage.tokens?.length ? (
+            <View style={{ marginTop: 10 }}>
+              <View style={styles.tokensWrap}>
+                {passage.tokens.map((t, i) => (
+                  <View key={`${t.word}-${i}`} style={[styles.tokenChip, tokenBg(t.status)]}>
+                    <Text style={styles.tokenText}>{t.word}</Text>
+                  </View>
+                ))}
               </View>
-            ))}
-          </View>
-
-          {/* Legend for token colors */}
-          <View style={{ marginTop: 10 }}>
-            <Text style={styles.legendTitle}>Color Guide:</Text>
-            <View style={styles.legendRow}>
-              <LegendPill label="Correct" status="correct" />
-              <LegendPill label="Mispronounced" status="mispronounced" />
-              <LegendPill label="Skipped" status="skipped" />
-              <LegendPill label="Timing Off" status="timing" />
-              <LegendPill label="Added" status="added" />
             </View>
-          </View>
+          ) : null}
         </View>
       ) : null}
-    </View>
-  );
-}
-
-/**
- * LegendPill for the color guide legend at the bottom of each passage card when tokens are shown
- */
-function LegendPill({ label, status }: { label: string; status: WordStatus }) {
-  return (
-    <View style={[styles.legendPill, tokenBg(status)]}>
-      <Text style={styles.legendPillText}>{label}</Text>
     </View>
   );
 }
@@ -194,14 +243,31 @@ function LegendPill({ label, status }: { label: string; status: WordStatus }) {
  * StatBox for the accuracy and words stats in each passage card,
  * to create a reusable pattern for consistent styling 
  */
-function StatBox({ label, value }: { label: string; value: string }) {
+function StatBox({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: string;
+  tone?: "correct";
+}) {
+  const isCorrect = tone === "correct";
+
   return (
-    <View style={styles.statBox}>
-      <Text style={styles.statBoxLabel}>{label}</Text>
-      <Text style={styles.statBoxValue}>{value}</Text>
+    <View style={[styles.statBox, isCorrect ? styles.statBoxCorrect : null]}>
+      <Text style={[styles.statBoxLabel, isCorrect ? styles.statLabelCorrect : null]}>
+        {label}
+      </Text>
+
+      <Text style={[styles.statBoxValue, isCorrect ? styles.statValueCorrect : null]}>
+        {value}
+      </Text>
     </View>
   );
 }
+
+
 
 /**
  * BreakBox for the error breakdown boxes in each passage card, 
@@ -228,7 +294,7 @@ function BreakBox({
 
   // Tone-specific text color
   const numStyle =
-    tone === "mis"
+      tone === "mis"
       ? styles.numMis
       : tone === "skip"
       ? styles.numSkip
