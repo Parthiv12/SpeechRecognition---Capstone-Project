@@ -114,13 +114,29 @@ const handleSignup = async () => {
       const errText = await res.text();
       throw new Error(errText || "Signup failed");
     }
-    //If the backend didn't send a specific error, throw default error msg
+
+    // Lines 110-120 implemented by Ariq Chowdhury
+    const emailRes = await fetch(`${API_URL}/email_verification`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: email.trim().toLowerCase(),
+      }),
+    });
+
+    if (!emailRes.ok) {
+      throw new Error("Sending verification link failed");
+    }
+
     const data = await res.json();
     console.log("Signup success:", data);
 
+
+        
+
     Alert.alert(
       "Account created",
-      "Your account was created successfully. Please log in.",
+      "Your account was created successfully. Please check your email for verification,
       [{ text: "OK", onPress: () => navigation.navigate("Login") }]
     );
 
