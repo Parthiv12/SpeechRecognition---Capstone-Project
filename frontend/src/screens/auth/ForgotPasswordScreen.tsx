@@ -46,7 +46,7 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
 
     try {
       setIsSubmitting(true);
-
+  
       const API_URL = process.env.EXPO_PUBLIC_API_URL;
       if (!API_URL) {
         throw new Error("API URL not configured, double check your frontend/.env");
@@ -91,7 +91,6 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
 
           <TextField
             label="Email"
-            required
             value={email}
             onChangeText={(text) => {
               setEmail(text);

@@ -15,9 +15,9 @@ export const authStyles = StyleSheet.create({
   },
 
   logo: {
-    width: 120,
-    height: 120,
-    marginBottom: 10,
+    width: 200,
+    height: 200,
+    marginBottom: -10,
   },
 
   tagLine: {
