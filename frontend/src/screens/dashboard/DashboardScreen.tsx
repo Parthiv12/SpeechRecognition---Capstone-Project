@@ -2,7 +2,7 @@
 // Dashboard screen by Angelo
 // Purpose: show a quick summary of the user's practice history (mock data for now)
 
-import React, { useMemo, useCallback } from "react";
+import React, { useMemo, useCallback, useEffect, useState } from "react";
 import { View, Text, Pressable, FlatList, StyleSheet } from "react-native";
 
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
@@ -11,9 +11,43 @@ import type { AuthStackParams, PracticeSession } from "../../navigation/types";
 import { dashboardStyles } from "../../styles/dashboardStyles";
 //for the profile icon
 import { Ionicons } from "@expo/vector-icons";
+//for loading the user's name from the backend
+import * as SecureStore from "expo-secure-store";
+import { ACCESS_TOKEN } from "../../constants";
+import { api } from "../../api";
+
 type DashboardScreenProps = NativeStackScreenProps<AuthStackParams, "Dashboard">;
 
 export default function DashboardScreen({ navigation }: DashboardScreenProps) {
+  // Start with empty string until we load the user's name from the backend. 
+  // This way we can personalize the greeting (like "Hello, Angelo!") if the name is available, or just show "Welcome!" if not.
+  const [firstName, setFirstName] = useState<string>("");
+  // useEffect after component renders
+  useEffect(() => {
+  const loadUserName = async () => {
+    try {
+      //Read access token saved during login from SecureStore
+      const token = await SecureStore.getItemAsync(ACCESS_TOKEN);
+      // If there's no token, stop here (user is not logged in or token is missing)
+      if (!token) return;
+
+      // "/home" that returns { name: "Angelo" }
+      const res = await api.get("/home", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      //Pull name out and support a few different possible fields just in case the backend sends it in a different way. 
+      // If name isn't found, default to empty string.
+      const name =
+      res.data?.name || res.data?.first_name || res.data?.firstName || "";
+      setFirstName(name);
+    } catch (err) {
+      // Prevent app from crashing and logs issue
+      console.log("Failed to load user name:", err);
+    }
+  };
+
+    loadUserName();
+  }, []);
   // Mock session data so we can build the UI before the backend is connected.
   const sessions: PracticeSession[] = useMemo(
     () => [
@@ -22,38 +56,11 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
       dateLabel: "February 4, 2026",
       durationMin: 25,
       passagesCount: 2,
-      avgScorePercent: 90,
-      languageTags: ["ES", "EN"],
+      avgScorePercent: 78,
+      languageTags: ["EN"],
       passages: [
         {
           id: "p1",
-          title: "El Quijote (fragmento)",
-          languageTag: "ES",
-          scorePercent: 87,
-          accuracyPercent: 87,
-          wordsMatched: 235,
-          wordsTotal: 270,
-          mispronounced: 12,
-          skipped: 15,
-          added: 3,
-          timing: 5,
-          tokens: [
-            { word: "En", status: "correct" },
-            { word: "un", status: "correct" },
-            { word: "lugar", status: "mispronounced" },
-            { word: "de", status: "correct" },
-            { word: "la", status: "correct" },
-            { word: "Mancha,", status: "skipped" },
-            { word: "de", status: "correct" },
-            { word: "cuyo", status: "timing" },
-            { word: "nombre", status: "correct" },
-            { word: "no", status: "correct" },
-            { word: "quiero", status: "correct" },
-            { word: "acordarme", status: "correct" },
-          ],
-        },
-        {
-          id: "p2",
           title: "I Have a Dream (excerpt)",
           languageTag: "EN",
           scorePercent: 92,
@@ -79,6 +86,33 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
             { word: "up", status: "correct" },
           ],
         },
+        {
+          id: "p2",
+          title: "The Road Not Taken (excerpt)",
+          languageTag: "EN",
+          scorePercent: 65,
+          accuracyPercent: 65,
+          wordsMatched: 130,
+          wordsTotal: 200,
+          mispronounced: 12,
+          skipped: 6,
+          added: 3,
+          timing: 1,
+          tokens: [
+            { word: "Two", status: "correct" },
+            { word: "roads", status: "correct" },
+            { word: "diverged", status: "correct" },
+            { word: "in", status: "correct" },
+            { word: "a", status: "correct" },
+            { word: "yellow", status: "correct" },
+            { word: "wood", status: "timing" },
+            { word: "and", status: "skipped" },
+            { word: "I", status: "correct" },
+            { word: "took", status: "correct" },
+            { word: "the", status: "correct" },
+            { word: "one", status: "mispronounced" },
+          ],
+        }
       ],
     },
     // These can stay empty for now b/c we're only showing mock data for Prototype 1
@@ -87,8 +121,8 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
       dateLabel: "February 2, 2026",
       durationMin: 38,
       passagesCount: 3,
-      avgScorePercent: 76,
-      languageTags: ["FR", "ZH", "DE"],
+      avgScorePercent: 67,
+      languageTags: ["FR"],
       passages: [],
     },
     {
@@ -193,7 +227,9 @@ const totalPassages = useMemo(() => {
   return (
     <View style={dashboardStyles.container}>
       <View style={styles.headerRow}>
-      <Text style={styles.headerTitle}>Dashboard</Text>
+      <Text style={styles.headerTitle}>
+        {firstName ? `Hello, ${firstName}!` : "Welcome!"}
+      </Text>
 
       <Pressable
        onPress={() => navigation.navigate("ProfileSettings")}

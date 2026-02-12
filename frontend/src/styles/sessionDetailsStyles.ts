@@ -9,15 +9,15 @@ export const sessionDetailsStyles = StyleSheet.create({
 
   topCard: { borderRadius: 18, padding: 16, backgroundColor: "#1E66F5" },
   topHeaderRow: { flexDirection: "row", alignItems: "center" },
-  topSessionTitle: { color: "#fff", fontWeight: "900", fontSize: 16 },
+  topSessionTitle: { color: "#fff", fontWeight: "700", fontSize: 16 },
   topDate: { color: "rgba(255,255,255,0.85)", marginTop: 4, fontSize: 12, fontWeight: "700" },
-  topScore: { color: "#fff", fontWeight: "900", fontSize: 28 },
+  topScore: { color: "#fff", fontWeight: "800", fontSize: 28 },
   topScoreLabel: { color: "rgba(255,255,255,0.85)", fontSize: 12, fontWeight: "700" },
 
   topStatsRow: { flexDirection: "row", gap: 10, marginTop: 14 },
   miniStat: { flex: 1, borderRadius: 14, paddingVertical: 12, paddingHorizontal: 12, backgroundColor: "rgba(255,255,255,0.14)" },
   miniLabel: { color: "rgba(255,255,255,0.9)", fontSize: 12, fontWeight: "800" },
-  miniValue: { color: "#fff", fontSize: 18, fontWeight: "900", marginTop: 6 },
+  miniValue: { color: "#fff", fontSize: 18, fontWeight: "700", marginTop: 6 },
 
   section: { marginTop: 18, fontSize: 16, fontWeight: "900", color: "#111" },
 
@@ -52,11 +52,15 @@ export const sessionDetailsStyles = StyleSheet.create({
   statBox: { flex: 1, borderRadius: 14, padding: 12, backgroundColor: "#F6F7FB" },
   statBoxLabel: { fontSize: 11, fontWeight: "800", color: "#666" },
   statBoxValue: { marginTop: 6, fontSize: 16, fontWeight: "900", color: "#111" },
+  statBoxCorrect: { backgroundColor: "#E6F4EA" },
+  statLabelCorrect: { color: "#2E7D32" },
+  statValueCorrect: { color: "#2E7D32" },
+
 
   breakdownTitle: { marginTop: 12, fontSize: 12, fontWeight: "900", color: "#111" },
-  breakdownRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 },
+  breakdownRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
 
-  breakBox: { flexGrow: 1, minWidth: "47%", borderRadius: 14, padding: 10 },
+  breakBox: { flexGrow: 1, minWidth: "47%", borderRadius: 14, padding: 8 },
   breakValue: { fontSize: 14, fontWeight: "900" },
   breakLabel: { marginTop: 4, fontSize: 11, fontWeight: "800" },
 
@@ -70,15 +74,13 @@ export const sessionDetailsStyles = StyleSheet.create({
   numAdd: { color: "#6A3DFF" },
   numTime: { color: "#B08900" },
 
-  toggle: { marginTop: 10 },
+  toggle: { 
+    marginTop: 10, 
+    paddingVertical: 8,
+  },
   toggleText: { fontSize: 12, fontWeight: "900", color: "#1E66F5" },
 
   tokensWrap: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   tokenChip: { borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8 },
   tokenText: { fontSize: 12, fontWeight: "800", color: "#111" },
-
-  legendTitle: { fontSize: 12, fontWeight: "900", color: "#111" },
-  legendRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 6 },
-  legendPill: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
-  legendPillText: { fontSize: 12, fontWeight: "800", color: "#666" },
 });
