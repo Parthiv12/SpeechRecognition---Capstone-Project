@@ -17,10 +17,11 @@ export function validateLoginPassword(value: string): string | null {
   return null;
 }
 
-//for sign up validation
+//for sign up validation--changeded it to first and last name not required upon sign up
 export function validateFirstName(value: string): string | null {
   const v = value.trim();
-  if (!v) return "The first name is required";
+  //if empty still valid
+  if (!v) return null;
   if (v.length < NAME_MIN || v.length > NAME_MAX)
     return `The first name must be ${NAME_MIN}-${NAME_MAX} characters`;
   if (!nameRegex.test(v))
@@ -59,7 +60,7 @@ export function validateConfirmPassword(
   password: string,
   confirmPassword: string
 ): string | null {
-  if (!confirmPassword) return "Please confirm your password";
+  if (!confirmPassword) return null;
   if (password !== confirmPassword) return "The passwords do not match";
   return null;
 }
