@@ -1,5 +1,7 @@
 from pydantic import BaseModel, model_validator, Field
+# Entire file implemented by Ariq Chowdhury
 
+# Pydantic model that requires fields and validates attributes for registration
 class Registration(BaseModel):
     email: str 
     password: str = Field(min_length=8)
@@ -14,12 +16,16 @@ class Registration(BaseModel):
         return self
 
 
+# Returns user email when registration has been successfully completed.
 class RegistrationResponse(BaseModel):
     email: str
 
+# Required fields for login
 class Login(BaseModel):
     email: str
     password: str
 
+
+#Required fields to get a users saved information, such as session details, personal info, etc
 class GetUser(BaseModel):
     name: str

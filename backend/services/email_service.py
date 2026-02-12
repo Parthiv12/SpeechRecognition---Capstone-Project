@@ -7,11 +7,14 @@ from backend.db_connection.db import *
 
 load_dotenv()
 
+#Implemented by Ariq Chowdhury
 
+#Business logic for email verification
 class EmailVerificationService:
     def __init__(self, email):
         self.__email = email
 
+    #Creates token and sends link to users email
     async def email_verification(self):
         token =  self.__create_token()
         await self.__email_verification(token)
@@ -63,7 +66,8 @@ class EmailVerificationService:
         fm = FastMail(conf)
         await fm.send_message(message)
         return "Email sent"
-    
+
+#Business logic for when user clicks verification link sent to their email
 class EmailVerifiedService:
     def __init__(self, token):
         self.__token = token
