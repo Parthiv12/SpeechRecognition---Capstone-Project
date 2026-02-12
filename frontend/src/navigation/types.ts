@@ -30,6 +30,11 @@ export type PracticeSession = {
   passages: PassageAttempt[];
 };
 
+export type UIState = {
+  expandedById: Record<string, boolean>;
+  showTextById: Record<string, boolean>;
+};
+
 export type AuthStackParams = {
   Login: undefined;
   Signup: undefined;
@@ -51,7 +56,10 @@ export type AuthStackParams = {
   };
 
   // tap a session -> details
-  SessionDetails: { session: PracticeSession };
+  SessionDetails: { 
+    session: PracticeSession;
+    uiState?: UIState;
+  };
 
   ProgressAnalytics: {
     overallAvgScore: number;
