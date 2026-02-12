@@ -147,7 +147,6 @@ const handleSignup = async () => {
         <Text style={authStyles.header}>Create account</Text> 
          <TextField
           label="First Name"
-          required
           value={firstName}
           onChangeText={(text) => {
             setFirstName(text);
@@ -159,7 +158,6 @@ const handleSignup = async () => {
         
         <TextField
           label="Last Name"
-          required
           value={lastName}
           onChangeText={(text) => {
             setLastName(text);

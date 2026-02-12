@@ -3,8 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { KeyboardAvoidingView, Platform, StyleSheet, Text, View, Pressable, Image } from "react-native";
 
-//import ACCESS_TOKEN from "../../api";  -was this a mistake? there was no ACCESS_TOKEN in /frontend/src/api
-import { ACCESS_TOKEN, REFRESH_TOKEN } from "../../constants"; //but there is in constants.ts
+import { ACCESS_TOKEN, REFRESH_TOKEN } from "../../constants"; 
 import * as SecureStore from "expo-secure-store";
 
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
@@ -19,7 +18,6 @@ import { validateEmail, validateLoginPassword } from "./validation";
 import { TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
-//import { ACCESS_TOKEN, REFRESH_TOKEN } from "../../constants"; --uncomment this
 
 type LoginScreenProps = NativeStackScreenProps<AuthStackParams, "Login">;
 
@@ -131,7 +129,6 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
 
         <TextField
           label="Email"
-          required
           value={email}
           onChangeText={(text) => {
             setEmail(text);
@@ -143,7 +140,6 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
 
         <TextField
           label="Password"
-          required
           value={password}
           onChangeText={(text) => {
             setPassword(text);
