@@ -3,6 +3,7 @@ from pathlib import Path
 from psycopg2.pool import SimpleConnectionPool
 from dotenv import load_dotenv
 
+
 ENV_PATH = Path(__file__).resolve().parent.parent / ".env"   # backend/.env
 load_dotenv(dotenv_path=ENV_PATH)
 
@@ -17,8 +18,11 @@ pool = SimpleConnectionPool(
     password=os.getenv("DB_PASS"),
 )
 
+
 def get_conn():
     return pool.getconn()
 
+
 def release_conn(conn):
     pool.putconn(conn)
+
