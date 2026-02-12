@@ -1,23 +1,13 @@
 //Log in screen by Sarah
 //log in and sign up styles are on the authStyles.ts file. 
 import React, { useMemo, useState } from "react";
-import {
-  KeyboardAvoidingView,
-  Platform,
-  StyleSheet,
-  Text,
-  View,
-  Image,
-  Pressable,
-  TouchableOpacity,
-} from "react-native";
+import { KeyboardAvoidingView, Platform, StyleSheet, Text, View, Pressable, Image } from "react-native";
 
-import { Ionicons } from "@expo/vector-icons";
+import { ACCESS_TOKEN, REFRESH_TOKEN } from "../../constants"; 
+// import * as SecureStore from "expo-secure-store";
+// Parthiv: made for dual web and phone compatability.
+import { setToken } from "../../utils/tokenStorage"; 
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-
-import * as SecureStore from "expo-secure-store";
-
-import { ACCESS_TOKEN, REFRESH_TOKEN } from "../../constants";
 import type { AuthStackParams } from "../../navigation/types";
 
 import TextField from "../../components/TextField";
@@ -26,31 +16,9 @@ import { authStyles } from "../../styles/authStyles";
 
 import { validateEmail, validateLoginPassword } from "./validation";
 
+import { TouchableOpacity } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 
-export async function setToken(key: string, value: string) {
-  console.log("Platform.OS =", Platform.OS);
-  if (Platform.OS === "web") {
-    localStorage.setItem(key, value);
-    return;
-  }
-  await SecureStore.setItemAsync(key, value);
-}
-
-export async function getToken(key: string) {
-  if (Platform.OS === "web") return localStorage.getItem(key);
-  return await SecureStore.getItemAsync(key);
-}
-
-export async function deleteToken(key: string) {
-  if (Platform.OS === "web") {
-    localStorage.removeItem(key);
-    return;
-  }
-  await SecureStore.deleteItemAsync(key);
-}
-
-
-//import { ACCESS_TOKEN, REFRESH_TOKEN } from "../../constants"; --uncomment this
 
 type LoginScreenProps = NativeStackScreenProps<AuthStackParams, "Login">;
 
@@ -58,9 +26,12 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
+  //for incorrect or non existing email/password
+  const [loginError, setLoginError] = useState<string | null>(null);
+
   //toggling password visibility
   const [showPassword, setShowPassword] = useState(false);
-
+  
   //to track if the user interacted with the field yet, for field errors
   const [touched, setTouched] = useState({
       email: false,
@@ -96,6 +67,8 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
       password: true,
     });
     
+    setLoginError(null);
+
     if (hasError) {
       console.log("Fix errors before logging in.");
       return;
@@ -105,7 +78,6 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
 
     try {
     const API_URL = process.env.EXPO_PUBLIC_API_URL;
-    console.log("yo look here", API_URL);
     if (!API_URL) {
       throw new Error("API URL not configured, double check your frontend/.env");
     }
@@ -121,15 +93,24 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
     });
 
     if (!res.ok) {
-      throw new Error("Login failed");
+      //throw invalid email or password error code
+      if (res.status === 401) {
+        setLoginError("Invalid email or password.");
+        return;
+      }
+      //If the backend didn't send a specific error, throw default error msg
+      const errText = await res.text();
+      throw new Error(errText || "Login failed");
     }
-
+  
     const data = await res.json();
     console.log("Login success:", data);
 
-await setToken(ACCESS_TOKEN, data.access_token);
-await setToken(REFRESH_TOKEN, data.refresh_token);
-
+    // await SecureStore.setItemAsync(ACCESS_TOKEN, data.access_token);     
+    // await SecureStore.setItemAsync(REFRESH_TOKEN, data.refresh_token);   
+    // Parthiv: 
+    await setToken(ACCESS_TOKEN, data.access_token);
+    await setToken(REFRESH_TOKEN, data.refresh_token);
     // for now we are using "replace" not navigate, so the user cant just click
     // back and go back to log in without signing out
     // until we load user info and have a log out option:
@@ -164,10 +145,10 @@ await setToken(REFRESH_TOKEN, data.refresh_token);
 
         <TextField
           label="Email"
-          required
           value={email}
           onChangeText={(text) => {
             setEmail(text);
+            setLoginError(null);
             if (!touched.email) setTouched((p) => ({ ...p, email: true}));
           }}
           placeholder="Enter your email"
@@ -176,10 +157,10 @@ await setToken(REFRESH_TOKEN, data.refresh_token);
 
         <TextField
           label="Password"
-          required
           value={password}
           onChangeText={(text) => {
             setPassword(text);
+            setLoginError(null);
             if (!touched.password) setTouched((p) => ({ ...p, password: true})); 
           }} 
           placeholder="Enter your password"
@@ -201,6 +182,20 @@ await setToken(REFRESH_TOKEN, data.refresh_token);
             <Text style={authStyles.link}>Forgot password?</Text>
           </Pressable>
         </View>
+        
+        {loginError && (
+          <Text
+            style={{
+            marginTop: 6,
+            marginBottom: 10,
+            fontSize: 13,
+            color: "#B00020",
+            textAlign: "center",
+            }}
+          >
+            {loginError}
+          </Text>   
+        )}
 
         <PrimaryButton title={isLoading ? "Logging in..." : "Log In"} //dynamic label
          onPress={handleLogin} 

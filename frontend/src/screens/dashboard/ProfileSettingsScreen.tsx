@@ -299,7 +299,7 @@ const styles = StyleSheet.create({
     padding: 8,
   },
   saveButton: {
-    backgroundColor: "#1E66F5",
+    backgroundColor: "#6B7280",
     borderRadius: 8,
     paddingVertical: 14,
     alignItems: "center",

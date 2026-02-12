@@ -12,7 +12,10 @@ type TextFieldProps = {
 
   rightIcon?: React.ReactNode; //password visibility toggle
   required?: boolean;          // for *
+  
   labelRight?: React.ReactNode;  //info icon for password conditions
+  onFocus?: () => void;
+  onBlur?: () => void;
 };
 
 export default function TextField({
@@ -24,6 +27,8 @@ export default function TextField({
   rightIcon,
   required,
   labelRight,
+  onFocus,
+  onBlur,
 }: TextFieldProps) {
   return (
     <View style={styles.wrapper}>
@@ -47,6 +52,8 @@ export default function TextField({
         secureTextEntry={secureTextEntry}
         style={styles.input}
         autoCapitalize="none"
+        onFocus={onFocus}
+        onBlur={onBlur}
       />
       {rightIcon ? (
         <View style={styles.rightIcon}>

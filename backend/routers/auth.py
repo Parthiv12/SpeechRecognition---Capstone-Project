@@ -16,7 +16,7 @@ def register(user: Registration):
     #Conditions passed from business logic functions that determine if a user has successfully registered or not
     if register == 2:
         raise HTTPException (
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=status.HTTP_409_CONFLICT, #changed the error to distinguish from other potential sign up errors -sarah
             detail="Email already in use"    
         )
     elif register != 1: 

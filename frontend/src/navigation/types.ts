@@ -40,11 +40,17 @@ export type AuthStackParams = {
   Signup: undefined;
   ForgotPassword: undefined;
   Dashboard: undefined;
+  NewSessionSetup: undefined;
   ProfileSettings: undefined;
-  Library: undefined;
   UploadCustom: undefined;
 
   RecordingScreen: undefined;
+
+    Library: {
+    sessionDateLabel?: string;   
+    sessionName?: string;
+    languageCode?: string;       
+  } | undefined;
 
   PassageDetail: {
     passageId: string;

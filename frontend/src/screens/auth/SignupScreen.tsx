@@ -126,10 +126,10 @@ const handleSignup = async () => {
         
 
     Alert.alert(
-      "Account created",
-      "Your account was created successfully. Please check your email for verification,
-      [{ text: "OK", onPress: () => navigation.navigate("Login") }]
-    );
+  "Account created",
+  "Your account was created successfully. Please check your email for verification.",
+  [{ text: "OK", onPress: () => navigation.navigate("Login") }]
+);
 
     //navigation.navigate("Login");
   } catch (err) {
