@@ -30,16 +30,27 @@ export type PracticeSession = {
   passages: PassageAttempt[];
 };
 
+export type UIState = {
+  expandedById: Record<string, boolean>;
+  showTextById: Record<string, boolean>;
+};
+
 export type AuthStackParams = {
   Login: undefined;
   Signup: undefined;
   ForgotPassword: undefined;
   Dashboard: undefined;
+  NewSessionSetup: undefined;
   ProfileSettings: undefined;
-  Library: undefined;
   UploadCustom: undefined;
 
   RecordingScreen: undefined;
+
+    Library: {
+    sessionDateLabel?: string;   
+    sessionName?: string;
+    languageCode?: string;       
+  } | undefined;
 
   PassageDetail: {
     passageId: string;
@@ -51,7 +62,10 @@ export type AuthStackParams = {
   };
 
   // tap a session -> details
-  SessionDetails: { session: PracticeSession };
+  SessionDetails: { 
+    session: PracticeSession;
+    uiState?: UIState;
+  };
 
   ProgressAnalytics: {
     overallAvgScore: number;

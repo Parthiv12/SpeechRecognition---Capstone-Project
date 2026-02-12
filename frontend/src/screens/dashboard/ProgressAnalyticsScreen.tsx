@@ -11,7 +11,7 @@ export default function ProgressAnalyticsScreen({ route }: Props) {
   const { overallAvgScore, totalPassages } = route.params;
 
   return (
-    <SafeAreaView style={dashboardStyles.container} edges={["top"]}>
+    <SafeAreaView style={dashboardStyles.container} edges={["left", "right", "bottom"]}>
       {/* Placeholder for future analytics components, such as charts or detailed breakdowns */}
       <View style={[dashboardStyles.row, { marginTop: -10 }]}>
         <View style={[dashboardStyles.card, styles.statCard]}>

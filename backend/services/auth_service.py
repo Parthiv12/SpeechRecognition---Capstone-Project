@@ -6,20 +6,27 @@ from backend.models.models import *
 from fastapi import HTTPException, status
 from backend.services.email_service import *
 
+
+#Implemented by Ariq Chowdhury
+
+#Business Logic for user registration
 class UserRegistrationService:
     def __init__(self, user):
         self.__user = user
 
     def register(self):
         return self.__register()
-    
+
+    #Hashes users password
     def __hash_pass(self):
         salt = bcrypt.gensalt()
         password = self.__user.password.strip().encode("utf-8")
+        #Line 25 has been implemented by Sarah Sashini
         # hashed = bcrypt.hashpw(password, salt)
         hashed = bcrypt.hashpw(password, salt).decode("utf-8")
         return hashed
 
+    #Inserts user data into database
     def  __register(self):
         password = self.__hash_pass()
         conn = get_conn()
@@ -46,6 +53,7 @@ class UserRegistrationService:
             release_conn(conn)
         return 1
 
+#Business logic for user login
 class UserLoginService:
     def __init__(self, user):
         self.__user = user
@@ -53,6 +61,7 @@ class UserLoginService:
     def login(self):
         return self.__check_pass()
 
+    #Checks if given password matches hashed password
     def __check_pass(self):
         conn = get_conn()
         try:
@@ -69,10 +78,12 @@ class UserLoginService:
                     )
                 hashed_pass, first_name, user_id, verified = row
             #if bcrypt.checkpw(self.__user.password.strip().encode("utf-8"), bytes(hashed_pass)):
+            #Checks if a user is verified
             if not verified:
                 return {
                     "verified": False
                 }
+            #Line 86 implemented by Sarah Sashini
             if bcrypt.checkpw(self.__user.password.strip().encode("utf-8"), hashed_pass.encode("utf-8")):
                 access_token = CreateToken.create_access_token(
                     data={"sub": str(user_id)}
@@ -80,6 +91,7 @@ class UserLoginService:
                 refresh_token = CreateToken.create_refresh_token(
                     data={"sub": str(user_id)}
                 )
+                #If login success, then below is returned
                 return {
                     "access_token": access_token,
                     "refresh_token": refresh_token,
@@ -88,6 +100,7 @@ class UserLoginService:
                 }
         # except Exception:
         #     return None
+        #Line 104 and 105 has been implemented by Sarah Sashini
         except Exception as e:
             print("Login Error: ", repr(e))
             return None
@@ -95,6 +108,7 @@ class UserLoginService:
             release_conn(conn)
         return None
 
+#Business logic to get access token from given refresh token
 class RefreshService:
     def __init__(self, refresh_token):
         self.__refresh_token = refresh_token
@@ -117,6 +131,7 @@ class RefreshService:
             "token_type": "bearer"
         } 
 
+#Business logic to get user information after a user logs in
 class CurrentUserService:
     def __init__(self, token):
         self.__token = token

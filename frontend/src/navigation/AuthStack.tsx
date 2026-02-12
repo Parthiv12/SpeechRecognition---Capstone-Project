@@ -15,6 +15,7 @@ import UploadCustomScreen from "../screens/library/UploadCustomScreen";
 import PassageDetailScreen from "../screens/library/PassageDetailScreen";
 import ProgressAnalyticsScreen from "../screens/dashboard/ProgressAnalyticsScreen";
 import RecordingScreen from "../screens/dashboard/RecordingScreen";
+import NewSessionSetupScreen from "../screens/session-create/NewSessionSetupScreen";
 
 const Stack = createNativeStackNavigator<AuthStackParams>();
 
@@ -29,6 +30,7 @@ export default function AuthStack() {
       {/* Dashboard already has header */}
       <Stack.Screen name="Dashboard" component={DashboardScreen} options={{ headerShown: false }} />
       <Stack.Screen name="ProfileSettings" component={ProfileSettingsScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="NewSessionSetup" component={NewSessionSetupScreen} options={{ headerShown: false }} />
 
       <Stack.Screen name="RecordingScreen" component={RecordingScreen} options={{ headerShown: false }}/>
 
