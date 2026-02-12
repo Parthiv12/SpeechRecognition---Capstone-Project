@@ -60,7 +60,7 @@ export function validateConfirmPassword(
   password: string,
   confirmPassword: string
 ): string | null {
-  if (!confirmPassword) return "Please confirm your password";
+  if (!confirmPassword) return null;
   if (password !== confirmPassword) return "The passwords do not match";
   return null;
 }

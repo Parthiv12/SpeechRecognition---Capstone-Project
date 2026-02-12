@@ -30,8 +30,10 @@ const difficultyStyleMap = {
   hard: "difficultyHard",
 } as const;
 
-export default function LibraryScreen({ navigation }: LibraryScreenProps) {
+//export default function LibraryScreen({ navigation }: LibraryScreenProps) {
+export default function LibraryScreen({ navigation, route }: LibraryScreenProps) { //added-sarah
   const [searchQuery, setSearchQuery] = useState("");
+  const selectedLanguage = route.params?.languageCode; //added-sarah
 
   const allPassages: Passage[] = useMemo(
     () => [
@@ -102,16 +104,34 @@ export default function LibraryScreen({ navigation }: LibraryScreenProps) {
     []
   );
 
-  const filteredPassages = useMemo(() => {
-    if (!searchQuery.trim()) return allPassages;
+  const filteredPassages = useMemo(() => { 
+    //edited to inclue language selection from previous screen -sarah
+    //if (!searchQuery.trim()) return allPassages; 
 
-    const query = searchQuery.toLowerCase();
-    return allPassages.filter(
+    //const query = searchQuery.toLowerCase();
+    //return allPassages.filter(
+    //  (p) =>
+    //    p.title.toLowerCase().includes(query) ||
+    //    p.excerpt.toLowerCase().includes(query)
+    //);
+
+    //Starting with all passages
+    let list = allPassages;
+
+    //Filter with the language the user selected in New session setup
+    if (selectedLanguage) {
+      list = list.filter((p) => p.languageCode === selectedLanguage);
+    }
+
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return list;
+    return list.filter(
       (p) =>
         p.title.toLowerCase().includes(query) ||
         p.excerpt.toLowerCase().includes(query)
     );
-  }, [searchQuery, allPassages]);
+  //}, [searchQuery, allPassages]);
+  }, [searchQuery, allPassages, selectedLanguage]);
 
   const renderPassage = ({ item }: { item: Passage }) => (
     <Pressable
@@ -133,9 +153,11 @@ export default function LibraryScreen({ navigation }: LibraryScreenProps) {
     >
       <View style={styles.passageHeader}>
         <Text style={styles.passageTitle}>{item.title}</Text>
+        {/*
         <View style={styles.languageBadge}>
           <Text style={styles.languageBadgeText}>{item.languageCode}</Text>
         </View>
+        */}
       </View>
 
       <Text style={styles.passageExcerpt} numberOfLines={2}>

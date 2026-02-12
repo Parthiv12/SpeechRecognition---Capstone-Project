@@ -25,9 +25,12 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
+  //for incorrect or non existing email/password
+  const [loginError, setLoginError] = useState<string | null>(null);
+
   //toggling password visibility
   const [showPassword, setShowPassword] = useState(false);
-
+  
   //to track if the user interacted with the field yet, for field errors
   const [touched, setTouched] = useState({
       email: false,
@@ -63,6 +66,8 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
       password: true,
     });
     
+    setLoginError(null);
+
     if (hasError) {
       console.log("Fix errors before logging in.");
       return;
@@ -87,9 +92,16 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
     });
 
     if (!res.ok) {
-      throw new Error("Login failed");
+      //throw invalid email or password error code
+      if (res.status === 401) {
+        setLoginError("Invalid email or password.");
+        return;
+      }
+      //If the backend didn't send a specific error, throw default error msg
+      const errText = await res.text();
+      throw new Error(errText || "Login failed");
     }
-
+  
     const data = await res.json();
     console.log("Login success:", data);
 
@@ -132,6 +144,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
           value={email}
           onChangeText={(text) => {
             setEmail(text);
+            setLoginError(null);
             if (!touched.email) setTouched((p) => ({ ...p, email: true}));
           }}
           placeholder="Enter your email"
@@ -143,6 +156,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
           value={password}
           onChangeText={(text) => {
             setPassword(text);
+            setLoginError(null);
             if (!touched.password) setTouched((p) => ({ ...p, password: true})); 
           }} 
           placeholder="Enter your password"
@@ -164,6 +178,20 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
             <Text style={authStyles.link}>Forgot password?</Text>
           </Pressable>
         </View>
+        
+        {loginError && (
+          <Text
+            style={{
+            marginTop: 6,
+            marginBottom: 10,
+            fontSize: 13,
+            color: "#B00020",
+            textAlign: "center",
+            }}
+          >
+            {loginError}
+          </Text>   
+        )}
 
         <PrimaryButton title={isLoading ? "Logging in..." : "Log In"} //dynamic label
          onPress={handleLogin} 
