@@ -1,4 +1,4 @@
-//Written by Ariq Chowdhury
+//Entire page is implemented by Ariq Chowdhury
 
 import React, { useRef, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
@@ -8,7 +8,7 @@ import { AuthStackParams, WordStatus } from '../../navigation/types';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PracticeSession } from '../../navigation/types';
-
+import { Alert } from 'react-native';
 
 type NavigationProp = NativeStackScreenProps<
     AuthStackParams,
@@ -17,6 +17,8 @@ type NavigationProp = NativeStackScreenProps<
 
 
 export default function RecordingScreen({navigation, }: NavigationProp) {
+
+
     const insets = useSafeAreaInsets();
     const [recording, setRecording] = useState(false);
     const [isPlaying, setIsPlaying] = useState(false);
@@ -24,13 +26,14 @@ export default function RecordingScreen({navigation, }: NavigationProp) {
     const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null); 
     const [isFinished, setIsFinished] = useState(false);
 
-    const text = "Four score and seven years ago our fathers brought forth on this continent"; 
+    const text = "Four score and seven years ago our fathers brought forth on this continent, a new nation, conceived in Liberty, and dedicated to the proposition that all men are created equal..."; 
     const words = text.split(" ");
 
     type wordStatus = "pending" | "active" | "correct" | "partial" | "incorrect";
     const [wordStatus, setWordStatus] = useState<wordStatus[]>(
         words.map(() => "pending")
     );
+    // Body to call session details page
     const session: PracticeSession = {
         id: "sess1",
         dateLabel: "February 05, 2026",
@@ -40,8 +43,30 @@ export default function RecordingScreen({navigation, }: NavigationProp) {
         languageTags: ["EN"],
         passages: [],
     };
+
+    //Alert when user tries to delete their attempt
+    const deleteAudioAlert = () => {
+        Alert.alert(
+            "Delete Recording",
+            "Are you sure you want to delete and restart your attempt?",
+            [
+                {
+                    text: "Cancel",
+                    style: "cancel"
+                },
+                {
+                    text: "Delete",
+                    style: "destructive",
+                    onPress: () => {
+                        refresh();
+                    },
+                },
+            ],
+            { cancelable: true}
+        );
+    };
    
-   
+   // For first prototype, assigns random error to each word read by user
     const randStatus = (): wordStatus => {
         const random = Math.random();
         if (random < 0.25) return "incorrect";
@@ -50,7 +75,7 @@ export default function RecordingScreen({navigation, }: NavigationProp) {
     }
 
     
-
+    // Lets user record their attempt
     const handleRecord = async () => {
         if (recording) {
             setRecording(false);
@@ -62,11 +87,13 @@ export default function RecordingScreen({navigation, }: NavigationProp) {
         }
     };
 
+    // Plays reference audio
     const handlePlayAudio = async () => {
         if (isPlaying) return;
         setIsPlaying(true);
     }
 
+    // Termination of assessing words
     const stopAssess = () => {
         if (intervalRef.current) {
             clearInterval(intervalRef.current);
@@ -75,6 +102,7 @@ export default function RecordingScreen({navigation, }: NavigationProp) {
         setIsFinished(true);
     }
 
+    // Function to assess each word read by user
     const assessWords = () => {
         setCurrentWord(0);
         let index = 0;
@@ -109,6 +137,7 @@ export default function RecordingScreen({navigation, }: NavigationProp) {
         }, 400);
     };
 
+    // Screen state when this screen is first loaded in
     const initialScreen = {
         recording: false,
         audioUri: null,
@@ -117,6 +146,7 @@ export default function RecordingScreen({navigation, }: NavigationProp) {
     };
     const [state, setState] = useState(initialScreen);
 
+    // Refresh function, activated when a user deletes their attempt
     const refresh = async () => {
         stopAssess();
         setRecording(false);
@@ -131,19 +161,15 @@ export default function RecordingScreen({navigation, }: NavigationProp) {
         <>
         <View style={{ flex: 1}}>
             <View style={[styles.header, {paddingTop: insets.top}]}>
+                {/* Allows user to go back */}
                 <Pressable
                 style={styles.backButton}
                 onPress={() => navigation.goBack()}
                 >
                     <Text style={styles.backButtonText}>←</Text>
                 </Pressable>
+                {/* Title */}
                 <Text style={styles.title}>The Gettysburg Address</Text>
-                <Pressable
-                style={styles.backButton}
-                onPress={() => refresh()}
-                >
-                    <MaterialIcons name='refresh' size={24} color={"#585858"} />
-                </Pressable>
             </View>
             <SafeAreaView style={styles.container} edges={[]}>
                 <View style={styles.scrollFix}>
@@ -151,7 +177,8 @@ export default function RecordingScreen({navigation, }: NavigationProp) {
                     style={styles.scroll}
                     contentContainerStyle={styles.scrollContent}
                     showsVerticalScrollIndicator={false}
-                    >
+                    >   
+                        {/* Error mapping for each word in passage as user reads it */}
                         <View style={styles.passage}>
                             {words.map((word, i) => (
                                 <Text key={i} style={[
@@ -167,10 +194,12 @@ export default function RecordingScreen({navigation, }: NavigationProp) {
                         </View>
                         {isFinished && (
                             <>
+                            {/* User Score */}
                             <View style={styles.resultBody}>
                                 <Text style={styles.resultHead}>66%</Text>
                                 <Text style={styles.resultText}>20 out of 30 words correct</Text>
                             </View>
+                            {/* Error Breakdown */}
                             <View style={styles.errorBreakdown}>
                                 <Text style={styles.errorTitle}>Error Breakdown</Text>
                                 <View style={styles.grid}>
@@ -201,28 +230,55 @@ export default function RecordingScreen({navigation, }: NavigationProp) {
                 </SafeAreaView>
                     {isFinished && (
                     <>
-                    <View style={[styles.footerDone, {paddingTop: insets.bottom}]}>
-                        <Pressable
-                        style={styles.backButton}
-                        onPress={() => navigation.goBack()}
-                        >
-                            <Text style={styles.tryAnotherText}>
-                                Try Another Passage
-                            </Text>
-                        </Pressable>
-                        <Pressable
-                        style={styles.endSession}
-                        onPress={() => navigation.navigate("SessionDetails", {session})}
-                        >
-                            <Text style={styles.endSessionText}>
-                                End Session
-                            </Text>
-                        </Pressable>
-                    </View>
+                        <View style={[styles.footerRow1, {paddingTop: insets.bottom}]}>
+                            {/* Trash can icon, lets user delete attempt and restart passage */}
+                            <Pressable
+                            style={styles.deleteAudio}
+                            onPress={deleteAudioAlert}
+                            >
+                                <MaterialIcons name='delete' size={16} color={"#e90f0f"} />
+                            </Pressable>
+                           {/* Static  audio waveform, shows user audio */}
+                            <View style={styles.waveForm}>
+                                <Pressable style={styles.playButton}>
+                                    <MaterialIcons name="play-arrow" size={28} color="#fff" />
+                                </Pressable>
+
+                                <View style={styles.waveContainer}>
+                                    {[8,14,10,18,6,16,12,9,20,7,15,11,13,6,17,8,14,10,18,6,16,12,9,20,7,15,11,13,6,17,20,7,15,11,13,6,17].map((h, i) => (
+                                        <View key={i} style={[styles.waveBar, { height: h }]} />
+                                    ))}
+                                </View>
+                            </View>
+                            <Text style={styles.audioTime}>0:00 / 0:10</Text>
+                        </View>
+                        <View style={[styles.footerRow, {paddingTop: insets.bottom}]}>
+                            {/* Allows user to try a different passage, attempt stored in db */}
+                                <Pressable
+                                style={[styles.tryAnother, styles.footerButtons]}
+                                onPress={() => navigation.goBack()}
+                                >
+                                    <Text style={styles.tryAnotherText}>
+                                        Try Another Passage
+                                    </Text>
+                                </Pressable>
+                                {/* Ends current session, shows session details and stores in db */}
+                                <Pressable
+                                style={[styles.endSession, styles.footerButtons]}
+                                onPress={() => navigation.navigate("SessionDetails", {session})}
+                                >
+                                    <Text style={styles.endSessionText}>
+                                        End Session
+                                    </Text>
+                                </Pressable>
+                            
+                        </View>
                 </>)}
             
+            {/* Buttons at the bottom that appear before a user starts recording */}
             {!isFinished && (
                 <View style={[styles.footer, {paddingTop: insets.bottom}]}>
+                    {/* Reference Audio Button */}
                     <Pressable
                     style={styles.backButton}
                     onPress={handlePlayAudio}
@@ -232,6 +288,7 @@ export default function RecordingScreen({navigation, }: NavigationProp) {
                             ▶  Play Reference Audio
                         </Text>
                     </Pressable>
+                    {/* 2 state button, either a user has the option to record or stop recording */}
                     <Pressable
                     style={recording ? styles.stopRecordAudio : styles.recordAudio}
                     onPress={handleRecord}
@@ -248,6 +305,8 @@ export default function RecordingScreen({navigation, }: NavigationProp) {
     );
 }
 
+
+// Stlying
 const styles = StyleSheet.create({
     container: {
         flex: 1,
@@ -264,24 +323,79 @@ const styles = StyleSheet.create({
     scrollContent: {
         paddingBottom: 1
     },
+    tryAnother: {
+        paddingVertical: 18,
+        flex: 1,
+        justifyContent: "center",
+        alignItems: "center"
+        // width: "100%"
+    },
+    deleteAudio: {
+       width: 47,
+       height: 47,
+       backgroundColor: "#FFEAEA",
+       borderRadius: 16,
+       marginRight: 12,
+       padding: 4,
+       alignItems: "center",
+       justifyContent: "center",
+
+    },
+    waveForm: {
+        flex: 1,                 
+        flexDirection: "row",
+        alignItems: "center",
+        paddingVertical: 12,
+        paddingHorizontal: 14,
+        borderRadius: 14,
+    },
+    audioTime: {
+        marginTop: 50,
+        marginRight: 230,
+        fontSize: 10,
+        color: "#065cdc"
+    },
+    playButton: {
+        width: 34,
+        height: 34,
+        borderRadius: 17,
+        backgroundColor: "#065cdc",
+        justifyContent: "center",
+        alignItems: "center",
+    },
+    waveContainer: {
+        flexDirection: "row",
+        alignItems: "flex-end",
+        flex: 1,
+        marginLeft: 12,
+    },
+
+    waveBar: {
+        width: 3,
+        backgroundColor: "#065cdc",
+        marginHorizontal: 2,
+        borderRadius: 2,
+    },
+
+    playUserAudio: {
+        width: "80%",
+        paddingHorizontal: 6
+    },
     tryAnotherText: {
         backgroundColor: "#065cdc",
-        paddingVertical: 18,
-        marginBottom: 4,
-        padding: 12,
+        padding: 16,
         borderRadius: 12,
-        paddingHorizontal: 84,
         color: "#fff"
     },
     endSession: {
         backgroundColor: "#585858",
-        padding: 12,
-        paddingTop: 16,
-        paddingBottom: 16,
-        marginBottom: 4,
+        marginRight: 8,
+        marginTop: 17,
+        marginBottom: 17,
         borderRadius: 12,
-        paddingHorizontal: 120,
-        paddingVertical: 8,
+        justifyContent: "center",
+        alignItems: "center",
+        flex: 1,
     },
     endSessionText: {
         color: "#fff"
@@ -323,6 +437,9 @@ const styles = StyleSheet.create({
     },
     timing: {
         backgroundColor: "#FEFCE8"
+    },
+    footerButtons: {
+        width: "48%"
     },
     resultBody: {
         marginTop: 12,
@@ -433,11 +550,18 @@ const styles = StyleSheet.create({
         flexDirection: "column",
         alignItems: "center"
     },
-    footerDone: {
-        backgroundColor: "#fff",
-        paddingBottom: 20,
-        flexDirection: "column",
-        alignItems: "center"
+    footerRow1: {
+        flexDirection: "row",
+        alignItems: "center",
+        paddingLeft: 12,
+        marginBottom: -20,
+        marginTop: -30
+    },
+    footerRow: {
+        flexDirection: "row",
+        justifyContent: "space-between",
+        marginBottom: 30,
+        paddingLeft: 12
     },
     title: {
         flex: 1,
@@ -456,3 +580,4 @@ const styles = StyleSheet.create({
     },
 
 });
+
