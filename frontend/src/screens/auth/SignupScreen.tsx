@@ -134,11 +134,11 @@ const handleSignup = async () => {
 
         
 
-    Alert.alert(
-      "Account created",
-      "Your account was created successfully. Please check your email for verification,
-      [{ text: "OK", onPress: () => navigation.navigate("Login") }]
-    );
+  Alert.alert(  //fixed syntax error
+    "Account created",
+    "Your account was created successfully. Please check your email for verification.",
+    [{ text: "OK", onPress: () => navigation.navigate("Login") }]
+  );
 
   } catch (err) {
     console.log("Signup error:", err);
