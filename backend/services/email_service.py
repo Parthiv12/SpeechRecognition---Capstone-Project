@@ -4,6 +4,8 @@ from dotenv import load_dotenv
 from datetime import datetime, timedelta, timezone
 from jose import jwt
 from backend.db_connection.db import *
+from urllib.parse import quote
+from textwrap import dedent
 
 load_dotenv()
 
@@ -36,25 +38,33 @@ class EmailVerificationService:
         return token
 
     async def __email_verification(self, token):
-        verify_url = f"http://localhost:8000/email_verified?token={token}"
+        base_url = os.getenv("PUBLIB_BACKEND_URL", "http://localhost:8000")
+        verify_url = f"{base_url}/email_verified?token={quote(token)}"
 
-        icon_url = "https://imgur.com/a/obYKGQh" ## Icon for email verification by Angelo
+        icon_url = "https://i.imgur.com/0aoWEzU.png" ## Icon for email verification by Angelo
 
-        template = f"""
+        template = dedent(f"""
+            <!doctype html>
             <html>
-  <         body style="font-family: Arial, sans-serif; text-align:center; padding: 32px;">
-            <img src="{icon_url}" alt="SpeechMatch" width="120" style="display:block;margin:0 auto 16px;" />
-            <h2>Verify your email</h2>
-            <p>Welcome to SpeechMatch!</p>
-            <p>You are recieving this email because you recently signed up for a SpeechMatch account.</p>
-            <p>Please click the button below to verify your email address.</p>
-            <a href="{verify_url}" style="display:inline-block;padding:12px 18px;border-radius:10px;
-            background:#2F5BFF;color:white;text-decoration:none;font-weight:700;">
-            CONFIRM EMAIL
-            </a>
-            </body>
+                <head>
+                    <meta charset="UTF-8">
+                    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                </head>
+                <body> 
+                    <div style="font-family: Arial, sans-serif; text-align:center; padding: 32px;">
+                    <img src="{icon_url}" alt="SpeechMatch" width="120" style="display:block;margin:0 auto 16px;" />
+                    <h2 style="margin: 12px 0;">Verify your email</h2>
+                    <p>Welcome to SpeechMatch!</p>
+                    <p>You are recieving this email because you recently signed up for a SpeechMatch account.</p>
+                    <p>Please click the button below to verify your email address.</p>
+            
+                    <a href="{verify_url}" 
+                        style="display:inline-block;padding:12px 18px;border-radius:10px;background:#2F5BFF;color:white;text-decoration:none;font-weight:700;">
+                        CONFIRM EMAIL
+                    </a>
+                </body>
             </html>
-        """
+        """).strip()
 
         conf = ConnectionConfig(
             MAIL_USERNAME=os.environ['MAIL_USER'],
