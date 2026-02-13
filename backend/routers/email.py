@@ -3,20 +3,25 @@ from backend.models.models import *
 from fastapi import HTTPException, status, APIRouter
 from fastapi.responses import HTMLResponse
 
+#Entire file implemented by Ariq Chowdhury
+
 router = APIRouter()
 
+#Pydantic Model, ensures body for email verification is just a email field
 class Email(BaseModel):
     email: str
 
-
+#Route to send email for verification
 @router.post("/email_verification")
 async def send_mail(email: Email):
     service = EmailVerificationService(email.email)
     return await service.email_verification()
-    
+
+#Route activates when a user clicks the link in their emails.
 @router.get("/email_verified")
 def verify(token: str):
     service = EmailVerifiedService(token)
+    #Conditions for link validation or expiration
     if service.check_verification():
         return HTMLResponse(
             content="""

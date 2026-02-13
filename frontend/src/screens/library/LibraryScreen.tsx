@@ -30,8 +30,11 @@ const difficultyStyleMap = {
   hard: "difficultyHard",
 } as const;
 
-export default function LibraryScreen({ navigation }: LibraryScreenProps) {
+//export default function LibraryScreen({ navigation }: LibraryScreenProps) {
+export default function LibraryScreen({ navigation, route }: LibraryScreenProps) { //added-sarah
   const [searchQuery, setSearchQuery] = useState("");
+  const [difficultyFilter, setDifficultyFilter] = useState<"all" | "easy" | "medium" | "hard">("all");
+  const selectedLanguage = route.params?.languageCode; //added-sarah
 
   const allPassages: Passage[] = useMemo(
     () => [
@@ -102,40 +105,44 @@ export default function LibraryScreen({ navigation }: LibraryScreenProps) {
     []
   );
 
-  const filteredPassages = useMemo(() => {
-    if (!searchQuery.trim()) return allPassages;
+  const filteredPassages = useMemo(() => { 
+    let list = allPassages;
 
-    const query = searchQuery.toLowerCase();
-    return allPassages.filter(
+    if (selectedLanguage) {
+      list = list.filter((p) => p.languageCode === selectedLanguage);
+    }
+
+    if (difficultyFilter !== "all") {
+      list = list.filter((p) => p.difficulty === difficultyFilter);
+    }
+
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return list;
+    return list.filter(
       (p) =>
         p.title.toLowerCase().includes(query) ||
         p.excerpt.toLowerCase().includes(query)
     );
-  }, [searchQuery, allPassages]);
+  }, [searchQuery, allPassages, selectedLanguage, difficultyFilter]);
+
+  const getDifficultyBg = (difficulty: "easy" | "medium" | "hard") => {
+    if (difficulty === "easy") return "#d4edda";
+    if (difficulty === "medium") return "#fff3cd";
+    if (difficulty === "hard") return "#f8d7da";
+    return "#fff";
+  };
 
   const renderPassage = ({ item }: { item: Passage }) => (
     <Pressable
       style={({ pressed }) => [
         styles.passageCard,
+        { backgroundColor: getDifficultyBg(item.difficulty) },
         pressed && styles.passageCardPressed,
       ]}
       onPress={() => navigation.navigate("RecordingScreen")}
-      //onPress={() => {
-        //navigation.navigate("PassageDetail", {  
-          //passageId: item.id,
-          //title: item.title,
-          //languageCode: item.languageCode,
-          //difficulty: item.difficulty,
-          //excerpt: item.excerpt,
-          //fullText: item.fullText || item.excerpt,
-      //   });
-     //  }}
     >
       <View style={styles.passageHeader}>
         <Text style={styles.passageTitle}>{item.title}</Text>
-        <View style={styles.languageBadge}>
-          <Text style={styles.languageBadgeText}>{item.languageCode}</Text>
-        </View>
       </View>
 
       <Text style={styles.passageExcerpt} numberOfLines={2}>
@@ -159,7 +166,7 @@ export default function LibraryScreen({ navigation }: LibraryScreenProps) {
     <View style={styles.container}>
       <View style={styles.buttonRow}>
         <Pressable style={[styles.topButton, styles.activeButton]}>
-          <Text style={styles.topButtonText}> Library</Text>
+          <Text style={[styles.topButtonText, styles.activeButtonText]}> Library</Text>
         </Pressable>
         <Pressable style={styles.topButton} onPress={() => navigation.navigate("UploadCustom")}>
           <Text style={styles.topButtonText}> Upload Custom</Text>
@@ -173,6 +180,42 @@ export default function LibraryScreen({ navigation }: LibraryScreenProps) {
         value={searchQuery}
         onChangeText={setSearchQuery}
       />
+
+      <View style={styles.filterRow}>
+        {["all", "easy", "medium", "hard"].map((difficulty) => {
+          const getFilterStyle = () => {
+            if (difficulty === "all") {
+              return difficultyFilter === difficulty ? styles.filterButtonAllActive : styles.filterButton;
+            }
+            if (difficulty === "easy") {
+              return difficultyFilter === difficulty ? styles.filterButtonEasyActive : styles.filterButtonEasy;
+            }
+            if (difficulty === "medium") {
+              return difficultyFilter === difficulty ? styles.filterButtonMediumActive : styles.filterButtonMedium;
+            }
+            if (difficulty === "hard") {
+              return difficultyFilter === difficulty ? styles.filterButtonHardActive : styles.filterButtonHard;
+            }
+          };
+
+          return (
+            <Pressable
+              key={difficulty}
+              style={getFilterStyle()}
+              onPress={() => setDifficultyFilter(difficulty as any)}
+            >
+              <Text
+                style={[
+                  styles.filterButtonText,
+                  difficultyFilter === difficulty && styles.filterButtonTextActive,
+                ]}
+              >
+                {difficulty.charAt(0).toUpperCase() + difficulty.slice(1)}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
 
       <FlatList
         data={filteredPassages}
@@ -233,8 +276,11 @@ const styles = StyleSheet.create({
     color: "#007AFF",
   },
   activeButton: {
-    backgroundColor: "#fff",
+    backgroundColor: "#007AFF",
     borderColor: "#007AFF",
+  },
+  activeButtonText: {
+    color: "#fff",
   },
   listContent: {
     paddingHorizontal: 16,
@@ -252,11 +298,10 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   passageCard: {
-    backgroundColor: "#fff",
     borderRadius: 12,
     padding: 16,
-    borderWidth: 2,
-    borderColor: "#1E66F5",
+    borderWidth: 1,
+    borderColor: "#eee",
     shadowColor: "#000",
     shadowOpacity: 0.08,
     shadowRadius: 4,
@@ -330,5 +375,109 @@ const styles = StyleSheet.create({
   emptyText: {
     fontSize: 16,
     color: "#999",
+  },
+  filterRow: {
+    flexDirection: "row",
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    gap: 8,
+  },
+  filterButton: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 6,
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: "#ddd",
+    alignItems: "center",
+  },
+  filterButtonAll: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 6,
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: "#ddd",
+    alignItems: "center",
+  },
+  filterButtonAllActive: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 6,
+    backgroundColor: "#007AFF",
+    borderColor: "#007AFF",
+    alignItems: "center",
+  },
+  filterButtonEasy: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 6,
+    backgroundColor: "#d4edda",
+    borderWidth: 1,
+    borderColor: "#c3e6cb",
+    alignItems: "center",
+  },
+  filterButtonEasyActive: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 6,
+    backgroundColor: "#155724",
+    borderColor: "#155724",
+    alignItems: "center",
+  },
+  filterButtonMedium: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 6,
+    backgroundColor: "#fff3cd",
+    borderWidth: 1,
+    borderColor: "#ffeaa7",
+    alignItems: "center",
+  },
+  filterButtonMediumActive: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 6,
+    backgroundColor: "#856404",
+    borderColor: "#856404",
+    alignItems: "center",
+  },
+  filterButtonHard: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 6,
+    backgroundColor: "#f8d7da",
+    borderWidth: 1,
+    borderColor: "#f5c6cb",
+    alignItems: "center",
+  },
+  filterButtonHardActive: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 6,
+    backgroundColor: "#721c24",
+    borderColor: "#721c24",
+    alignItems: "center",
+  },
+  filterButtonActive: {
+    backgroundColor: "#007AFF",
+    borderColor: "#007AFF",
+  },
+  filterButtonText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: "#666",
+  },
+  filterButtonTextActive: {
+    color: "#fff",
+  },
+  filterButtonEasyText: {
+    color: "#155724",
+  },
+  filterButtonMediumText: {
+    color: "#856404",
+  },
+  filterButtonHardText: {
+    color: "#721c24",
   },
 });

@@ -104,10 +104,10 @@ export default function ProfileSettingsScreen({
             <View style={styles.formGroup}>
               <Text style={styles.label}>Email Address</Text>
               <TextInput
-                style={styles.simpleInput}
+                style={[styles.simpleInput, styles.readOnlyInput]}
                 value={email}
-                onChangeText={setEmail}
-                placeholder="Enter your email"
+                editable={false}
+                placeholder="user@gmail.com"
                 placeholderTextColor="#999"
               />
             </View>
@@ -295,11 +295,16 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: "#111",
   },
+  readOnlyInput: {
+    backgroundColor: "#F5F5F5",
+    borderColor: "#ccc",
+    color: "#666",
+  },
   eyeButton: {
     padding: 8,
   },
   saveButton: {
-    backgroundColor: "#1E66F5",
+    backgroundColor: "#6B7280",
     borderRadius: 8,
     paddingVertical: 14,
     alignItems: "center",
