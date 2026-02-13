@@ -11,7 +11,7 @@ import TextField from "../../components/TextField";
 import PrimaryButton from "../../components/PrimaryButton";
 import { authStyles } from "../../styles/authStyles";
 
-import {validateFirstName, validateLastName, validateEmail, 
+import {validateFirstName, validateLastName, validateEmail,  
         validatePassword, validateConfirmPassword,}
         from "./validation";
 

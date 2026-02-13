@@ -38,12 +38,22 @@ class EmailVerificationService:
     async def __email_verification(self, token):
         verify_url = f"http://localhost:8000/email_verified?token={token}"
 
+        icon_url = "https://imgur.com/a/obYKGQh" ## Icon for email verification by Angelo
+
         template = f"""
             <html>
-            <body>
-            <h3> Thanks for using SpeechMatch!</h3>
-            <br><p>Please click the link below to verify your email.</p>
-            <a href="{verify_url}"> Verify Email</a> 
+  <         body style="font-family: Arial, sans-serif; text-align:center; padding: 32px;">
+            <img src="{icon_url}" alt="SpeechMatch" width="120" style="display:block;margin:0 auto 16px;" />
+            <h2>Verify your email</h2>
+            <p>Welcome to SpeechMatch!</p>
+            <p>You are recieving this email because you recently signed up for a SpeechMatch account.</p>
+            <p>Please click the button below to verify your email address.</p>
+            <a href="{verify_url}" style="display:inline-block;padding:12px 18px;border-radius:10px;
+            background:#2F5BFF;color:white;text-decoration:none;font-weight:700;">
+            CONFIRM EMAIL
+            </a>
+            </body>
+            </html>
         """
 
         conf = ConnectionConfig(
