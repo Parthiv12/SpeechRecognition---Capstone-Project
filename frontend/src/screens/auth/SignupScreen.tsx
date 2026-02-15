@@ -27,6 +27,9 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
+  //To apply the backend driven error that was implemented by Ariq
+  const [emailExistsError, setEmailExistsError] = useState<string | null>(null);
+
   //For toggling password visibility 
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -55,7 +58,7 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
   //User can't submit if there's any error
   const hasError =
     !!errors.firstName || !!errors.lastName || !!errors.email ||
-    !!errors.password || !!errors.confirmPassword;
+    !!errors.password || !!errors.confirmPassword || !!emailExistsError;
 
   const FieldError = ({ msg }: { msg: string | null}) =>
     msg ? (
@@ -63,8 +66,7 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
         {msg}
       </Text>
     ) : null;
-//TO DO: add astericks for mandatory fields on login and sign up
-//TO DO: wait to add email exists check until backend is set up, easier for live errors
+
 const handleSignup = async () => {
 
   
@@ -76,6 +78,8 @@ const handleSignup = async () => {
       confirmPassword: true,
     });
 
+    setEmailExistsError(null);
+
     if (hasError) {
       console.log("Fix validation errors before signing up.");
       return;
@@ -86,10 +90,7 @@ const handleSignup = async () => {
     if (!API_URL) {
       throw new Error("API URL not configured, double check your frontend/.env");
     }
-    //const res = await fetch("http://127.0.0.1:8000/auth/register", {
-    //instead of hard-coding the backend URL port, make the app
-    //read it dynamically from each persons frontend/.env file. 
-    //fixed what may have been the problem on our own set ups -sarah
+
     const res = await fetch(`${API_URL}/auth/register`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -103,10 +104,16 @@ const handleSignup = async () => {
     });
 
     if (!res.ok) {
-      throw new Error("Signup failed");
+      if (res.status === 409) {
+      setEmailExistsError("An account with this email already exists."); 
+      setTouched((prev) => ({ ...prev, email: true })); //show this error right after the user attempts to sign up with a pre-existing email
+      return;
+      }
+      const errText = await res.text();
+      throw new Error(errText || "Signup failed");
     }
 
-    // Lines 110-120 implemented by Ariq Chowdhury
+    // Lines 117-130 implemented by Ariq Chowdhury
     const emailRes = await fetch(`${API_URL}/email_verification`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -122,16 +129,12 @@ const handleSignup = async () => {
     const data = await res.json();
     console.log("Signup success:", data);
 
-
-        
-
-  Alert.alert(  //fixed syntax error
+  Alert.alert( 
     "Account created",
     "Your account was created successfully. Please check your email for verification.",
     [{ text: "OK", onPress: () => navigation.navigate("Login") }]
   );
 
-    //navigation.navigate("Login");
   } catch (err) {
     console.log("Signup error:", err);
   }
@@ -148,7 +151,7 @@ const handleSignup = async () => {
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
       >
-    <View style={authStyles.container}>
+    <View style={[authStyles.container, { paddingTop: 10}]}>
        <View style={authStyles.logoContainer}>
         <Image
         source={require("../../../assets/SpeechMatchLogo.png")}
@@ -163,7 +166,6 @@ const handleSignup = async () => {
         <Text style={authStyles.header}>Create account</Text> 
          <TextField
           label="First Name"
-          required
           value={firstName}
           onChangeText={(text) => {
             setFirstName(text);
@@ -175,7 +177,6 @@ const handleSignup = async () => {
         
         <TextField
           label="Last Name"
-          required
           value={lastName}
           onChangeText={(text) => {
             setLastName(text);
@@ -191,15 +192,19 @@ const handleSignup = async () => {
           value={email}
           onChangeText={(text) => {
             setEmail(text);
+            setEmailExistsError(null); //to clear the email exists error as they edit it
             if (!touched.email) setTouched((p) => ({ ...p, email: true}));
           }}
           placeholder="Enter your email"
         />
         <FieldError msg={touched.email ? errors.email : null} />
+        <FieldError msg={emailExistsError} />
 
         <TextField
           label="Password"
           required
+          onFocus={() => setShowPasswordInfo(true)}
+          onBlur={() => {}}
           labelRight={
             <TouchableOpacity 
             onPress={() => setShowPasswordInfo((v) => !v)} 
@@ -210,7 +215,7 @@ const handleSignup = async () => {
           value={password}
           onChangeText={(text) => {
             setPassword(text);
-            setShowPasswordInfo(false);
+            //setShowPasswordInfo(false);
             if (!touched.password) setTouched((p) => ({ ...p, password: true})); 
           }} 
           placeholder="Create a password"
