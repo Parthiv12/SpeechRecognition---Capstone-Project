@@ -1,5 +1,5 @@
 //This is the sign up screen by Sarah.
-//Functions for validation are on the validation.ts file. Styles shared between 
+// Functions for validation are on the validation.ts file. Styles shared between 
 //log in and sign up styles are on the authStyles.ts file. 
 import React, { useMemo, useState } from "react";
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, View, Text, Image, Pressable } from "react-native";
@@ -33,9 +33,7 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
   //For toggling password visibility 
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-
-  //for info icon
-  const [showPasswordInfo, setShowPasswordInfo] = useState(false); 
+  const [showPasswordInfo, setShowPasswordInfo] = useState(false); //for info icon
 
   //to track if the user interacted with the field yet, for field errors
   const [touched, setTouched] = useState({
@@ -60,7 +58,7 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
   //User can't submit if there's any error
   const hasError =
     !!errors.firstName || !!errors.lastName || !!errors.email ||
-    !!errors.password || !!errors.confirmPassword;
+    !!errors.password || !!errors.confirmPassword || !!emailExistsError;
 
   const FieldError = ({ msg }: { msg: string | null}) =>
     msg ? (
@@ -71,6 +69,7 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
 
 const handleSignup = async () => {
 
+  
     setTouched({
       firstName: true,
       lastName: true,
@@ -91,7 +90,6 @@ const handleSignup = async () => {
     if (!API_URL) {
       throw new Error("API URL not configured, double check your frontend/.env");
     }
-    //const res = await fetch("http://127.0.0.1:8000/auth/register", {
 
     const res = await fetch(`${API_URL}/auth/register`, {
       method: "POST",
@@ -106,16 +104,16 @@ const handleSignup = async () => {
     });
 
     if (!res.ok) {
-      //throw error code from the backend if the email exists already
       if (res.status === 409) {
       setEmailExistsError("An account with this email already exists."); 
+      setTouched((prev) => ({ ...prev, email: true })); //show this error right after the user attempts to sign up with a pre-existing email
       return;
       }
       const errText = await res.text();
       throw new Error(errText || "Signup failed");
     }
 
-    // Lines 110-120 implemented by Ariq Chowdhury
+    // Lines 117-130 implemented by Ariq Chowdhury
     const emailRes = await fetch(`${API_URL}/email_verification`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -131,10 +129,7 @@ const handleSignup = async () => {
     const data = await res.json();
     console.log("Signup success:", data);
 
-
-        
-
-  Alert.alert(  //fixed syntax error
+  Alert.alert( 
     "Account created",
     "Your account was created successfully. Please check your email for verification.",
     [{ text: "OK", onPress: () => navigation.navigate("Login") }]
@@ -202,7 +197,6 @@ const handleSignup = async () => {
           }}
           placeholder="Enter your email"
         />
-                
         <FieldError msg={touched.email ? errors.email : null} />
         <FieldError msg={emailExistsError} />
 

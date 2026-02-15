@@ -40,7 +40,8 @@ async def login(user: Login):
     if not login.get("verified"):
         service = EmailVerificationService(user.email)
         await service.email_verification()
-        return {"message": "Verificaiton required to login, another verification link has been sent to your email"}
+        #return {"message": "Verificaiton required to login, another verification link has been sent to your email"} commented this out -sarah
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail={"code": "EMAIL_NOT_VERIFIED"}) #added a specific code for front end purposes -sarah
     return login
 
 #Route to get access token after posting refresh token

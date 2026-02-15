@@ -56,11 +56,11 @@ export default function UploadCustomScreen({
       {/* Tab buttons */}
       <View style={styles.buttonRow}>
         <Pressable style={styles.topButton} onPress={() => navigation.goBack()}>
-          <Text style={styles.topButtonText}>📚 Library</Text>
+          <Text style={styles.topButtonText}>Library</Text>
         </Pressable>
         <Pressable style={[styles.topButton, styles.activeButton]}>
           <Text style={[styles.topButtonText, styles.activeButtonText]}>
-            ⬆ Upload Custom
+            Upload Custom
           </Text>
         </Pressable>
       </View>
@@ -163,7 +163,7 @@ const styles = StyleSheet.create({
   topButtonText: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#666",
+    color: "#007AFF",
   },
   activeButtonText: {
     color: "#fff",
@@ -237,7 +237,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   startBtn: {
-    backgroundColor: "#007AFF",
+    backgroundColor: "#7C3AED",
     borderRadius: 8,
     paddingVertical: 14,
     alignItems: "center",
