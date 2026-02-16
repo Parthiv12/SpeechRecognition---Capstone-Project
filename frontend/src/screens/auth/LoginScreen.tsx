@@ -1,11 +1,12 @@
 //Log in screen by Sarah
 //log in and sign up styles are on the authStyles.ts file. 
 import React, { useMemo, useState } from "react";
-import { KeyboardAvoidingView, Platform, StyleSheet, Text, View, Pressable, Image } from "react-native";
+import { KeyboardAvoidingView, Platform, StyleSheet, Text, View, ScrollView, Pressable, Image } from "react-native";
 
 import { ACCESS_TOKEN, REFRESH_TOKEN } from "../../constants"; 
-import * as SecureStore from "expo-secure-store";
-
+// import * as SecureStore from "expo-secure-store";
+// Parthiv: made for dual web and phone compatability.
+import { setToken } from "../../utils/tokenStorage"; 
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AuthStackParams } from "../../navigation/types";
 
@@ -57,8 +58,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
           {msg}
         </Text>
       ) : null;
-  // TO DO: add astericks to required fields
-  // TO DO: wait to add email does not exist live check until backend is set up
+
   const handleLogin = async () => {
     
     setTouched({
@@ -92,9 +92,16 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
     });
 
     if (!res.ok) {
-      //throw invalid email or password error code
+      //throw invalid email or password error code 
+      //for if email does not exist or if password is incorrect
       if (res.status === 401) {
         setLoginError("Invalid email or password.");
+        return;
+      }
+      //Implemented specific email not verified error. 
+      //TODO: Allow for an option to send a new link.
+      if (res.status === 403) {
+        setLoginError("Please verify your email before logging in.");
         return;
       }
       //If the backend didn't send a specific error, throw default error msg
@@ -105,11 +112,12 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
     const data = await res.json();
     console.log("Login success:", data);
 
-    await SecureStore.setItemAsync(ACCESS_TOKEN, data.access_token);     
-    await SecureStore.setItemAsync(REFRESH_TOKEN, data.refresh_token);   
-    // for now we are using "replace" not navigate, so the user cant just click
-    // back and go back to log in without signing out
-    // until we load user info and have a log out option:
+    // await SecureStore.setItemAsync(ACCESS_TOKEN, data.access_token);     
+    // await SecureStore.setItemAsync(REFRESH_TOKEN, data.refresh_token);   
+    // Parthiv: 
+    await setToken(ACCESS_TOKEN, data.access_token);
+    await setToken(REFRESH_TOKEN, data.refresh_token);
+
     navigation.replace("Dashboard");
   } catch (err) {
     console.log("Login error:", err);
@@ -121,9 +129,15 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
 //screen contents
   return (
   //slides the screen up so IOS keyboard doesn't block the text fields when typing
+  //added scrollview to log in as well so that keyboard avoiding view works
     <KeyboardAvoidingView
       style={{ flex: 1 }}
-      behavior={Platform.OS == "ios" ? "padding" : undefined}
+      behavior={Platform.OS == "ios" ? "padding" : "height"}  //switched undefined to "height" for consistencey in androids
+    >
+    <ScrollView
+      contentContainerStyle={authStyles.scrollContent}
+       keyboardShouldPersistTaps="handled"
+       showsVerticalScrollIndicator={false}
     >
     <View style={authStyles.container}>
       <View style={authStyles.logoContainer}>
@@ -206,6 +220,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
         </View>
       </View>
     </View>
+    </ScrollView>
   </KeyboardAvoidingView>
   );
 }

@@ -75,7 +75,7 @@ export default function UploadCustomScreen({
           style={styles.topButton}
           onPress={() => navigation.goBack()}
         >
-          <Text style={styles.topButtonText}>📚 Library</Text>
+          <Text style={styles.topButtonText}>Library</Text>
         </Pressable>
         <Pressable style={[styles.topButton, styles.activeButton]}>
           <Text
