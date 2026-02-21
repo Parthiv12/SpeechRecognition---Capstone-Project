@@ -52,3 +52,9 @@ venv/
 # Python
 __pycache__/
 *.py[cod]
+
+
+#Ariq
+database_access.txt
+db_testing.py
+ngrok_use.txt
