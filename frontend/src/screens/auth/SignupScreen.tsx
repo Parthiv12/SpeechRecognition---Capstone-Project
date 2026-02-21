@@ -47,8 +47,8 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
   //for the live field validation
   const errors = useMemo(() => {
     return{
-      firstName: validateFirstName(firstName),
-      lastName: validateLastName(lastName),
+      firstName: firstName.trim() ? validateFirstName(firstName) : null,
+      lastName: lastName.trim() ? validateLastName(lastName) : null,
       email: validateEmail(email),
       password: validatePassword(password),
       confirmPassword: validateConfirmPassword(password, confirmPassword),
@@ -57,7 +57,7 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
 
   //User can't submit if there's any error
   const hasError =
-    !!errors.firstName || !!errors.lastName || !!errors.email ||
+    !!errors.email ||
     !!errors.password || !!errors.confirmPassword || !!emailExistsError;
 
   const FieldError = ({ msg }: { msg: string | null}) =>
@@ -70,13 +70,12 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
 const handleSignup = async () => {
 
   
-    setTouched({
-      firstName: true,
-      lastName: true,
+    setTouched((prev) => ({
+      ...prev,
       email: true,
       password: true,
       confirmPassword: true,
-    });
+    }));
 
     setEmailExistsError(null);
 

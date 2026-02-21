@@ -11,6 +11,7 @@ router = APIRouter()
 #Route for registration
 @router.post('/register', response_model=RegistrationResponse)
 def register(user: Registration):
+    print("REGISTRATION: ", user)
     services = UserRegistrationService(user)
     register = services.register()
     #Conditions passed from business logic functions that determine if a user has successfully registered or not
