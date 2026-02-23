@@ -9,6 +9,11 @@ import { MaterialIcons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AuthStackParams } from "../../navigation/types";
 
+import * as SecureStore from "expo-secure-store";  
+import { ACCESS_TOKEN } from "../../constants";
+import { api } from "../../api";
+import { Alert } from "react-native";
+
 type Props = NativeStackScreenProps<AuthStackParams, "NewSessionSetup">;
 
 //For the session date
@@ -42,20 +47,65 @@ export default function NewSessionSetupScreen({ navigation }: Props) {
   const [languageCode, setLanguageCode] = useState<string>("EN");
   const [langOpen, setLangOpen] = useState(false);
 
+  const [saving, setSaving] = useState(false); //prevent double submit of new session
+
   const selectedLangLabel =
     LANG_OPTIONS.find((l) => l.code === languageCode)?.label ?? languageCode;
 
   //Don't let the user continue if they never picked a name or language
   const canContinue = sessionName.trim().length > 0 && !!languageCode;
 
-  const onStart = () => {
+//  const onStart = () => {
+//    navigation.navigate("Library", {
+//      sessionDateLabel: dateLabel,
+//      sessionName: sessionName.trim(),
+//      languageCode,
+//    });
+//  };
+
+//no longer immediately navigating to the library, reads access token and posts info to sessions table,
+//then navigates with returned session Id -sarah
+    const onStart = async () => {
+      if (!canContinue || saving) return;
+
+      setSaving(true);
+      try {
+        const token = await SecureStore.getItemAsync(ACCESS_TOKEN);
+        if (!token) {
+          Alert.alert("Not logged in", "Please log in again.");
+          return;
+        }
+
+        const res = await api.post(
+          "/sessions",
+          {
+            name: sessionName.trim(),
+            language_code: languageCode,
+          },
+          {
+            headers: { Authorization: `Bearer ${token}` },
+          }
+        );
+        const sessionId = res.data?.id;
+        if (!sessionId) {
+          Alert.alert("Error", "Session was created but no id was returned.");
+          return;
+    }
+
     navigation.navigate("Library", {
+      sessionId,
       sessionDateLabel: dateLabel,
       sessionName: sessionName.trim(),
       languageCode,
     });
-  };
-
+   } catch (err: any) {
+      console.log("Create session failed:", err?.response?.data ?? err);
+      Alert.alert("Could not start session", "Please try again.");
+      } finally {
+        setSaving(false);
+       }
+    };
+         
   return (
     <View style={styles.screen}>
       <View style={[styles.header, { paddingTop: insets.top }]}>
@@ -109,14 +159,17 @@ export default function NewSessionSetupScreen({ navigation }: Props) {
       <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
         <Pressable
           onPress={onStart}
-          disabled={!canContinue}
+          //disabled={!canContinue}
+          disabled={!canContinue || saving}
           style={({ pressed }) => [
             styles.primaryBtn,
-            pressed && canContinue && { opacity: 0.9 },
+            pressed && canContinue && !saving && { opacity: 0.9 },
             !canContinue && { opacity: 0.45 },
           ]}
         >
-          <Text style={styles.primaryBtnText}>Start Session</Text>
+          <Text style={styles.primaryBtnText}>
+            {saving ? "Starting..." : "Start Session"}
+            </Text>
         </Pressable>
       </View>
 
