@@ -1,5 +1,6 @@
 from pydantic import BaseModel, model_validator, Field
 from typing import Optional
+from datetime import datetime #added -sarah
 # Entire file implemented by Ariq Chowdhury
 
 # Pydantic model that requires fields and validates attributes for registration
@@ -30,3 +31,23 @@ class Login(BaseModel):
 #Required fields to get a users saved information, such as session details, personal info, etc
 class GetUser(BaseModel):
     name: str
+
+#added CreateSession and CreateSessionResponse classes -Sarah
+class CreateSession(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    language_code: str = Field(min_length=2, max_length=5)  
+
+class CreateSessionResponse(BaseModel):
+    id: int
+    user_id: int
+    name: str
+    language_code: str
+    start_time: datetime
+    created_at: datetime
+    updated_at: datetime
+
+# added upload custom passage class -sarah
+class UploadCustomPassageResponse(BaseModel):
+    reference_passage_id: int
+    reference_audio_id: int
+    audio_url: str
