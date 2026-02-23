@@ -1,4 +1,5 @@
 from pydantic import BaseModel, model_validator, Field
+from typing import Optional
 # Entire file implemented by Ariq Chowdhury
 
 # Pydantic model that requires fields and validates attributes for registration
@@ -6,8 +7,8 @@ class Registration(BaseModel):
     email: str 
     password: str = Field(min_length=8)
     pass2: str
-    first_name: str = Field(min_length=2)
-    last_name: str = Field(min_length=2)
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
 
     @model_validator(mode="after")
     def match_pass(self):

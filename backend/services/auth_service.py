@@ -30,6 +30,7 @@ class UserRegistrationService:
     def  __register(self):
         password = self.__hash_pass()
         conn = get_conn()
+        
         try:
             with conn.cursor() as cursor:
                 cursor.execute(
@@ -47,6 +48,7 @@ class UserRegistrationService:
             conn.rollback()
             return 2
         except Exception as e:
+            print("ERROR: ", e)
             conn.rollback()
             return e
         finally:

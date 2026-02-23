@@ -31,7 +31,7 @@ export function validateFirstName(value: string): string | null {
 
 export function validateLastName(value: string): string | null {
   const v = value.trim();
-  if (!v) return "The last name is required";
+  if (!v) return null;
   if (v.length < NAME_MIN || v.length > NAME_MAX)
     return `The last name must be ${NAME_MIN}-${NAME_MAX} characters`;
   if (!nameRegex.test(v))
