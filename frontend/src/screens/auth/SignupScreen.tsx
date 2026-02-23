@@ -47,8 +47,8 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
   //for the live field validation
   const errors = useMemo(() => {
     return{
-      firstName: firstName.trim() ? validateFirstName(firstName) : null,
-      lastName: lastName.trim() ? validateLastName(lastName) : null,
+      firstName: validateFirstName(firstName), //validation.ts already trims and allows for empty field
+      lastName: validateLastName(lastName), //validation.ts already trims and allows for empty field
       email: validateEmail(email),
       password: validatePassword(password),
       confirmPassword: validateConfirmPassword(password, confirmPassword),
@@ -57,7 +57,7 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
 
   //User can't submit if there's any error
   const hasError =
-    !!errors.email ||
+    !!errors.firstName || !!errors.lastName || !!errors.email ||
     !!errors.password || !!errors.confirmPassword || !!emailExistsError;
 
   const FieldError = ({ msg }: { msg: string | null}) =>
@@ -72,6 +72,8 @@ const handleSignup = async () => {
   
     setTouched((prev) => ({
       ...prev,
+      firstName: true, //reincluded first and last name to show format errors
+      lastName: true,  //IF the user fills in the optional fields
       email: true,
       password: true,
       confirmPassword: true,
