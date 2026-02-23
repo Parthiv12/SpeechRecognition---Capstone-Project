@@ -32,7 +32,15 @@ export default function AuthStack() {
       <Stack.Screen name="ProfileSettings" component={ProfileSettingsScreen} options={{ headerShown: false }} />
       <Stack.Screen name="NewSessionSetup" component={NewSessionSetupScreen} options={{ headerShown: false }} />
 
-      <Stack.Screen name="RecordingScreen" component={RecordingScreen} options={{ headerShown: false }}/>
+      <Stack.Screen 
+        name="RecordingScreen" 
+        component={RecordingScreen} 
+        initialParams={{
+          title: "Title",
+          text: "Four score and seventeen years ago i ruled the nation",
+        }} 
+        options={{ headerShown: false }} 
+      />
 
     
 

@@ -1,6 +1,6 @@
 //Entire page is implemented by Ariq Chowdhury
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from "react-native-safe-area-context";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
@@ -9,6 +9,15 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PracticeSession } from '../../navigation/types';
 import { Alert } from 'react-native';
+import {
+    useAudioRecorder,
+    AudioModule,
+    RecordingPresets,
+    setAudioModeAsync,
+    useAudioRecorderState
+} from 'expo-audio';
+import { Audio } from 'expo-av';
+
 
 type NavigationProp = NativeStackScreenProps<
     AuthStackParams,
@@ -16,24 +25,54 @@ type NavigationProp = NativeStackScreenProps<
 >;
 
 
-export default function RecordingScreen({navigation, }: NavigationProp) {
+export default function RecordingScreen({navigation, route}: NavigationProp) {
+
+    const [sound, setSound] = useState<Audio.Sound | null>(null);
+    const [duration, setDuration] = useState(0);
+    const [minutes, setMinutes] = useState(0);
+    const [seconds, setSeconds] = useState<string | null>(null);
+    const [isPlayingUser, setIsPlayingUser] = useState(false);
+    const [displaySeconds, setDisplaySeconds] = useState(0);
+    const [displayMinutes, setDisplayMinutes] = useState(0);
+    const [waveFill, setWaveFill] = useState(0);
 
 
+    const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+    const recorderState = useAudioRecorderState(audioRecorder);
+    const [userAudioUri, setUserAudioUri] = useState<string | null>(null);
+    
+    const { title, text } = route.params!;
+    
     const insets = useSafeAreaInsets();
+    
     const [recording, setRecording] = useState(false);
     const [isPlaying, setIsPlaying] = useState(false);
     const [currentWord, setCurrentWord] = useState<number | null>(null);
+    
     const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null); 
     const [isFinished, setIsFinished] = useState(false);
 
-    const text = "Four score and seven years ago our fathers brought forth on this continent, a new nation, conceived in Liberty, and dedicated to the proposition that all men are created equal..."; 
+
+    //Session detail info needed
+    const [totalDuration, setDurationTotal] = useState(0);
+    const [dateLabel, setDateLabel] = useState(0);
+    const [passageCount, setPassageCount] = useState(0);
+    const [score, setScore] = useState(0);
+
+
+
+    // const text = "Four score and seven years ago our fathers brought forth on this continent, a new nation, conceived in Liberty, and dedicated to the proposition that all men are created equal..."; 
     const words = text.split(" ");
 
     type wordStatus = "pending" | "active" | "correct" | "partial" | "incorrect";
     const [wordStatus, setWordStatus] = useState<wordStatus[]>(
         words.map(() => "pending")
     );
+
     // Body to call session details page
+    // milliseconds instead of mins
+    // make date label a list to send two dates if user starts at end of the day
+    
     const session: PracticeSession = {
         id: "sess1",
         dateLabel: "February 05, 2026",
@@ -80,12 +119,136 @@ export default function RecordingScreen({navigation, }: NavigationProp) {
         if (recording) {
             setRecording(false);
             stopAssess();
+            await audioRecorder.stop();
+            console.log("Stop recording");
+            const uri = audioRecorder.uri;
+            if (!uri) return;
+            setAudioModeAsync({
+                playsInSilentMode: true,
+                allowsRecording: false
+            });
+            setUserAudioUri(uri);
+            await loadAudio(uri);
+            setIsFinished(true);
             setCurrentWord(null);
         } else {
+            const date = new Date();
+            // check 
+            const date_day = date.getDate() + 1;
+            const date_month = date.getMonth();
+            const date_year = date.getFullYear();
+
+            console.log("Date month: ", date_month + 1);
+            console.log("Date day: ", date_day);
+            console.log("Date year: ", date_year);
+            // setDateLabel(showTime);
+
+            await audioRecorder.prepareToRecordAsync();
             setRecording(true);
+            audioRecorder.record();
+            console.log("Start recording");
             assessWords();
         }
     };
+
+    const loadAudio = async (uri: string) => {
+        console.log("Inside load audio");
+        const { sound: newSound } = await Audio.Sound.createAsync(
+            { uri },
+            { shouldPlay: false }
+        );
+        setSound(newSound);
+        const status = await newSound.getStatusAsync();
+
+        if (status.isLoaded && status.durationMillis) {
+            setDuration(status.durationMillis);
+            setMinutes(Math.floor(status.durationMillis / 60000));
+            var seconds = ((status.durationMillis % 60000) / 1000).toFixed(0);
+            if (seconds.length < 2) {
+                setSeconds("0" + seconds);
+            }
+            setDurationTotal(status.durationMillis);
+            console.log("real duration: ", status.durationMillis);
+        }
+        
+    }
+
+    const playUserAudio = async () => {
+        
+        setIsPlayingUser(true);
+        const status = await sound?.getStatusAsync();
+        if (!status?.isLoaded) return;
+        if (status.isPlaying) {
+            await sound?.pauseAsync();
+            setIsPlayingUser(false);
+        } else {
+            if (status.durationMillis != null && status.positionMillis >= status.durationMillis) {
+                await sound?.replayAsync();
+                setDisplayMinutes(0);
+                setDisplaySeconds(0);
+            }
+            
+            if (intervalRef.current) {
+                clearInterval(intervalRef.current);
+                intervalRef.current = null;
+            }
+            intervalRef.current = setInterval(() => {
+                setDisplaySeconds(prev => {
+                    if (prev === 59) {
+                        setDisplayMinutes(m => m + 1);
+                        return 0;
+                    } 
+                    return prev + 1;
+                });
+            }, 1000);
+            await sound?.playAsync();
+
+            sound?.setOnPlaybackStatusUpdate((status) => {
+                if (!status.isLoaded || !status.durationMillis) return;
+                const p = status.positionMillis / status.durationMillis;
+                setWaveFill(p);
+                if (status.isLoaded && status.didJustFinish) {
+                    console.log("Finshed");
+                    setIsPlayingUser(false);
+                    stopTimer();
+                    
+                }
+            });
+            
+            setIsPlayingUser(true);
+        }
+            
+        
+    }
+
+    const stopTimer = () => {
+        if (intervalRef.current) {
+            clearInterval(intervalRef.current);
+            intervalRef.current = null;
+        }
+    }
+    const pauseUserAudio = async () => {
+        if (isPlayingUser) {
+            await sound?.pauseAsync();
+            stopTimer();
+            setIsPlayingUser(false);
+        }
+    }
+
+    useEffect(() => {
+        (async () => {
+            const status = await AudioModule.requestRecordingPermissionsAsync();
+            if (!status.granted) {
+                Alert.alert("Permission to access microphone was denied");
+            }
+
+            setAudioModeAsync({
+                playsInSilentMode: true,
+                allowsRecording: true,
+                shouldRouteThroughEarpiece: false,
+            });
+        })();
+    }, []);
 
     // Plays reference audio
     const handlePlayAudio = async () => {
@@ -99,7 +262,6 @@ export default function RecordingScreen({navigation, }: NavigationProp) {
             clearInterval(intervalRef.current);
             intervalRef.current = null;
         }
-        setIsFinished(true);
     }
 
     // Function to assess each word read by user
@@ -131,8 +293,6 @@ export default function RecordingScreen({navigation, }: NavigationProp) {
         });
             if (index >= words.length - 1) {
                 stopAssess();
-                setRecording(false);
-                setIsFinished(true);
             }
         }, 400);
     };
@@ -157,6 +317,7 @@ export default function RecordingScreen({navigation, }: NavigationProp) {
         setIsFinished(false);
     };
 
+
     return (
         <>
         <View style={{ flex: 1}}>
@@ -169,7 +330,7 @@ export default function RecordingScreen({navigation, }: NavigationProp) {
                     <Text style={styles.backButtonText}>←</Text>
                 </Pressable>
                 {/* Title */}
-                <Text style={styles.title}>The Gettysburg Address</Text>
+                <Text style={styles.title}>{title}</Text>
             </View>
             <SafeAreaView style={styles.container} edges={[]}>
                 <View style={styles.scrollFix}>
@@ -240,20 +401,37 @@ export default function RecordingScreen({navigation, }: NavigationProp) {
                             </Pressable>
                            {/* Static  audio waveform, shows user audio */}
                             <View style={styles.waveForm}>
-                                <Pressable style={styles.playButton}>
-                                    <MaterialIcons name="play-arrow" size={28} color="#fff" />
-                                </Pressable>
-
+                                {!isPlayingUser && (
+                                    <Pressable 
+                                        style={styles.playButton}
+                                        onPress={playUserAudio}
+                                    >
+                                        <MaterialIcons name="play-arrow" size={28} color="#fff" />
+                                    </Pressable>
+                                )}
+                                {isPlayingUser && (
+                                    <Pressable 
+                                    style={styles.playButton}
+                                    onPress={pauseUserAudio}
+                                    >
+                                        <MaterialIcons name="pause" size={28} color="#fff" />
+                                    </Pressable>
+                                )}
                                 <View style={styles.waveContainer}>
-                                    {[8,14,10,18,6,16,12,9,20,7,15,11,13,6,17,8,14,10,18,6,16,12,9,20,7,15,11,13,6,17,20,7,15,11,13,6,17].map((h, i) => (
-                                        <View key={i} style={[styles.waveBar, { height: h }]} />
-                                    ))}
+                                    {[8,14,10,18,6,16,12,9,20,7,15,11,13,6,17,8,14,10,18,6,16,12,9,20,7,15,11,13,6,17,20,7,15,11,13,6,17].map((h, i, arr) => {
+                                        const threshold = (i + 1) / arr.length;
+                                        
+                                        return (
+                                            <View key={i} style={[styles.waveBar, { height: h }, {backgroundColor: waveFill >= threshold ? "#065cdc": "#507fc4"}]} />
+                                        );
+                                    })}
                                 </View>
                             </View>
-                            <Text style={styles.audioTime}>0:00 / 0:10</Text>
+                            <Text style={styles.audioTime}>{displayMinutes}:{displaySeconds.toString().padStart(2, "0")} / {minutes}:{seconds}</Text>
                         </View>
                         <View style={[styles.footerRow, {paddingTop: insets.bottom}]}>
                             {/* Allows user to try a different passage, attempt stored in db */}
+                            {/* Call backend to save attempt info if either of these buttons are clicked */}
                                 <Pressable
                                 style={[styles.tryAnother, styles.footerButtons]}
                                 onPress={() => navigation.goBack()}
@@ -372,7 +550,7 @@ const styles = StyleSheet.create({
 
     waveBar: {
         width: 3,
-        backgroundColor: "#065cdc",
+        backgroundColor: "#507fc4",
         marginHorizontal: 2,
         borderRadius: 2,
     },

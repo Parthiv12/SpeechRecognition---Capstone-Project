@@ -44,9 +44,12 @@ export type AuthStackParams = {
   ProfileSettings: undefined;
   UploadCustom: undefined;
 
-  RecordingScreen: undefined;
-
-    Library: {
+  RecordingScreen: {
+    title: string,
+    text: string
+  }
+    
+  Library: {
     sessionDateLabel?: string;   
     sessionName?: string;
     languageCode?: string;       
