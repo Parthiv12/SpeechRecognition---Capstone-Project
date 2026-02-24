@@ -42,15 +42,21 @@ export type AuthStackParams = {
   Dashboard: undefined;
   NewSessionSetup: undefined;
   ProfileSettings: undefined;
-  UploadCustom: undefined;
+  
 
   RecordingScreen: undefined;
 
     Library: {
+    sessionId: number;   //sarah- added to pass in session id to library after creating session
     sessionDateLabel?: string;   
     sessionName?: string;
-    languageCode?: string;       
-  } | undefined;
+    languageCode: string;       
+  } 
+  
+  UploadCustom: {
+    sessionId: number;
+    languageCode: string;
+  };
 
   PassageDetail: {
     passageId: string;
