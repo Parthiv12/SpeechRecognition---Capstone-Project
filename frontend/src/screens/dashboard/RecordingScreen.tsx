@@ -8,6 +8,9 @@ import { AuthStackParams, WordStatus } from '../../navigation/types';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PracticeSession } from '../../navigation/types';
+import LiveAudioStream from 'react-native-live-audio-stream';
+import type { PassageAttempt } from '../../navigation/types';
+import { Buffer } from "buffer";
 import { Alert } from 'react-native';
 import {
     useAudioRecorder,
@@ -26,6 +29,113 @@ type NavigationProp = NativeStackScreenProps<
 
 
 export default function RecordingScreen({navigation, route}: NavigationProp) {
+    const { title, text, reference_audio_uri, durationMin, dateLabel, passageCount, avgScorePercent } = route.params!;
+
+
+
+    // Update parameter logic 
+
+    //Session detail info needed
+    const [totalDuration, setDurationTotal] = useState(0);
+    const [sesDate, setSesDate] = useState<string>("");
+    const [passageAmt, setPassageCount] = useState(0);
+    const [score, setScore] = useState(0);
+    const [lang, setLang] = useState<string>("");
+    const [passageTexts, setPassageTexts] = useState<string[]>([]);
+
+    const date = new Date();
+    const date_day = date.getDate() + 1;
+    const date_month = date.getMonth();
+    const date_year = date.getFullYear();
+
+    setSesDate((date_month + 1) + " " + date_day + ", " + date_year);
+
+    console.log("ses date: ", sesDate);
+
+    // Body to call session details page
+    // milliseconds instead of mins
+    // make date label a list to send two dates if user starts at end of the day
+
+    const attempt: PassageAttempt = {
+        id: "pass1",
+        title: title,
+        languageTag: lang,
+      
+        scorePercent: score,
+        accuracyPercent: 75,
+        wordsMatched: 20,
+        wordsTotal: 30,
+      
+        mispronounced: 5,
+        skipped: 3,
+        added: 2,
+        timing: totalDuration,
+      
+      };
+    
+    const session: PracticeSession = {
+        id: "sess1",
+        dateLabel: sesDate,
+        durationMin: totalDuration,
+        passagesCount: passageAmt,
+        avgScorePercent: score,
+        languageTags: [lang],
+        passages: [attempt],
+    };
+
+
+    const socketRef = useRef<WebSocket | null>(null);
+    useEffect(() => {
+        const socket = new WebSocket("ws://127.0.0.1:8000/ws/test");
+
+        socket.onopen = () => {
+          console.log("WebSocket connected");
+        };
+      
+        socket.onerror = (e) => {
+          console.log("WebSocket error", e);
+        };
+      
+        socket.onclose = () => {
+          console.log("WebSocket closed");
+        };
+      
+        socketRef.current = socket;
+
+        LiveAudioStream.init({
+            sampleRate: 16000,      
+            channels: 1,            
+            bitsPerSample: 16,      
+            bufferSize: 4096,       
+            audioSource: 6          
+        });
+
+        LiveAudioStream.on("data", (data) => {
+            const buffer = Buffer.from(data, "base64");
+        
+            if (
+              socketRef.current &&
+              socketRef.current.readyState === WebSocket.OPEN
+            ) {
+              socketRef.current.send(buffer);
+            }
+          });
+        
+        return () => {
+            LiveAudioStream.stop();
+            socket.close();
+        };
+        // const sendData = LiveAudioStream.on("data", (data) => {
+        //     const buffer = Buffer.from(data, "base64");
+        //     const view = new Int16Array(buffer.buffer);
+        //     console.log("First sample:", view[0]);
+        // });
+
+        // return () => {
+        //     LiveAudioStream.stop();
+        // };
+    }, []);
+
 
     const [sound, setSound] = useState<Audio.Sound | null>(null);
     const [duration, setDuration] = useState(0);
@@ -40,8 +150,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
     const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
     const recorderState = useAudioRecorderState(audioRecorder);
     const [userAudioUri, setUserAudioUri] = useState<string | null>(null);
-    
-    const { title, text } = route.params!;
+
     
     const insets = useSafeAreaInsets();
     
@@ -53,13 +162,6 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
     const [isFinished, setIsFinished] = useState(false);
 
 
-    //Session detail info needed
-    const [totalDuration, setDurationTotal] = useState(0);
-    const [dateLabel, setDateLabel] = useState(0);
-    const [passageCount, setPassageCount] = useState(0);
-    const [score, setScore] = useState(0);
-
-
 
     // const text = "Four score and seven years ago our fathers brought forth on this continent, a new nation, conceived in Liberty, and dedicated to the proposition that all men are created equal..."; 
     const words = text.split(" ");
@@ -68,20 +170,6 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
     const [wordStatus, setWordStatus] = useState<wordStatus[]>(
         words.map(() => "pending")
     );
-
-    // Body to call session details page
-    // milliseconds instead of mins
-    // make date label a list to send two dates if user starts at end of the day
-    
-    const session: PracticeSession = {
-        id: "sess1",
-        dateLabel: "February 05, 2026",
-        durationMin:5,
-        passagesCount: 1,
-        avgScorePercent: 66,
-        languageTags: ["EN"],
-        passages: [],
-    };
 
     //Alert when user tries to delete their attempt
     const deleteAudioAlert = () => {
@@ -120,6 +208,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
             setRecording(false);
             stopAssess();
             await audioRecorder.stop();
+            LiveAudioStream.stop();
             console.log("Stop recording");
             const uri = audioRecorder.uri;
             if (!uri) return;
@@ -132,20 +221,10 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
             setIsFinished(true);
             setCurrentWord(null);
         } else {
-            const date = new Date();
-            // check 
-            const date_day = date.getDate() + 1;
-            const date_month = date.getMonth();
-            const date_year = date.getFullYear();
-
-            console.log("Date month: ", date_month + 1);
-            console.log("Date day: ", date_day);
-            console.log("Date year: ", date_year);
-            // setDateLabel(showTime);
-
             await audioRecorder.prepareToRecordAsync();
             setRecording(true);
             audioRecorder.record();
+            LiveAudioStream.start();
             console.log("Start recording");
             assessWords();
         }
@@ -308,11 +387,25 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
 
     // Refresh function, activated when a user deletes their attempt
     const refresh = async () => {
+        setAudioModeAsync({
+            playsInSilentMode: true,
+            allowsRecording: true,
+            shouldRouteThroughEarpiece: false,
+        });
         stopAssess();
+        setSound(null);
+        setWaveFill(0);
+        setDuration(0);
+        setUserAudioUri(null);
+        setMinutes(0);
+        setSeconds(null);
+        setDisplayMinutes(0);
+        setDisplaySeconds(0);
         setRecording(false);
         setCurrentWord(null);
         setWordStatus(words.map(() => "pending" as wordStatus));
         setIsPlaying(false);
+        setIsPlayingUser(false);
         setState(initialScreen);
         setIsFinished(false);
     };

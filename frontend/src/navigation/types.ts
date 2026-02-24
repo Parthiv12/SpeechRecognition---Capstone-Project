@@ -43,10 +43,14 @@ export type AuthStackParams = {
   NewSessionSetup: undefined;
   ProfileSettings: undefined;
   
-
   RecordingScreen: {
     title: string,
-    text: string
+    text: string,
+    reference_audio_uri: string,
+    durationMin: number,
+    dateLabel: string,
+    passageCount: number,
+    avgScorePercent: number
   }
     
   Library: {

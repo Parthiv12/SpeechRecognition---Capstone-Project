@@ -13,6 +13,9 @@ export default {
     },
     "ios": {
       bundleIdentifier: "com.anonymous.speechmatch",
+      infoPlaylist: {
+        NSMicrophoneUsageDescription: "We need your permission to use the microphone to record attempts."
+      }
     },
   },
 };

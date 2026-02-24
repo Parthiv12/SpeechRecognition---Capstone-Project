@@ -1,5 +1,5 @@
 from typing import Union
-from fastapi import FastAPI, HTTPException, status, Depends
+from fastapi import FastAPI, HTTPException, status, Depends, WebSocket
 from fastapi.security import OAuth2PasswordBearer
 from backend.services.auth_service import *
 from backend.routers import auth, email, sessions, reference_passages
@@ -38,8 +38,19 @@ app.include_router(reference_passages.router) #added reference passages router -
 os.makedirs("backend/uploads", exist_ok=True)
 app.mount("/uploads", StaticFiles(directory="backend/uploads"), name="uploads")
 
-#Testing home page (need jwt auth)
+#Testing home page (need jwt auth)ß
 #Move this code later
+
+#Testing websocket (for live word evaluation)
+@app.websocket("/ws/test")
+async def testing(ws: WebSocket):
+    await ws.accept()
+    print("Connected to user recording audio")
+    
+    while True:
+        data = await ws.receive_bytes()
+        print("Received chunk size: ", len(data))
+
 
 #Will be moved later, but this function calls current user to be able to display their information.
 def get_current_user(token: str = Depends(oauth2)):

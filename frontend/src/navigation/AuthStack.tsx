@@ -30,7 +30,7 @@ export default function AuthStack() {
       {/* Dashboard already has header */}
       <Stack.Screen name="Dashboard" component={DashboardScreen} options={{ headerShown: false }} />
       <Stack.Screen name="ProfileSettings" component={ProfileSettingsScreen} options={{ headerShown: false }} />
-      <Stack.Screen name="NewSessionSetup" component={NewSessionSetupScreen} options={{ headerShown: false }} />
+      {/* <Stack.Screen name="NewSessionSetup" component={NewSessionSetupScreen} options={{ headerShown: false }} /> */}
 
       <Stack.Screen 
         name="RecordingScreen" 
@@ -122,11 +122,11 @@ export default function AuthStack() {
         options={{
           headerShown: true,
           title: "New Session Setup",
-          headerBackTitle: "Back",
+          headerBackTitle: "ßBack",
         }}
       />
       {/* NewSessionSetup SHOULD show header */}
-      <Stack.Screen
+      {/* <Stack.Screen
         name="RecordingScreen"
         component={RecordingScreen}
         options={{
@@ -134,7 +134,7 @@ export default function AuthStack() {
           title: "Passage Title",
           headerBackTitle: "Back",
         }}
-      />
+      /> */}
     </Stack.Navigator>
   );
 }
