@@ -34,8 +34,10 @@ const difficultyStyleMap = {
 export default function LibraryScreen({ navigation, route }: LibraryScreenProps) { //added-sarah
   const [searchQuery, setSearchQuery] = useState("");
   const [difficultyFilter, setDifficultyFilter] = useState<"all" | "easy" | "medium" | "hard">("all");
-  const selectedLanguage = route.params?.languageCode; //added-sarah
-
+  
+  const { sessionId, languageCode } = route.params; //added-sarah
+  const selectedLanguage = languageCode;
+  
   const allPassages: Passage[] = useMemo(
     () => [
       {
@@ -168,7 +170,8 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
         <Pressable style={[styles.topButton, styles.activeButton]}>
           <Text style={[styles.topButtonText, styles.activeButtonText]}> Library</Text>
         </Pressable>
-        <Pressable style={styles.topButton} onPress={() => navigation.navigate("UploadCustom")}>
+        <Pressable style={styles.topButton} onPress={() => navigation.navigate("UploadCustom", { sessionId, languageCode })}
+      >
           <Text style={styles.topButtonText}> Upload Custom</Text>
         </Pressable>
       </View>
