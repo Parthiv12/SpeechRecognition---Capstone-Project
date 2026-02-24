@@ -58,23 +58,11 @@ export default function NewSessionSetupScreen({ navigation }: Props) {
 
   return (
     <View style={styles.screen}>
-      <View style={[styles.header, { paddingTop: insets.top }]}>
-        <Pressable
-          style={styles.backButton}
-          onPress={() => navigation.goBack()}
-          hitSlop={10}
-        >
-          <Text style={styles.backButtonText}>←</Text>
-        </Pressable>
-        <Text style={styles.headerTitle}>New Session</Text> 
-        <View style={styles.rightSpacer} />
-      </View>
 
       <View style={styles.content}>
         <View style={styles.card}>
           <Text style={styles.label}>Session date</Text>
           <Text style={styles.value}>{dateLabel}</Text>
-
           <Text style={[styles.label, { marginTop: 16 }]}>Session name</Text>
           <TextInput
             value={sessionName}
