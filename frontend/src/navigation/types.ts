@@ -44,9 +44,12 @@ export type AuthStackParams = {
   ProfileSettings: undefined;
   
 
-  RecordingScreen: undefined;
-
-    Library: {
+  RecordingScreen: {
+    title: string,
+    text: string
+  }
+    
+  Library: {
     sessionId: number;   //sarah- added to pass in session id to library after creating session
     sessionDateLabel?: string;   
     sessionName?: string;
