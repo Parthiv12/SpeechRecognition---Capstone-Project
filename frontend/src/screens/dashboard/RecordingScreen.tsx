@@ -22,6 +22,7 @@ import {
 import { Audio } from 'expo-av';
 
 
+
 type NavigationProp = NativeStackScreenProps<
     AuthStackParams,
     "RecordingScreen"
@@ -29,63 +30,155 @@ type NavigationProp = NativeStackScreenProps<
 
 
 export default function RecordingScreen({navigation, route}: NavigationProp) {
-    const { title, text, reference_audio_uri, durationMin, dateLabel, passageCount, avgScorePercent } = route.params!;
-
-
+    const { 
+        title = "Testing title param", 
+        text = "Testing passage text param", 
+        reference_audio_uri = "Testing audio uri", 
+        durationMs = 0, 
+        dateLabel = "", 
+        passageCount = 0, 
+        avgScorePercent = 0,
+        score = [],
+        sessionId = 1,
+        languageCode = "EN"
+    } = route.params!;
 
     // Update parameter logic 
 
     //Session detail info needed
-    const [totalDuration, setDurationTotal] = useState(0);
-    const [sesDate, setSesDate] = useState<string>("");
-    const [passageAmt, setPassageCount] = useState(0);
-    const [score, setScore] = useState(0);
-    const [lang, setLang] = useState<string>("");
-    const [passageTexts, setPassageTexts] = useState<string[]>([]);
-
-    const date = new Date();
-    const date_day = date.getDate() + 1;
-    const date_month = date.getMonth();
-    const date_year = date.getFullYear();
-
-    setSesDate((date_month + 1) + " " + date_day + ", " + date_year);
-
-    console.log("ses date: ", sesDate);
-
-    // Body to call session details page
-    // milliseconds instead of mins
-    // make date label a list to send two dates if user starts at end of the day
-
-    const attempt: PassageAttempt = {
-        id: "pass1",
-        title: title,
-        languageTag: lang,
-      
-        scorePercent: score,
-        accuracyPercent: 75,
-        wordsMatched: 20,
-        wordsTotal: 30,
-      
-        mispronounced: 5,
-        skipped: 3,
-        added: 2,
-        timing: totalDuration,
-      
-      };
+    const [avgScore, setAvgScore] = useState(0);
+    const [passageId, setPassageId] = useState(0);
+    const [passageAttemptList, setPassageAttemptList] = useState<PassageAttempt[]>(
+        route.params?.passageAttemptList ?? []
+    );
     
-    const session: PracticeSession = {
-        id: "sess1",
-        dateLabel: sesDate,
-        durationMin: totalDuration,
-        passagesCount: passageAmt,
-        avgScorePercent: score,
-        languageTags: [lang],
-        passages: [attempt],
+    const [latestScore, setLatestScore] = useState<number[]>(
+        route.params?.score ?? []
+    );
+    
+    const [totalDuration, setDurationTotal] = useState(
+        route.params?.durationMs ?? 0
+    );
+
+    //Avg score calculation
+    useEffect(() => {
+        if (latestScore.length === 0) {
+          setAvgScore(0);
+          return;
+        }
+      
+        const total = latestScore.reduce((sum, num) => sum + num, 0);
+        const average = total / latestScore.length;
+        
+        setAvgScore(average);
+    }, [latestScore]);
+    
+
+    const lastScore = latestScore.at(-1) ?? 0;
+    // Try another passage
+    const handleTryAnother = () => {
+        
+      
+        const attempt: PassageAttempt = {
+          id: passageId,
+          title,
+          languageTag: languageCode,
+          scorePercent: lastScore,
+          accuracyPercent: 75,
+          wordsMatched: 20,
+          wordsTotal: 30,
+          mispronounced: 5,
+          skipped: 3,
+          added: 2,
+          timing: 0,
+        };
+      
+        navigation.navigate("Library", {
+            sessionId: sessionId,
+            durationMs: totalDuration,
+            sessionDateLabel: dateLabel,
+            passages: [...passageAttemptList, attempt],
+            languageCode: languageCode,
+            score: latestScore,
+            avgScorePercent: avgScore,
+            passageCount
+        });
     };
+
+    const handleEndSession = () => {
+        const attempt: PassageAttempt = {
+            id: passageId,
+            title,
+            languageTag: languageCode,
+            scorePercent: lastScore,
+            accuracyPercent: 75,
+            wordsMatched: 20,
+            wordsTotal: 30,
+            mispronounced: 5,
+            skipped: 3,
+            added: 2,
+            timing: 0,
+          };
+        
+        const finalPassages = [...passageAttemptList, attempt];
+        
+        const session: PracticeSession = {
+            id: sessionId,
+            dateLabel,
+            durationMin: totalDuration,
+            passagesCount: finalPassages.length,
+            avgScorePercent: avgScore,
+            languageTags: [languageCode],
+            passages: finalPassages,
+        };
+        
+        navigation.navigate("SessionDetails", { session });
+    };
+
+    const handleGoBack = () => {
+        if (duration > 0) {
+            Alert.alert(
+                "Save Recording",
+                "Do you want to save your recording before leaving the page",
+                [
+                    {
+                        text: "Yes",
+                        style: "default",
+                        onPress: () => {
+                            handleTryAnother();
+                        }
+                    },
+                    {
+                        text: "No",
+                        style: "destructive",
+                        onPress: () => {
+                            navigation.goBack();
+                        },
+                    },
+                ],
+                { cancelable: true}
+            );
+        } else {
+            navigation.goBack();
+        }
+    }
+
+
 
 
     const socketRef = useRef<WebSocket | null>(null);
     useEffect(() => {
+        console.log("Title: ", title);
+        console.log("Text: ", text);
+        console.log("reference uri: ", reference_audio_uri);
+        console.log("durationms: ", durationMs);
+        console.log("Date: ", dateLabel);
+        console.log("Passage c: ", passageCount);
+        console.log("avgScore: ", avgScorePercent);
+        console.log("Score: ", score);
+        console.log("session id: ", sessionId);
+        console.log("lang code: ", languageCode);
+        console.log("Passage attempt: ", passageAttemptList)
         const socket = new WebSocket("ws://127.0.0.1:8000/ws/test");
 
         socket.onopen = () => {
@@ -170,6 +263,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
     const [wordStatus, setWordStatus] = useState<wordStatus[]>(
         words.map(() => "pending")
     );
+    
 
     //Alert when user tries to delete their attempt
     const deleteAudioAlert = () => {
@@ -230,6 +324,23 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         }
     };
 
+
+
+    useEffect(() => {
+        (async () => {
+            const status = await AudioModule.requestRecordingPermissionsAsync();
+            if (!status.granted) {
+                Alert.alert("Permission to access microphone was denied");
+            }
+
+            setAudioModeAsync({
+                playsInSilentMode: true,
+                allowsRecording: true,
+                shouldRouteThroughEarpiece: false,
+            });
+        })();
+    }, []);
+
     const loadAudio = async (uri: string) => {
         console.log("Inside load audio");
         const { sound: newSound } = await Audio.Sound.createAsync(
@@ -240,13 +351,15 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         const status = await newSound.getStatusAsync();
 
         if (status.isLoaded && status.durationMillis) {
+            const duration = status.durationMillis;
+
             setDuration(status.durationMillis);
             setMinutes(Math.floor(status.durationMillis / 60000));
             var seconds = ((status.durationMillis % 60000) / 1000).toFixed(0);
-            if (seconds.length < 2) {
+            if (seconds.length < 10) {
                 setSeconds("0" + seconds);
             }
-            setDurationTotal(status.durationMillis);
+            setDurationTotal(prev => prev + duration);
             console.log("real duration: ", status.durationMillis);
         }
         
@@ -313,21 +426,6 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
             setIsPlayingUser(false);
         }
     }
-
-    useEffect(() => {
-        (async () => {
-            const status = await AudioModule.requestRecordingPermissionsAsync();
-            if (!status.granted) {
-                Alert.alert("Permission to access microphone was denied");
-            }
-
-            setAudioModeAsync({
-                playsInSilentMode: true,
-                allowsRecording: true,
-                shouldRouteThroughEarpiece: false,
-            });
-        })();
-    }, []);
 
     // Plays reference audio
     const handlePlayAudio = async () => {
@@ -411,6 +509,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
     };
 
 
+
     return (
         <>
         <View style={{ flex: 1}}>
@@ -418,7 +517,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                 {/* Allows user to go back */}
                 <Pressable
                 style={styles.backButton}
-                onPress={() => navigation.goBack()}
+                onPress={handleGoBack}
                 >
                     <Text style={styles.backButtonText}>←</Text>
                 </Pressable>
@@ -518,6 +617,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                                             <View key={i} style={[styles.waveBar, { height: h }, {backgroundColor: waveFill >= threshold ? "#065cdc": "#507fc4"}]} />
                                         );
                                     })}
+                                    
                                 </View>
                             </View>
                             <Text style={styles.audioTime}>{displayMinutes}:{displaySeconds.toString().padStart(2, "0")} / {minutes}:{seconds}</Text>
@@ -527,7 +627,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                             {/* Call backend to save attempt info if either of these buttons are clicked */}
                                 <Pressable
                                 style={[styles.tryAnother, styles.footerButtons]}
-                                onPress={() => navigation.goBack()}
+                                onPress={handleTryAnother}
                                 >
                                     <Text style={styles.tryAnotherText}>
                                         Try Another Passage
@@ -536,7 +636,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                                 {/* Ends current session, shows session details and stores in db */}
                                 <Pressable
                                 style={[styles.endSession, styles.footerButtons]}
-                                onPress={() => navigation.navigate("SessionDetails", {session})}
+                                onPress={handleEndSession}
                                 >
                                     <Text style={styles.endSessionText}>
                                         End Session

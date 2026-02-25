@@ -32,13 +32,22 @@ export default function AuthStack() {
       <Stack.Screen name="ProfileSettings" component={ProfileSettingsScreen} options={{ headerShown: false }} />
       {/* <Stack.Screen name="NewSessionSetup" component={NewSessionSetupScreen} options={{ headerShown: false }} /> */}
 
+
       <Stack.Screen 
         name="RecordingScreen" 
-        component={RecordingScreen} 
+        component={RecordingScreen}
         initialParams={{
-          title: "Title",
-          text: "Four score and seventeen years ago i ruled the nation",
-        }} 
+          sessionId: 1,
+          title: "Test Title",
+          text: "Testing without navigation.",
+          reference_audio_uri: "",
+          durationMs: 0,
+          dateLabel: "",
+          passageCount: 0,
+          avgScorePercent: 0,
+          score: [],
+          passageAttemptList: []
+        }}
         options={{ headerShown: false }} 
       />
 

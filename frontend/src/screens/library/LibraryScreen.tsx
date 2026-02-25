@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AuthStackParams } from "../../navigation/types";
+import { PassageAttempt } from "../../navigation/types";
 
 type LibraryScreenProps = NativeStackScreenProps<
   AuthStackParams,
@@ -35,8 +36,43 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
   const [searchQuery, setSearchQuery] = useState("");
   const [difficultyFilter, setDifficultyFilter] = useState<"all" | "easy" | "medium" | "hard">("all");
   
-  const { sessionId, languageCode } = route.params; //added-sarah
-  const selectedLanguage = languageCode;
+  // const { sessionId, languageCode } = route.params; //added-sarah
+  
+ // Added by Ariq >>>>
+  const {
+    sessionDateLabel = "",
+    durationMs = 0, 
+    passageCount = 1, 
+    avgScorePercent = 0,
+    score = [],
+    sessionId, 
+    languageCode
+  } = route.params!;
+  
+  const [passageAttemptList, setPassageAttemptList] = useState<PassageAttempt[]>(
+    route.params?.passages ?? []
+  );
+
+  const selectedLanguage = languageCode; //added-sarah
+
+  const navigateToRecord = ( item: Passage) => {
+    navigation.navigate("RecordingScreen", {
+      title: item.title,
+      text: item.excerpt,
+      sessionId,
+      durationMs,
+      dateLabel: sessionDateLabel,
+      reference_audio_uri: "", // Change when you send actual reference audio
+      passageAttemptList,
+      languageCode,
+      score,
+      avgScorePercent,
+      passageCount: passageCount + 1
+    });
+  }
+
+  // <<<<<<<
+
   
   const allPassages: Passage[] = useMemo(
     () => [
@@ -141,7 +177,7 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
         { backgroundColor: getDifficultyBg(item.difficulty) },
         pressed && styles.passageCardPressed,
       ]}
-      onPress={() => navigation.navigate("RecordingScreen")}
+      onPress={() => navigateToRecord(item)}
     >
       <View style={styles.passageHeader}>
         <Text style={styles.passageTitle}>{item.title}</Text>

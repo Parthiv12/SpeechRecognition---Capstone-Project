@@ -22,8 +22,8 @@ export default function SessionDetailsScreen({ route }: Props) {
   const { session } = route.params;
   // For restoring UI state if it's available
   const initialUI = loadSessionUI(session.id);
-  const [expandedById, setExpandedById] = useState<Record<string, boolean>>(initialUI.expandedById);
-  const [showTextById, setShowTextById] = useState<Record<string, boolean>>(initialUI.showTextById);
+  const [expandedById, setExpandedById] = useState<Record<number, boolean>>(initialUI.expandedById);
+  const [showTextById, setShowTextById] = useState<Record<number, boolean>>(initialUI.showTextById);
 
   // When user comes back from dashboard, reload cached UI
   useFocusEffect(
