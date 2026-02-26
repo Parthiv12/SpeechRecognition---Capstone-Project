@@ -37,7 +37,8 @@ export default function AuthStack() {
         name="RecordingScreen" 
         component={RecordingScreen}
         initialParams={{
-          sessionId: 1,
+          sessionId: 0,
+          reference_passage_id: 0,
           title: "Test Title",
           text: "Testing without navigation.",
           reference_audio_uri: "",

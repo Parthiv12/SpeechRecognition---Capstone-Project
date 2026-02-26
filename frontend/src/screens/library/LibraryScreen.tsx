@@ -20,6 +20,7 @@ type Passage = {
   id: string;
   title: string;
   languageCode: string;
+  reference_passage_id: number;
   difficulty: "easy" | "medium" | "hard";
   excerpt: string;
   fullText?: string;
@@ -67,7 +68,8 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
       languageCode,
       score,
       avgScorePercent,
-      passageCount: passageCount + 1
+      passageCount: passageCount + 1,
+      reference_passage_id: item.reference_passage_id
     });
   }
 
@@ -81,6 +83,7 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
         title: "The Gettysburg Address",
         languageCode: "EN",
         difficulty: "medium",
+        reference_passage_id: 2,
         excerpt:
           "Four score and seven years ago our fathers brought forth on this continent, a new nation, conceived in Liberty, and dedicated to the proposition that all men are created equal...",
       },
@@ -89,6 +92,7 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
         title: "El Quijote (fragmento)",
         languageCode: "ES",
         difficulty: "hard",
+        reference_passage_id: 2,
         excerpt:
           "En un lugar de la Mancha de cuyo nombre no quiero acordarme, no ha mucho tiempo que vivía un hidalgo de los de lanza en astillero, adarga antigua, rocín flaco y galgo corredor...",
       },
@@ -97,6 +101,7 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
         title: "Le Petit Prince",
         languageCode: "FR",
         difficulty: "medium",
+        reference_passage_id: 2,
         excerpt:
           "Lorsque j'avais six ans, j'ai vu, une fois, une magnifique image, dans un livre sur la Forêt Vierge qui s'appelait 'Histoires Vécues'...",
       },
@@ -105,6 +110,7 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
         title: "论语选段",
         languageCode: "ZH",
         difficulty: "hard",
+        reference_passage_id: 2,
         excerpt:
           "子曰：学而时习之，不亦说乎？有朋自远方来，不亦乐乎？人不知而不愠，不亦君子乎？",
       },
@@ -113,6 +119,7 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
         title: "Die Verwandlung",
         languageCode: "DE",
         difficulty: "medium",
+        reference_passage_id: 2,
         excerpt:
           "Als Gregor Samsa eines Morgens aus unruhigen Träumen erwachte, fand er sich in seinem Bett zu einem ungeheuren Ungeziefer verwandelt...",
       },
@@ -121,6 +128,7 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
         title: "Haiku by Matsuo Basho",
         languageCode: "JA",
         difficulty: "easy",
+        reference_passage_id: 2,
         excerpt: "古池や蛙飛び込む水の音",
       },
       {
@@ -128,6 +136,7 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
         title: "قصيدة للمتنبي",
         languageCode: "AR",
         difficulty: "hard",
+        reference_passage_id: 2,
         excerpt:
           "الخيل والليل والبيداء تعرفني والسيف والرمح والقرطاس والقلم",
       },
@@ -136,6 +145,7 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
         title: "I Have a Dream (excerpt)",
         languageCode: "EN",
         difficulty: "medium",
+        reference_passage_id: 2,
         excerpt:
           "I have a dream that one day this nation will rise up and live out the true meaning of its creed: 'We hold these truths to be self-evident, that all men are created equal.'",
       },

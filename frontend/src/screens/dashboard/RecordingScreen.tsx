@@ -10,6 +10,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PracticeSession } from '../../navigation/types';
 import LiveAudioStream from 'react-native-live-audio-stream';
 import type { PassageAttempt } from '../../navigation/types';
+import * as SecureStore from "expo-secure-store";
+import { ACCESS_TOKEN } from "../../constants";
 import { Buffer } from "buffer";
 import { Alert } from 'react-native';
 import {
@@ -30,16 +32,19 @@ type NavigationProp = NativeStackScreenProps<
 
 
 export default function RecordingScreen({navigation, route}: NavigationProp) {
+
+    const API_URL = process.env.EXPO_PUBLIC_API_URL;
     const { 
         title = "Testing title param", 
         text = "Testing passage text param", 
-        reference_audio_uri = "Testing audio uri", 
+        reference_audio_uri = "Testing audio uri",
+        reference_passage_id = 0,
         durationMs = 0, 
         dateLabel = "", 
         passageCount = 0, 
         avgScorePercent = 0,
         score = [],
-        sessionId = 1,
+        sessionId = 0,
         languageCode = "EN"
     } = route.params!;
 
@@ -47,7 +52,6 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
 
     //Session detail info needed
     const [avgScore, setAvgScore] = useState(0);
-    const [passageId, setPassageId] = useState(0);
     const [passageAttemptList, setPassageAttemptList] = useState<PassageAttempt[]>(
         route.params?.passageAttemptList ?? []
     );
@@ -75,12 +79,14 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
     
 
     const lastScore = latestScore.at(-1) ?? 0;
+
     // Try another passage
-    const handleTryAnother = () => {
+    const handleTryAnother = async () => {
         
-      
+        const attemptId = await attemptToDb();
+        console.log("attempt id try another: ", attemptId);
         const attempt: PassageAttempt = {
-          id: passageId,
+          id: attemptId,
           title,
           languageTag: languageCode,
           scorePercent: lastScore,
@@ -92,7 +98,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
           added: 2,
           timing: 0,
         };
-      
+
         navigation.navigate("Library", {
             sessionId: sessionId,
             durationMs: totalDuration,
@@ -105,9 +111,10 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         });
     };
 
-    const handleEndSession = () => {
+    const handleEndSession = async () => {
+        const attemptId = await attemptToDb();
         const attempt: PassageAttempt = {
-            id: passageId,
+            id: attemptId,
             title,
             languageTag: languageCode,
             scorePercent: lastScore,
@@ -118,6 +125,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
             skipped: 3,
             added: 2,
             timing: 0,
+            tokens: []
           };
         
         const finalPassages = [...passageAttemptList, attempt];
@@ -131,6 +139,8 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
             languageTags: [languageCode],
             passages: finalPassages,
         };
+
+        
         
         navigation.navigate("SessionDetails", { session });
     };
@@ -163,7 +173,69 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         }
     }
 
+    const attemptToDb = async () => {
+        try {
+            if (!API_URL) {
+              throw new Error("API URL not configured, double check your frontend/.env");
+            }
+            const token = await SecureStore.getItemAsync(ACCESS_TOKEN);
+            if (!token) {
+                console.log("token issue: ");
+            }
 
+            const form = new FormData();
+
+            form.append("file", {
+                uri: userAudioUri,
+                name: "recording.m4a",
+                type: "audio/m4a",
+            } as any);
+
+            const formRes = await fetch(`${API_URL}/record/upload_user_audio`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`},
+                body: form,
+            });
+
+            if (!formRes.ok) {
+                if (formRes.status === 400) {
+                    console.log("status 400");
+                }
+                const errText = await formRes.text();
+                throw new Error(errText || "audio save failed");
+            }
+
+            const uriData = await formRes.json();
+            const audioUrl = uriData.audio_url;
+
+            const res = await fetch(`${API_URL}/record/insert_attempt`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`},
+              body: JSON.stringify({
+                session_id: sessionId,
+                reference_passage_id: reference_passage_id,
+                score: lastScore,
+                user_audio_url: audioUrl
+              }),
+            });
+        
+            if (!res.ok) {
+                if (res.status === 422) {
+                    console.log("status 422");
+                }
+                const errText = await res.text();
+                throw new Error(errText || "insertion fail");
+            }
+        
+        
+            const data = await res.json();
+            console.log("attempt_id: ", data);
+            return data;
+          } catch (err) {
+            console.log("inserting attempt into db error: ", err);
+            throw err;
+          }
+    }
 
 
     const socketRef = useRef<WebSocket | null>(null);
@@ -179,45 +251,58 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         console.log("session id: ", sessionId);
         console.log("lang code: ", languageCode);
         console.log("Passage attempt: ", passageAttemptList)
-        const socket = new WebSocket("ws://127.0.0.1:8000/ws/test");
 
-        socket.onopen = () => {
-          console.log("WebSocket connected");
-        };
-      
-        socket.onerror = (e) => {
-          console.log("WebSocket error", e);
-        };
-      
-        socket.onclose = () => {
-          console.log("WebSocket closed");
-        };
-      
-        socketRef.current = socket;
+        if (!API_URL) {
+            throw new Error("API URL not configured, double check your frontend/.env");
+        }
+        const wsConnect = async () => {
+            const token = await SecureStore.getItemAsync(ACCESS_TOKEN);
+            if (!token) return;
 
-        LiveAudioStream.init({
-            sampleRate: 16000,      
-            channels: 1,            
-            bitsPerSample: 16,      
-            bufferSize: 4096,       
-            audioSource: 6          
-        });
+            const socket = new WebSocket(
+                `${API_URL.replace("http", "ws") + "/record/audio_stream"}?token=${token}`, 
+            );
 
-        LiveAudioStream.on("data", (data) => {
-            const buffer = Buffer.from(data, "base64");
+            socket.onopen = () => {
+                console.log("WebSocket connected");
+            };
+
+            socket.onerror = (e) => {
+                console.log("WebSocket error", e);
+            };
+            
+            socket.onclose = () => {
+                console.log("WebSocket closed");
+            };
+
+            socketRef.current = socket;
+
+            LiveAudioStream.init({
+                sampleRate: 16000,      
+                channels: 1,            
+                bitsPerSample: 16,      
+                bufferSize: 4096,       
+                audioSource: 6          
+            });
+    
+            LiveAudioStream.on("data", (data) => {
+                const buffer = Buffer.from(data, "base64");
+            
+                if (
+                  socketRef.current &&
+                  socketRef.current.readyState === WebSocket.OPEN
+                ) {
+                  socketRef.current.send(buffer);
+                }
+              });
+            
+            return () => {
+                LiveAudioStream.stop();
+                socket.close();
+            };
+        };
+        wsConnect();
         
-            if (
-              socketRef.current &&
-              socketRef.current.readyState === WebSocket.OPEN
-            ) {
-              socketRef.current.send(buffer);
-            }
-          });
-        
-        return () => {
-            LiveAudioStream.stop();
-            socket.close();
-        };
         // const sendData = LiveAudioStream.on("data", (data) => {
         //     const buffer = Buffer.from(data, "base64");
         //     const view = new Int16Array(buffer.buffer);

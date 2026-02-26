@@ -55,6 +55,7 @@ export type AuthStackParams = {
     avgScorePercent: number
     score: number[]
     languageCode: string;
+    reference_passage_id: number;
   }
     
   Library: {
