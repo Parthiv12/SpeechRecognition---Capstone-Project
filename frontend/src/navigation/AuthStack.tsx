@@ -1,7 +1,8 @@
 // AuthStack.tsx
-import React from "react";
+import React, { useMemo } from "react";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { Pressable, Text } from "react-native";
+import { useTheme } from "../theme/useTheme";
 
 import type { AuthStackParams } from "./types";
 import LoginScreen from "../screens/auth/LoginScreen";
@@ -17,11 +18,24 @@ import ProgressAnalyticsScreen from "../screens/dashboard/ProgressAnalyticsScree
 import RecordingScreen from "../screens/dashboard/RecordingScreen";
 import NewSessionSetupScreen from "../screens/session-create/NewSessionSetupScreen";
 
+
 const Stack = createNativeStackNavigator<AuthStackParams>();
 
 export default function AuthStack() {
+    const t = useTheme();
+
+    const screenOptions = useMemo(
+      () => ({
+        headerStyle: { backgroundColor: t.colors.surface },
+        headerTintColor: t.colors.text,                 // <- back arrow + back title
+        headerTitleStyle: { color: t.colors.text },     // <- title
+        headerShadowVisible: true,
+        contentStyle: { backgroundColor: t.colors.bg },
+    }),
+    [t]
+  );
   return (
-    <Stack.Navigator>
+    <Stack.Navigator screenOptions={screenOptions}>
       {/* Hide header for the auth screens */}
       <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />
       <Stack.Screen name="Signup" component={SignupScreen} options={{ headerShown: false }} />
@@ -29,9 +43,6 @@ export default function AuthStack() {
 
       {/* Dashboard already has header */}
       <Stack.Screen name="Dashboard" component={DashboardScreen} options={{ headerShown: false }} />
-      <Stack.Screen name="ProfileSettings" component={ProfileSettingsScreen} options={{ headerShown: false }} />
-
-    
 
       {/* Library screens */}
       {/* The Library, UploadCustom, and PassageDetail screens will show a header with a back button to return to the Dashboard */}
@@ -121,6 +132,15 @@ export default function AuthStack() {
         options={{
           headerShown: true,
           title: "Passage Title",
+          headerBackTitle: "Back",
+        }}
+      />
+    <Stack.Screen
+        name="ProfileSettings"
+        component={ProfileSettingsScreen}
+        options={{
+          headerShown: true,
+          title: "Profile Settings",
           headerBackTitle: "Back",
         }}
       />
