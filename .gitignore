@@ -62,4 +62,4 @@ db_updates.txt
 
 #backend uploads folder (audio file uploads)
 backend/uploads/
-backend/uploads/reference_audio/
+backend/backend/uploads/
