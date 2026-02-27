@@ -51,3 +51,11 @@ class UploadCustomPassageResponse(BaseModel):
     reference_passage_id: int
     reference_audio_id: int
     audio_url: str
+    
+# Ariq
+# Required fields to insert an attempt into the database
+class InsertAttempt(BaseModel):
+    session_id: int
+    reference_passage_id: int
+    score: int
+    user_audio_url: str

@@ -18,22 +18,22 @@ import ProgressAnalyticsScreen from "../screens/dashboard/ProgressAnalyticsScree
 import RecordingScreen from "../screens/dashboard/RecordingScreen";
 import NewSessionSetupScreen from "../screens/session-create/NewSessionSetupScreen";
 
-
 const Stack = createNativeStackNavigator<AuthStackParams>();
 
 export default function AuthStack() {
-    const t = useTheme();
+  const t = useTheme();
 
-    const screenOptions = useMemo(
-      () => ({
-        headerStyle: { backgroundColor: t.colors.surface },
-        headerTintColor: t.colors.text,                 // <- back arrow + back title
-        headerTitleStyle: { color: t.colors.text },     // <- title
-        headerShadowVisible: true,
-        contentStyle: { backgroundColor: t.colors.bg },
+  const screenOptions = useMemo(
+    () => ({
+      headerStyle: { backgroundColor: t.colors.surface },
+      headerTintColor: t.colors.text, // back arrow + back title
+      headerTitleStyle: { color: t.colors.text }, // title
+      headerShadowVisible: true,
+      contentStyle: { backgroundColor: t.colors.bg },
     }),
     [t]
   );
+
   return (
     <Stack.Navigator screenOptions={screenOptions}>
       {/* Hide header for the auth screens */}
@@ -47,52 +47,55 @@ export default function AuthStack() {
       {/* Library screens */}
       {/* The Library, UploadCustom, and PassageDetail screens will show a header with a back button to return to the Dashboard */}
       <Stack.Screen
-      name="Library"
-      component={LibraryScreen}
-      options={({ navigation }) => ({
-      headerShown: true,
-      title: "Select Passage",
-      headerLeft: () => (
-      <Pressable
-      onPress={() => navigation.popToTop()}
-      style={{ paddingHorizontal: 8 }}
-      >
-        <Text style={{ fontSize: 16 }}>← Back</Text>
-        </Pressable>
-        ),
-      })}
+        name="Library"
+        component={LibraryScreen}
+        options={({ navigation }) => ({
+          headerShown: true,
+          title: "Select Passage",
+          headerLeft: () => (
+            <Pressable onPress={() => navigation.popToTop()} style={{ paddingHorizontal: 8 }}>
+              <Text style={{ fontSize: 16, color: t.colors.text }}>← Back</Text>
+            </Pressable>
+          ),
+        })}
       />
+
       <Stack.Screen
-      name="UploadCustom"
-      component={UploadCustomScreen}
-      options={({ navigation }) => ({
-      headerShown: true,
-      title: "Upload Custom",
-      headerLeft: () => (
-      <Pressable
-      onPress={() => navigation.popToTop()}
-      style={{ paddingHorizontal: 8 }}
-      >
-        <Text style={{ fontSize: 16 }}>← Back</Text>
-        </Pressable>
-        ),
-      })}
+        name="UploadCustom"
+        component={UploadCustomScreen}
+        options={({ navigation }) => ({
+          headerShown: true,
+          title: "Upload Custom",
+          headerLeft: () => (
+            <Pressable onPress={() => navigation.popToTop()} style={{ paddingHorizontal: 8 }}>
+              <Text style={{ fontSize: 16, color: t.colors.text }}>← Back</Text>
+            </Pressable>
+          ),
+        })}
       />
+
       <Stack.Screen
-      name="PassageDetail"
-      component={PassageDetailScreen}
-      options={({ navigation }) => ({
-      headerShown: true,
-      title: "Passage Details",
-      headerLeft: () => (
-      <Pressable
-      onPress={() => navigation.popToTop()}
-      style={{ paddingHorizontal: 8 }}
-      >
-        <Text style={{ fontSize: 16 }}>← Back</Text>
-        </Pressable>
-        ),
-      })}
+        name="PassageDetail"
+        component={PassageDetailScreen}
+        options={({ navigation }) => ({
+          headerShown: true,
+          title: "Passage Details",
+          headerLeft: () => (
+            <Pressable onPress={() => navigation.popToTop()} style={{ paddingHorizontal: 8 }}>
+              <Text style={{ fontSize: 16, color: t.colors.text }}>← Back</Text>
+            </Pressable>
+          ),
+        })}
+      />
+
+      <Stack.Screen
+        name="RecordingScreen"
+        component={RecordingScreen}
+        options={{
+          headerShown: true,
+          title: "Passage",
+          headerBackTitle: "Back",
+        }}
       />
 
       {/* SessionDetails SHOULD show header */}
@@ -105,6 +108,7 @@ export default function AuthStack() {
           headerBackTitle: "Back",
         }}
       />
+
       {/* ProgressAnalytics SHOULD show header */}
       <Stack.Screen
         name="ProgressAnalytics"
@@ -115,7 +119,8 @@ export default function AuthStack() {
           headerBackTitle: "Back",
         }}
       />
-    {/* NewSessionSetup SHOULD show header */}
+
+      {/* NewSessionSetup SHOULD show header */}
       <Stack.Screen
         name="NewSessionSetup"
         component={NewSessionSetupScreen}
@@ -125,22 +130,13 @@ export default function AuthStack() {
           headerBackTitle: "Back",
         }}
       />
-      {/* NewSessionSetup SHOULD show header */}
+
       <Stack.Screen
-        name="RecordingScreen"
-        component={RecordingScreen}
-        options={{
-          headerShown: true,
-          title: "Passage Title",
-          headerBackTitle: "Back",
-        }}
-      />
-    <Stack.Screen
         name="ProfileSettings"
         component={ProfileSettingsScreen}
         options={{
           headerShown: true,
-          title: "Profile Settings",
+          title: "Settings",
           headerBackTitle: "Back",
         }}
       />
