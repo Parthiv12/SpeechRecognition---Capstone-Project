@@ -155,12 +155,19 @@ class CurrentUserService:
         conn = get_conn()
         try:
             with conn.cursor() as cursor:
+                #This is used to get the users first name and email to return to the front end after a user logs in for the settings page (by Angelo)
                 cursor.execute(
-                    "SELECT first_name FROM users WHERE id = %s",
+                    "SELECT first_name, email FROM users WHERE id = %s", 
                     (id,)
                 )
-                first_name = cursor.fetchone()[0]
-                return GetUser(name=first_name)
+                row = cursor.fetchone()
+                if not row:
+                    raise HTTPException(
+                        status_code=status.HTTP_404_NOT_FOUND,
+                        detail="User not found"
+                    )
+                first_name, email = row
+                return GetUser(name=first_name, email=email)
         except Exception:
             raise HTTPException( 
                 status_code=status.HTTP_401_UNAUTHORIZED,

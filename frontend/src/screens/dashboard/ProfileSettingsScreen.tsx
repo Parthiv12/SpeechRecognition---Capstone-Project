@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import {
   View,
   Text,
@@ -7,7 +7,9 @@ import {
   StyleSheet,
   Alert,
   Switch,
+  useColorScheme,
 } from "react-native";
+import { api } from "../../api";
 import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AuthStackParams } from "../../navigation/types";
@@ -29,9 +31,12 @@ export default function ProfileSettingsScreen({
   const styles = useMemo(() => makeStyles(t), [t]);
 
   const { preference, setPreference } = useThemePreference();
-  const darkEnabled = preference === "dark";
 
-  const [email] = useState("");
+  const scheme = useColorScheme();
+  const systemEnabled = preference === "system";
+  const resolvedIsDark = systemEnabled ? scheme === "dark" : preference === "dark";
+
+  const [email, setEmail] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -39,6 +44,28 @@ export default function ProfileSettingsScreen({
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
+  useEffect(() => {
+  let alive = true;
+
+  (async () => {
+    try {
+      const res = await api.get("/auth/me");
+      const e = res.data?.email;
+      if (alive && typeof e === "string" && e.trim()) setEmail(e.trim());
+    } catch (err: any) {
+      console.log(
+        "GET /auth/me failed:",
+        err?.response?.status,
+        err?.response?.data ?? err?.message
+      );
+    }
+  })();
+
+  return () => {
+    alive = false;
+  };
+}, []);
 
   const handleChangePassword = () => {
     // TODO: Validate and save to backend
@@ -92,7 +119,10 @@ export default function ProfileSettingsScreen({
 
   return (
     <View style={styles.screen}>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Account</Text>
 
@@ -111,29 +141,29 @@ export default function ProfileSettingsScreen({
           <View style={styles.row}>
             <View style={{ flex: 1 }}>
               <Text style={styles.rowLabel}>Dark mode</Text>
-              <Text style={styles.rowValue}>
-                {darkEnabled ? "On" : "Off"}
-              </Text>
+              <Text style={styles.rowValue}>{resolvedIsDark ? "On" : "Off"}</Text>
             </View>
 
             <Switch
-              value={darkEnabled}
+              value={resolvedIsDark}
               onValueChange={(v) => setPreference(v ? "dark" : "light")}
             />
           </View>
 
-          <Pressable
-            style={styles.row}
-            onPress={() => setPreference("system")}
-          >
+          <View style={styles.row}>
             <View style={{ flex: 1 }}>
               <Text style={styles.rowLabel}>Match system</Text>
-              <Text style={styles.rowValue}>
-                {preference === "system" ? "On" : "Off"}
-              </Text>
+              <Text style={styles.rowValue}>{systemEnabled ? "On" : "Off"}</Text>
             </View>
-            <Ionicons name="phone-portrait-outline" size={18} color={t.colors.textMuted} />
-          </Pressable>
+
+            <Switch
+              value={systemEnabled}
+              onValueChange={(v) => {
+                if (v) setPreference("system");
+                else setPreference(resolvedIsDark ? "dark" : "light");
+              }}
+            />
+          </View>
         </View>
 
         <View style={styles.card}>
@@ -201,7 +231,9 @@ export default function ProfileSettingsScreen({
           </Pressable>
 
           <Pressable style={styles.dangerRow} onPress={handleDeleteAccount}>
-            <Text style={[styles.dangerText, { color: t.colors.danger }]}>Delete Account</Text>
+            <Text style={[styles.dangerText, { color: t.colors.danger }]}>
+              Delete Account
+            </Text>
           </Pressable>
         </View>
 
@@ -216,27 +248,6 @@ function makeStyles(t: Theme) {
     screen: {
       flex: 1,
       backgroundColor: t.colors.surface2,
-    },
-    header: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      backgroundColor: t.colors.surface,
-      borderBottomWidth: 1,
-      borderBottomColor: t.colors.border,
-    },
-    backBtn: {
-      width: 32,
-      height: 32,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    headerTitle: {
-      fontSize: 18,
-      fontWeight: "800",
-      color: t.colors.text,
     },
     content: {
       paddingHorizontal: 16,
