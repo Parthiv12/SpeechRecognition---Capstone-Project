@@ -8,13 +8,17 @@ import type { AuthStackParams } from "../../navigation/types";
 
 import TextField from "../../components/TextField";
 import PrimaryButton from "../../components/PrimaryButton";
-import { authStyles } from "../../styles/authStyles";
+import { useTheme } from "../../theme/useTheme";
+import { makeAuthStyles } from "../../styles/authStyles";
 
 import { validateEmail } from "./validation";
 
 type Props = NativeStackScreenProps<AuthStackParams, "ForgotPassword">;
 
 export default function ForgotPasswordScreen({ navigation }: Props) {
+  const t = useTheme();
+  const styles = useMemo(() => makeAuthStyles(t), [t]);
+
   //email field is initially "untouched"
   const [email, setEmail] = useState("");
   const [emailTouched, setEmailTouched] = useState(false);
@@ -71,21 +75,21 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
       style={{ flex: 1 }}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <View style={authStyles.container}>
+      <View style={styles.container}>
         {/* Back arrow */}
         <View style={{ width: "100%", marginBottom: 12 }}>
           <Pressable
             onPress={() => navigation.goBack()}
             style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
           >
-            <Ionicons name="chevron-back" size={22} />
-            <Text style={{ fontSize: 16 }}>Log in</Text>
+            <Ionicons name="chevron-back" size={22} color={t.colors.text} />
+            <Text style={{ fontSize: 16, color: t.colors.text, fontWeight: "700" }}>Log in</Text>
           </Pressable>
         </View>
         
-        <View style={authStyles.card}>
-          <Text style={authStyles.header}>Reset password</Text>
-          <Text style={authStyles.tagLine}>
+        <View style={styles.card}>
+          <Text style={styles.header}>Reset password</Text>
+          <Text style={styles.tagLine}>
             Enter your email to receive a reset link:
           </Text>
 
@@ -101,7 +105,7 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
           />
 
           {!!emailError && (
-            <Text style={{ color: "#D32F2F", marginTop: 6 }}>
+            <Text style={{ color: t.colors.danger, marginTop: 6, fontWeight: "600" }}>
               {emailError}
             </Text>
           )}
@@ -115,7 +119,7 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
           </View>
 
           {!!statusMessage && (
-            <Text style={{ marginTop: 12, color: "#444" }}>
+            <Text style={{ marginTop: 12, color: t.colors.textMuted, fontWeight: "600" }}>
               {statusMessage}
             </Text>
           )}

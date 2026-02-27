@@ -1,10 +1,10 @@
 //Entire page is implemented by Ariq Chowdhury
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from "react-native-safe-area-context";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { AuthStackParams, WordStatus } from '../../navigation/types';
+import { AuthStackParams } from '../../navigation/types';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PracticeSession } from '../../navigation/types';
@@ -24,6 +24,9 @@ import {
 import { Audio } from 'expo-av';
 
 
+
+import type { Theme } from "../../theme/theme";
+import { useTheme } from "../../theme/useTheme";
 
 type NavigationProp = NativeStackScreenProps<
     AuthStackParams,
@@ -314,6 +317,8 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         // };
     }, []);
 
+    const t = useTheme();
+    const styles = useMemo(() => makeStyles(t), [t]);
 
     const [sound, setSound] = useState<Audio.Sound | null>(null);
     const [duration, setDuration] = useState(0);
@@ -674,7 +679,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                             style={styles.deleteAudio}
                             onPress={deleteAudioAlert}
                             >
-                                <MaterialIcons name='delete' size={16} color={"#e90f0f"} />
+                                <MaterialIcons name='delete' size={16} color={t.colors.danger} />
                             </Pressable>
                            {/* Static  audio waveform, shows user audio */}
                             <View style={styles.waveForm}>
@@ -763,277 +768,295 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
 
 
 // Stlying
-const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-        backgroundColor: "#f5f5f5",
-        justifyContent: "flex-start",
-        padding: 16
-    },
-    scroll: {
-        flex: 1
-    },
-    scrollFix: {
-        flex: 1
-    },
-    scrollContent: {
-        paddingBottom: 1
-    },
-    tryAnother: {
-        paddingVertical: 18,
-        flex: 1,
-        justifyContent: "center",
-        alignItems: "center"
-        // width: "100%"
-    },
-    deleteAudio: {
-       width: 47,
-       height: 47,
-       backgroundColor: "#FFEAEA",
-       borderRadius: 16,
-       marginRight: 12,
-       padding: 4,
-       alignItems: "center",
-       justifyContent: "center",
-
-    },
-    waveForm: {
-        flex: 1,                 
-        flexDirection: "row",
-        alignItems: "center",
-        paddingVertical: 12,
-        paddingHorizontal: 14,
-        borderRadius: 14,
-    },
-    audioTime: {
-        marginTop: 50,
-        marginRight: 230,
-        fontSize: 10,
-        color: "#065cdc"
-    },
-    playButton: {
-        width: 34,
-        height: 34,
-        borderRadius: 17,
-        backgroundColor: "#065cdc",
-        justifyContent: "center",
-        alignItems: "center",
-    },
-    waveContainer: {
-        flexDirection: "row",
-        alignItems: "flex-end",
-        flex: 1,
-        marginLeft: 12,
-    },
-
-    waveBar: {
-        width: 3,
-        backgroundColor: "#507fc4",
-        marginHorizontal: 2,
-        borderRadius: 2,
-    },
-
-    playUserAudio: {
-        width: "80%",
-        paddingHorizontal: 6
-    },
-    tryAnotherText: {
-        backgroundColor: "#065cdc",
-        padding: 16,
-        borderRadius: 12,
-        color: "#fff"
-    },
-    endSession: {
-        backgroundColor: "#585858",
-        marginRight: 8,
-        marginTop: 17,
-        marginBottom: 17,
-        borderRadius: 12,
-        justifyContent: "center",
-        alignItems: "center",
-        flex: 1,
-    },
-    endSessionText: {
-        color: "#fff"
-    },
-    errorTitle: {
-        fontSize: 18,
-        fontWeight: "600",
-        marginBottom: 6
-    },
-    errorBreakdown: {
-        marginTop: 12,
-        backgroundColor: "#fff",
-        padding: 16,
-        borderRadius: 12
-    },
-    grid: {
-        flexDirection: "row",
-        flexWrap: "wrap",
-        justifyContent: "space-between",
-        gap: 12
-    },
-    stats: {
-        width: "48%",
-        borderRadius: 14,
-        padding: 16
-    },
-    label: {
-        fontSize: 14,
-        marginBottom: 6
-    },
-    correct: {
-        backgroundColor: "#ECFDF3"
-    },
-    mispronounced: {
-        backgroundColor: "#FEF2F2"
-    },
-    skipped: {
-        backgroundColor: "#FFF7ED"
-    },
-    timing: {
-        backgroundColor: "#FEFCE8"
-    },
-    footerButtons: {
-        width: "48%"
-    },
-    resultBody: {
-        marginTop: 12,
-        flexDirection: "column",
-        backgroundColor: "#065cdc",
-        borderRadius: 12,
-        padding: 12,
-        alignItems: "center"
-    },
-    valueCorrect: {
-        fontSize: 22,
-        fontWeight: "700",
-        color: "#16A34A",
-    },
-    valueRed: {
-        fontSize: 22,
-        fontWeight: "700",
-        color: "#DC2626",
-    },
-    valueOrange: {
-        fontSize: 22,
-        fontWeight: "700",
-        color: "#EA580C",
-    },
-    valueYellow: {
-        fontSize: 22,
-        fontWeight: "700",
-        color: "#CA8A04",
-    },
-    resultHead: {
-        fontSize: 24,
-        color: "#fff"
-    },
-    resultText: {
-        color: "#fff",
-        fontSize: 12
-    },
-    playAudio: {
-        backgroundColor: "#f5f5f5",
-        padding: 12,
-        borderRadius: 12,
-        paddingHorizontal: 70,
-        marginBottom: 12,
-        fontSize: 18
-    },
-    stopRecordAudio: {
-        backgroundColor: "#585858",
-        padding: 12,
-        paddingTop: 16,
-        paddingBottom: 16,
-        marginBottom: 4,
-        borderRadius: 12,
-        paddingHorizontal: 100,
-        paddingVertical: 8,
-    },
-    wordActive: {
-        backgroundColor: "#fff59d", 
-    },
-    wordCorrect: {
-        backgroundColor: "#c8e6c9", 
-    },
-    wordPartial: {
-        backgroundColor: "#ffe0b2", 
-    },
-    wordIncorrect: {
-        backgroundColor: "#ffcdd2", 
-    },
-    recordText: {
-        color: "#fff",
-        fontSize: 17,
-    },
-    recordAudio: {
-        backgroundColor: "#f70707",
-        paddingVertical: 8,
-        marginBottom: 4,
-        padding: 12,
-        borderRadius: 12,
-        paddingHorizontal: 84
-    },
-    passage: {
-        borderRadius: 12,
-        flexDirection: "row",
-        flexWrap: "wrap",
-        backgroundColor: "#fff",
-        padding: 16,
-        overflow: "hidden"
-    },
-    word: {
+function makeStyles(t: Theme) {
+  return StyleSheet.create({
+      container: {
+          flex: 1,
+          backgroundColor: t.colors.surface2,
+          justifyContent: "flex-start",
+          padding: 16
+      },
+      scroll: {
+          flex: 1
+      },
+      scrollFix: {
+          flex: 1
+      },
+      scrollContent: {
+          paddingBottom: 1
+      },
+      tryAnother: {
+          paddingVertical: 18,
+          flex: 1,
+          justifyContent: "center",
+          alignItems: "center"
+          // width: "100%"
+      },
+      deleteAudio: {
+        width: 47,
+        height: 47,
+        backgroundColor: "rgba(210,75,75,0.12)",
+        borderRadius: 16,
         marginRight: 12,
-        fontSize: 16,
-        lineHeight: 30,
-        borderRadius: 6,
         padding: 4,
-        marginBottom: 8
-    },
-    header: {
-        flexDirection: "row",
         alignItems: "center",
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-        backgroundColor: "#fff",
-        borderBottomWidth: 1,
-        borderBottomColor: "#eee",
-    },
-    footer: {
-        backgroundColor: "#fff",
-        paddingBottom: 20,
-        flexDirection: "column",
-        alignItems: "center"
-    },
-    footerRow1: {
-        flexDirection: "row",
-        alignItems: "center",
-        paddingLeft: 12,
-        marginBottom: -20,
-        marginTop: -30
-    },
-    footerRow: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        marginBottom: 30,
-        paddingLeft: 12
-    },
-    title: {
-        flex: 1,
-        textAlign: "center",
-        fontSize: 16,
-        fontWeight: "600",
-        paddingHorizontal: 18
-    },
-    backButton: {
-        paddingVertical: 8,
-    },
-    backButtonText: {
-        fontSize: 16,
-        color: "#585858",
-        fontWeight: "600",
-    },
+        justifyContent: "center",
+      },
+      waveForm: {
+          flex: 1,                 
+          flexDirection: "row",
+          alignItems: "center",
+          paddingVertical: 12,
+          paddingHorizontal: 14,
+          borderRadius: 14,
+          backgroundColor: t.colors.surface,
+          borderWidth: 1,
+          borderColor: t.colors.border,
+      },
+      audioTime: {
+          marginTop: 50,
+          marginRight: 230,
+          fontSize: 10,
+          color: t.colors.primary
+      },
+      playButton: {
+          width: 34,
+          height: 34,
+          borderRadius: 17,
+          backgroundColor: t.colors.primary,
+          justifyContent: "center",
+          alignItems: "center",
+      },
+      waveContainer: {
+          flexDirection: "row",
+          alignItems: "flex-end",
+          flex: 1,
+          marginLeft: 12,
+      },
 
-});
+      waveBar: {
+          width: 3,
+          backgroundColor: t.colors.primary,
+          marginHorizontal: 2,
+          borderRadius: 2,
+      },
 
+      playUserAudio: {
+          width: "80%",
+          paddingHorizontal: 6
+      },
+      tryAnotherText: {
+          backgroundColor: t.colors.primary,
+          padding: 16,
+          borderRadius: 12,
+          color: "#fff"
+      },
+      endSession: {
+          backgroundColor: t.colors.textMuted,
+          marginRight: 8,
+          marginTop: 17,
+          marginBottom: 17,
+          borderRadius: 12,
+          justifyContent: "center",
+          alignItems: "center",
+          flex: 1,
+      },
+      endSessionText: {
+          color: "#fff"
+      },
+      errorTitle: {
+          fontSize: 18,
+          fontWeight: "600",
+          marginBottom: 6,
+          color: t.colors.text,
+      },
+      errorBreakdown: {
+          marginTop: 12,
+          backgroundColor: t.colors.surface,
+          padding: 16,
+          borderRadius: 12,
+          borderWidth: 1,
+          borderColor: t.colors.border,
+      },
+      grid: {
+          flexDirection: "row",
+          flexWrap: "wrap",
+          justifyContent: "space-between",
+          gap: 12
+      },
+      stats: {
+          width: "48%",
+          borderRadius: 14,
+          padding: 16
+      },
+      label: {
+          fontSize: 14,
+          marginBottom: 6,
+          color: t.colors.textMuted,
+          fontWeight: "700",
+      },
+      correct: {
+          backgroundColor: "rgba(46,125,50,0.12)"
+      },
+      mispronounced: {
+          backgroundColor: "rgba(210,75,75,0.12)"
+      },
+      skipped: {
+          backgroundColor: "rgba(216,107,0,0.12)"
+      },
+      timing: {
+          backgroundColor: "rgba(176,137,0,0.14)"
+      },
+      footerButtons: {
+          width: "48%"
+      },
+      resultBody: {
+          marginTop: 12,
+          flexDirection: "column",
+          backgroundColor: t.colors.primary,
+          borderRadius: 12,
+          padding: 12,
+          alignItems: "center"
+      },
+      valueCorrect: {
+          fontSize: 22,
+          fontWeight: "700",
+          color: t.colors.success,
+      },
+      valueRed: {
+          fontSize: 22,
+          fontWeight: "700",
+          color: t.colors.danger,
+      },
+      valueOrange: {
+          fontSize: 22,
+          fontWeight: "700",
+          color: t.colors.warning,
+      },
+      valueYellow: {
+          fontSize: 22,
+          fontWeight: "700",
+          color: t.colors.warning,
+      },
+      resultHead: {
+          fontSize: 24,
+          color: "#fff"
+      },
+      resultText: {
+          color: "#fff",
+          fontSize: 12,
+          fontWeight: "700",
+      },
+      playAudio: {
+          backgroundColor: t.colors.surface2,
+          padding: 12,
+          borderRadius: 12,
+          paddingHorizontal: 70,
+          marginBottom: 12,
+          fontSize: 18,
+          color: t.colors.primary,
+          fontWeight: "800",
+      },
+      stopRecordAudio: {
+          backgroundColor: t.colors.textMuted,
+          padding: 12,
+          paddingTop: 16,
+          paddingBottom: 16,
+          marginBottom: 4,
+          borderRadius: 12,
+          paddingHorizontal: 100,
+          paddingVertical: 8,
+      },
+      wordActive: {
+          backgroundColor: "rgba(176,137,0,0.20)", 
+      },
+      wordCorrect: {
+          backgroundColor: "rgba(46,125,50,0.18)", 
+      },
+      wordPartial: {
+          backgroundColor: "rgba(216,107,0,0.18)", 
+      },
+      wordIncorrect: {
+          backgroundColor: "rgba(210,75,75,0.18)", 
+      },
+      recordText: {
+          color: "#fff",
+          fontSize: 17,
+          fontWeight: "800",
+      },
+      recordAudio: {
+          backgroundColor: t.colors.danger,
+          paddingVertical: 8,
+          marginBottom: 4,
+          padding: 12,
+          borderRadius: 12,
+          paddingHorizontal: 84
+      },
+      passage: {
+          borderRadius: 12,
+          flexDirection: "row",
+          flexWrap: "wrap",
+          backgroundColor: t.colors.surface,
+          padding: 16,
+          overflow: "hidden",
+          borderWidth: 1,
+          borderColor: t.colors.border,
+      },
+      word: {
+          marginRight: 12,
+          fontSize: 16,
+          lineHeight: 30,
+          borderRadius: 6,
+          padding: 4,
+          marginBottom: 8,
+          color: t.colors.text,
+      },
+      header: {
+          flexDirection: "row",
+          alignItems: "center",
+          paddingHorizontal: 16,
+          paddingVertical: 12,
+          backgroundColor: t.colors.surface,
+          borderBottomWidth: 1,
+          borderBottomColor: t.colors.border,
+      },
+      footer: {
+          backgroundColor: t.colors.surface,
+          paddingBottom: 20,
+          flexDirection: "column",
+          alignItems: "center",
+          borderTopWidth: 1,
+          borderTopColor: t.colors.border,
+      },
+      footerRow1: {
+          flexDirection: "row",
+          alignItems: "center",
+          paddingLeft: 12,
+          marginBottom: -20,
+          marginTop: -30
+      },
+      footerRow: {
+          flexDirection: "row",
+          justifyContent: "space-between",
+          marginBottom: 30,
+          paddingLeft: 12
+      },
+      title: {
+          flex: 1,
+          textAlign: "center",
+          fontSize: 16,
+          fontWeight: "600",
+          paddingHorizontal: 18,
+          color: t.colors.text,
+      },
+      backButton: {
+          paddingVertical: 8,
+      },
+      backButtonText: {
+          fontSize: 16,
+          color: t.colors.textMuted,
+          fontWeight: "600",
+      },
+
+  });
+}
