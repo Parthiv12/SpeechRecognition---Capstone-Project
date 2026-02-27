@@ -1,0 +1,59 @@
+from backend.services.auth_service import *
+from backend.services.attempt_service import *
+from backend.routers.home import *
+from backend.models.models import *
+from backend.main import *
+from backend.security import *
+from fastapi import HTTPException, status, APIRouter, WebSocket, UploadFile, File
+from fastapi.responses import HTMLResponse
+import uuid
+import os
+
+
+router = APIRouter()
+
+#Testing websocket (for live word evaluation)
+@router.websocket("/audio_stream")
+async def audio_stream(ws: WebSocket):
+    token = ws.query_params.get("token")
+    if not token:
+        await ws.close(code=1008)
+        return 
+    try:
+        payload = jwt.decode(
+            token,
+            os.environ['SECRET_KEY'],
+            algorithms=[os.environ['ALGORITHM']]
+        )
+    except:
+        await ws.close(code=1008)
+        return 
+    
+    await ws.accept()
+    print("Connected to user recording audio")
+    try:
+        while True:
+            data = await ws.receive_bytes()
+            print("Received chunk size: ", len(data))
+    except:
+        print("Websocket disconnected")
+        
+@router.post("/insert_attempt")
+def insert_attempt(attempt: InsertAttempt, _: str = Depends(get_current_user)):
+    service = AttemptService(attempt)
+    attemptid = service.insert_attempt()
+    print("inside route this is being returned: ", attemptid)
+    return attemptid
+
+@router.post("/upload_user_audio")
+async def upload_user_audio(file: UploadFile = File(...)):
+    filename = f"{uuid.uuid4()}.m4a"
+    path = os.path.join("backend/user_audio_upload", filename)
+    content = await file.read()
+    with open(path, "wb") as f:
+        f.write(content)
+    return {
+        "audio_url": f"http://localhost:8000/user_audio/upload/{filename}"
+    }
+    
+    
