@@ -5,9 +5,9 @@ import type { UIState } from "../navigation/types";
  * In memory cache keyed by sessionId to store UI state for SessionDetailsScreen
  * This resets on app restart
  */
-const cache: Record<string, UIState> = {};
+const cache: Record<number, UIState> = {};
 
-export function loadSessionUI(sessionId: string): UIState {
+export function loadSessionUI(sessionId: number): UIState {
   const ui = cache[sessionId];
   if (!ui) return { expandedById: {}, showTextById: {} };
 
@@ -18,7 +18,7 @@ export function loadSessionUI(sessionId: string): UIState {
   };
 }
 
-export function saveSessionUI(sessionId: string, ui: UIState) {
+export function saveSessionUI(sessionId: number, ui: UIState) {
   // Save copies to avoid sharing object refernces with React state
   cache[sessionId] = {
     expandedById: { ...ui.expandedById },
@@ -27,6 +27,6 @@ export function saveSessionUI(sessionId: string, ui: UIState) {
 }
 
 // Cleanup to drop state after session is deleted (when implemented)
-export function clearSessionUI(sessionId: string) {
+export function clearSessionUI(sessionId: number) {
   delete cache[sessionId];
 }

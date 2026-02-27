@@ -9,7 +9,8 @@ import type { AuthStackParams } from "../../navigation/types";
 
 import TextField from "../../components/TextField";
 import PrimaryButton from "../../components/PrimaryButton";
-import { authStyles } from "../../styles/authStyles";
+import { useTheme } from "../../theme/useTheme";
+import { makeAuthStyles } from "../../styles/authStyles";
 
 import {validateFirstName, validateLastName, validateEmail,  
         validatePassword, validateConfirmPassword,}
@@ -21,6 +22,8 @@ import { Ionicons } from "@expo/vector-icons";
 type SignupScreenProps = NativeStackScreenProps<AuthStackParams, "Signup">;
 
 export default function SignupScreen({ navigation }: SignupScreenProps) {
+  const t = useTheme();
+  const styles = useMemo(() => makeAuthStyles(t), [t]);
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
@@ -62,7 +65,7 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
 
   const FieldError = ({ msg }: { msg: string | null}) =>
     msg ? (
-      <Text style ={{ marginTop: -6, marginBottom: 10, fontSize: 12, color: "#B00020"}}>
+      <Text style ={{ marginTop: -6, marginBottom: 10, fontSize: 12, color: t.colors.danger, fontWeight: "600" }}>
         {msg}
       </Text>
     ) : null;
@@ -148,23 +151,23 @@ const handleSignup = async () => {
     behavior={Platform.OS == "ios" ? "padding" : undefined}
   >
     <ScrollView
-      contentContainerStyle={authStyles.scrollContent}
+      contentContainerStyle={styles.scrollContent}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
       >
-    <View style={[authStyles.container, { paddingTop: 10}]}>
-       <View style={authStyles.logoContainer}>
+    <View style={[styles.container, { paddingTop: 10}]}>
+       <View style={styles.logoContainer}>
         <Image
         source={require("../../../assets/SpeechMatchLogo.png")}
-        style={authStyles.logo}
+        style={styles.logo}
         resizeMode="contain"
         />
-        <Text style={authStyles.appTitle}>SpeechMatch</Text>
-        <Text style={authStyles.tagLine}>Practice your pronounciation</Text>
+        <Text style={styles.appTitle}>SpeechMatch</Text>
+        <Text style={styles.tagLine}>Practice your pronunciation</Text>
        </View>
 
-      <View style={authStyles.card}>
-        <Text style={authStyles.header}>Create account</Text> 
+      <View style={styles.card}>
+        <Text style={styles.header}>Create account</Text> 
          <TextField
           label="First Name"
           value={firstName}
@@ -210,13 +213,12 @@ const handleSignup = async () => {
             <TouchableOpacity 
             onPress={() => setShowPasswordInfo((v) => !v)} 
             hitSlop={10}>
-              <Ionicons name="information-circle-outline" size={16} color="#6B7280" />
+              <Ionicons name="information-circle-outline" size={16} color={t.colors.textMuted} />
             </TouchableOpacity>
           }
           value={password}
           onChangeText={(text) => {
             setPassword(text);
-            //setShowPasswordInfo(false);
             if (!touched.password) setTouched((p) => ({ ...p, password: true})); 
           }} 
           placeholder="Create a password"
@@ -226,7 +228,7 @@ const handleSignup = async () => {
               <Ionicons
                 name={showPassword ? "eye" : "eye-off"}
                 size={20}
-                color="#6B7280"
+                color={t.colors.textMuted}
               />
             </TouchableOpacity>
           }
@@ -235,18 +237,18 @@ const handleSignup = async () => {
           <Pressable
             onPress={() => setShowPasswordInfo(false)}
             style={{
-              backgroundColor: "#F9FAFB",
+              backgroundColor: t.colors.surface2,
               borderWidth: 1,
-              borderColor: "#D1D5DB",
+              borderColor: t.colors.border,
               borderRadius: 10,
               padding: 10,
               marginTop: 4,
               marginBottom: 8,
               borderLeftWidth: 3,
-              borderLeftColor: "#6B7280",
+              borderLeftColor: t.colors.textMuted,
             }}
           >
-           <Text style={{ fontSize: 12, color: "#374151", lineHeight: 18 }}>
+           <Text style={{ fontSize: 12, color: t.colors.text, lineHeight: 18 }}>
             • 8–20 characters{"\n"}
             • At least 1 uppercase letter{"\n"}
             • At least 1 lowercase letter{"\n"}
@@ -273,7 +275,7 @@ const handleSignup = async () => {
               <Ionicons
                 name={showConfirmPassword ? "eye" : "eye-off"}
                 size={20}
-                color="#6B7280"
+                color={t.colors.textMuted}
               />
             </TouchableOpacity>
           }
@@ -282,10 +284,10 @@ const handleSignup = async () => {
 
         <PrimaryButton title="Sign Up" onPress={handleSignup} />
 
-        <View style={authStyles.footerRow}>
-          <Text style={authStyles.footerText}>Already have an account? </Text>
+        <View style={styles.footerRow}>
+          <Text style={styles.footerText}>Already have an account? </Text>
           <Pressable onPress={() => navigation.navigate("Login")}>
-            <Text style={authStyles.link}>Log in</Text>
+            <Text style={styles.link}>Log in</Text>
           </Pressable>
         </View>
       </View>

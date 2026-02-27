@@ -62,3 +62,9 @@ db_updates.txt
 
 #backend uploads folder (audio file uploads)
 backend/uploads/
+backend/user_audio_upload/
+backend/backend/uploads/
+
+# idea files
+.idea/ 
+*.iml

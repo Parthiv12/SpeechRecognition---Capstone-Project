@@ -12,7 +12,8 @@ import type { AuthStackParams } from "../../navigation/types";
 
 import TextField from "../../components/TextField";
 import PrimaryButton from "../../components/PrimaryButton";
-import { authStyles } from "../../styles/authStyles";
+import { useTheme } from "../../theme/useTheme";
+import { makeAuthStyles } from "../../styles/authStyles";
 
 import { validateEmail, validateLoginPassword } from "./validation";
 
@@ -23,6 +24,9 @@ import { Ionicons } from "@expo/vector-icons";
 type LoginScreenProps = NativeStackScreenProps<AuthStackParams, "Login">;
 
 export default function LoginScreen({ navigation }: LoginScreenProps) {
+  const t = useTheme();
+  const styles = useMemo(() => makeAuthStyles(t), [t]);
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
@@ -54,7 +58,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
 
   const FieldError = ({ msg }: { msg: string | null}) =>
       msg ? (
-        <Text style ={{ marginTop: -6, marginBottom: 10, fontSize: 12, color: "#B00020"}}>
+        <Text style ={{ marginTop: -6, marginBottom: 10, fontSize: 12, color: t.colors.danger, fontWeight: "600" }}>
           {msg}
         </Text>
       ) : null;
@@ -135,23 +139,23 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
       behavior={Platform.OS == "ios" ? "padding" : "height"}  //switched undefined to "height" for consistencey in androids
     >
     <ScrollView
-      contentContainerStyle={authStyles.scrollContent}
+      contentContainerStyle={styles.scrollContent}
        keyboardShouldPersistTaps="handled"
        showsVerticalScrollIndicator={false}
     >
-    <View style={authStyles.container}>
-      <View style={authStyles.logoContainer}>
+    <View style={styles.container}>
+      <View style={styles.logoContainer}>
         <Image
         source={require("../../../assets/SpeechMatchLogo.png")}
-        style={authStyles.logo}
+        style={styles.logo}
         resizeMode="contain"
         />
-        <Text style={authStyles.appTitle}>SpeechMatch</Text>
-        <Text style={authStyles.tagLine}>Practice your pronunciation</Text>
+        <Text style={styles.appTitle}>SpeechMatch</Text>
+        <Text style={styles.tagLine}>Practice your pronunciation</Text>
       </View>
       
-      <View style={authStyles.card}>
-      <Text style={authStyles.header}>Welcome back</Text>
+      <View style={styles.card}>
+      <Text style={styles.header}>Welcome back</Text>
 
         <TextField
           label="Email"
@@ -180,7 +184,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
               <Ionicons
                 name={showPassword ? "eye" : "eye-off"}
                 size={20}
-                color="#6B7280"
+                color={t.colors.textMuted}
               />
             </TouchableOpacity>
           }
@@ -189,7 +193,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
 
         <View style={loginStyles.row}>
           <Pressable onPress={() => navigation.navigate("ForgotPassword")}>   
-            <Text style={authStyles.link}>Forgot password?</Text>
+            <Text style={styles.link}>Forgot password?</Text>
           </Pressable>
         </View>
         
@@ -199,8 +203,9 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
             marginTop: 6,
             marginBottom: 10,
             fontSize: 13,
-            color: "#B00020",
+            color: t.colors.danger,
             textAlign: "center",
+            fontWeight: "600",
             }}
           >
             {loginError}
@@ -212,10 +217,10 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
          disabled={isLoading}
          />
 
-        <View style={authStyles.footerRow}>
-          <Text style={authStyles.footerText}>Don't have an account? </Text>
+        <View style={styles.footerRow}>
+          <Text style={styles.footerText}>Don't have an account? </Text>
           <Pressable onPress={() => navigation.navigate("Signup")}>
-            <Text style={authStyles.link}>Sign up</Text>
+            <Text style={styles.link}>Sign up</Text>
           </Pressable>
         </View>
       </View>

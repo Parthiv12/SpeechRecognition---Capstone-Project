@@ -1,17 +1,21 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   View,
   Text,
   Pressable,
   ScrollView,
   StyleSheet,
-  TextInput,
   Alert,
-  Modal,
+  Switch,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AuthStackParams } from "../../navigation/types";
+import type { Theme } from "../../theme/theme";
+import { useTheme, useThemePreference } from "../../theme/useTheme";
+
+import TextField from "../../components/TextField";
+import PrimaryButton from "../../components/PrimaryButton";
 
 type ProfileSettingsScreenProps = NativeStackScreenProps<
   AuthStackParams,
@@ -21,350 +25,267 @@ type ProfileSettingsScreenProps = NativeStackScreenProps<
 export default function ProfileSettingsScreen({
   navigation,
 }: ProfileSettingsScreenProps) {
-  const [email, setEmail] = useState("");
+  const t = useTheme();
+  const styles = useMemo(() => makeStyles(t), [t]);
+
+  const { preference, setPreference } = useThemePreference();
+  const darkEnabled = preference === "dark";
+
+  const [email] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-  const handleSaveChanges = () => {
+  const handleChangePassword = () => {
     // TODO: Validate and save to backend
-    if (currentPassword && (newPassword !== confirmPassword)) {
+    if (!currentPassword.trim()) {
+      Alert.alert("Error", "Enter your current password");
+      return;
+    }
+    if (!newPassword.trim()) {
+      Alert.alert("Error", "Enter a new password");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
       Alert.alert("Error", "New passwords do not match");
       return;
     }
 
-    Alert.alert("Success", "Profile updated successfully");
+    Alert.alert("Success", "Password updated successfully");
     setCurrentPassword("");
     setNewPassword("");
     setConfirmPassword("");
   };
 
   const handleSignOut = () => {
-    Alert.alert(
-      "Sign Out",
-      "Are you sure you want to sign out?",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Sign Out",
-          onPress: () => {
-            // TODO: Clear auth tokens/session
-            navigation.navigate("Login");
-          },
-          style: "default",
+    Alert.alert("Sign Out", "Are you sure you want to sign out?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Sign Out",
+        onPress: () => {
+          // TODO: Clear auth tokens/session
+          navigation.navigate("Login");
         },
-      ]
-    );
+        style: "default",
+      },
+    ]);
   };
 
   const handleDeleteAccount = () => {
-    Alert.alert(
-      "Delete Account",
-      "Are you sure? This action cannot be undone.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          onPress: () => {
-            // TODO: Call delete account endpoint
-            Alert.alert("Account Deleted", "Your account has been deleted.");
-            navigation.navigate("Login");
-          },
-          style: "destructive",
+    Alert.alert("Delete Account", "Are you sure? This action cannot be undone.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        onPress: () => {
+          // TODO: Call delete account endpoint
+          Alert.alert("Account Deleted", "Your account has been deleted.");
+          navigation.navigate("Login");
         },
-      ]
-    );
+        style: "destructive",
+      },
+    ]);
   };
 
   return (
-    <Modal
-      visible={true}
-      transparent={true}
-      animationType="fade"
-      onRequestClose={() => navigation.goBack()}
-    >
-      <View style={styles.modalOverlay}>
-        <View style={styles.modalContainer}>
-          {/* Header */}
-          <View style={styles.header}>
-            <Text style={styles.headerTitle}>Edit Profile</Text>
-            <Pressable
-              style={styles.closeButton}
-              onPress={() => navigation.goBack()}
-            >
-              <Text style={styles.closeButtonText}>✕</Text>
-            </Pressable>
+    <View style={styles.screen}>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Account</Text>
+
+          <View style={styles.row}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowLabel}>Email</Text>
+              <Text style={styles.rowValue}>{email || "user@gmail.com"}</Text>
+            </View>
+            <Ionicons name="mail-outline" size={18} color={t.colors.textMuted} />
+          </View>
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Appearance</Text>
+
+          <View style={styles.row}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowLabel}>Dark mode</Text>
+              <Text style={styles.rowValue}>
+                {darkEnabled ? "On" : "Off"}
+              </Text>
+            </View>
+
+            <Switch
+              value={darkEnabled}
+              onValueChange={(v) => setPreference(v ? "dark" : "light")}
+            />
           </View>
 
-          <ScrollView style={styles.scrollContent} showsVerticalScrollIndicator={false}>
-            {/* Email Address */}
-            <View style={styles.formGroup}>
-              <Text style={styles.label}>Email Address</Text>
-              <TextInput
-                style={[styles.simpleInput, styles.readOnlyInput]}
-                value={email}
-                editable={false}
-                placeholder="user@gmail.com"
-                placeholderTextColor="#999"
-              />
+          <Pressable
+            style={styles.row}
+            onPress={() => setPreference("system")}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowLabel}>Match system</Text>
+              <Text style={styles.rowValue}>
+                {preference === "system" ? "On" : "Off"}
+              </Text>
             </View>
-
-            {/* Current Password */}
-            <View style={styles.formGroup}>
-              <Text style={styles.label}>Current Password</Text>
-              <View style={styles.inputContainer}>
-                <TextInput
-                  style={styles.input}
-                  value={currentPassword}
-                  onChangeText={setCurrentPassword}
-                  placeholder="Enter current password"
-                  placeholderTextColor="#999"
-                  secureTextEntry={!showCurrentPassword}
-                />
-                <Pressable
-                  style={styles.eyeButton}
-                  onPress={() => setShowCurrentPassword(!showCurrentPassword)}
-                >
-                  <Ionicons
-                    name={showCurrentPassword ? "eye" : "eye-off"}
-                    size={20}
-                    color="#6B7280"
-                  />
-                </Pressable>
-              </View>
-            </View>
-
-            {/* New Password */}
-            <View style={styles.formGroup}>
-              <Text style={styles.label}>New Password</Text>
-              <View style={styles.inputContainer}>
-                <TextInput
-                  style={styles.input}
-                  value={newPassword}
-                  onChangeText={setNewPassword}
-                  placeholder="Enter new password"
-                  placeholderTextColor="#999"
-                  secureTextEntry={!showNewPassword}
-                />
-                <Pressable
-                  style={styles.eyeButton}
-                  onPress={() => setShowNewPassword(!showNewPassword)}
-                >
-                  <Ionicons
-                    name={showNewPassword ? "eye" : "eye-off"}
-                    size={20}
-                    color="#6B7280"
-                  />
-                </Pressable>
-              </View>
-            </View>
-
-            {/* Confirm New Password */}
-            <View style={styles.formGroup}>
-              <Text style={styles.label}>Confirm New Password</Text>
-              <View style={styles.inputContainer}>
-                <TextInput
-                  style={styles.input}
-                  value={confirmPassword}
-                  onChangeText={setConfirmPassword}
-                  placeholder="Confirm new password"
-                  placeholderTextColor="#999"
-                  secureTextEntry={!showConfirmPassword}
-                />
-                <Pressable
-                  style={styles.eyeButton}
-                  onPress={() => setShowConfirmPassword(!showConfirmPassword)}
-                >
-                  <Ionicons
-                    name={showConfirmPassword ? "eye" : "eye-off"}
-                    size={20}
-                    color="#6B7280"
-                  />
-                </Pressable>
-              </View>
-            </View>
-
-            {/* Save Changes Button */}
-            <Pressable style={styles.saveButton} onPress={handleSaveChanges}>
-              <Text style={styles.saveButtonText}>Save Changes</Text>
-            </Pressable>
-
-            <View style={styles.divider}>
-              <View style={styles.dividerLine} />
-              <View style={styles.dividerLine} />
-            </View>
-
-            {/* Delete Account Button */}
-            <Pressable style={styles.deleteButton} onPress={handleDeleteAccount}>
-              <Text style={styles.deleteButtonText}>Delete Account</Text>
-            </Pressable>
-
-            {/* Sign Out Button */}
-            <Pressable style={styles.signOutButton} onPress={handleSignOut}>
-              <Text style={styles.signOutButtonText}>Sign Out</Text>
-            </Pressable>
-
-            <View style={{ height: 20 }} />
-          </ScrollView>
+            <Ionicons name="phone-portrait-outline" size={18} color={t.colors.textMuted} />
+          </Pressable>
         </View>
-      </View>
-    </Modal>
+
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Change password</Text>
+
+          <TextField
+            label="Current password"
+            value={currentPassword}
+            onChangeText={setCurrentPassword}
+            placeholder="Enter current password"
+            secureTextEntry={!showCurrentPassword}
+            rightIcon={
+              <Pressable onPress={() => setShowCurrentPassword((v) => !v)}>
+                <Ionicons
+                  name={showCurrentPassword ? "eye" : "eye-off"}
+                  size={20}
+                  color={t.colors.textMuted}
+                />
+              </Pressable>
+            }
+          />
+
+          <TextField
+            label="New password"
+            value={newPassword}
+            onChangeText={setNewPassword}
+            placeholder="Enter new password"
+            secureTextEntry={!showNewPassword}
+            rightIcon={
+              <Pressable onPress={() => setShowNewPassword((v) => !v)}>
+                <Ionicons
+                  name={showNewPassword ? "eye" : "eye-off"}
+                  size={20}
+                  color={t.colors.textMuted}
+                />
+              </Pressable>
+            }
+          />
+
+          <TextField
+            label="Confirm new password"
+            value={confirmPassword}
+            onChangeText={setConfirmPassword}
+            placeholder="Confirm new password"
+            secureTextEntry={!showConfirmPassword}
+            rightIcon={
+              <Pressable onPress={() => setShowConfirmPassword((v) => !v)}>
+                <Ionicons
+                  name={showConfirmPassword ? "eye" : "eye-off"}
+                  size={20}
+                  color={t.colors.textMuted}
+                />
+              </Pressable>
+            }
+          />
+
+          <PrimaryButton title="Update Password" onPress={handleChangePassword} />
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Security</Text>
+
+          <Pressable style={styles.dangerRow} onPress={handleSignOut}>
+            <Text style={styles.dangerText}>Sign Out</Text>
+          </Pressable>
+
+          <Pressable style={styles.dangerRow} onPress={handleDeleteAccount}>
+            <Text style={[styles.dangerText, { color: t.colors.danger }]}>Delete Account</Text>
+          </Pressable>
+        </View>
+
+        <View style={{ height: 24 }} />
+      </ScrollView>
+    </View>
   );
 }
 
-const styles = StyleSheet.create({
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 20,
-  },
-  modalContainer: {
-    backgroundColor: "#F5F5F5",
-    borderRadius: 16,
-    width: "100%",
-    maxWidth: 500,
-    maxHeight: "90%",
-    overflow: "hidden",
-  },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    backgroundColor: "#fff",
-    borderBottomWidth: 1,
-    borderBottomColor: "#E0E0E0",
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: "700",
-    color: "#111",
-  },
-  closeButton: {
-    width: 32,
-    height: 32,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  closeButtonText: {
-    fontSize: 20,
-    color: "#666",
-  },
-  scrollContent: {
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 30,
-  },
-  formGroup: {
-    marginBottom: 20,
-  },
-  label: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#333",
-    marginBottom: 8,
-  },
-  inputContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#fff",
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#ddd",
-    paddingHorizontal: 12,
-  },
-  input: {
-    flex: 1,
-    paddingVertical: 12,
-    fontSize: 14,
-    color: "#111",
-  },
-  simpleInput: {
-    backgroundColor: "#fff",
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#ddd",
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    fontSize: 14,
-    color: "#111",
-  },
-  readOnlyInput: {
-    backgroundColor: "#F5F5F5",
-    borderColor: "#ccc",
-    color: "#666",
-  },
-  eyeButton: {
-    padding: 8,
-  },
-  saveButton: {
-    backgroundColor: "#6B7280",
-    borderRadius: 8,
-    paddingVertical: 14,
-    alignItems: "center",
-    marginBottom: 20,
-  },
-  saveButtonText: {
-    color: "#fff",
-    fontSize: 16,
-    fontWeight: "600",
-  },
-  divider: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginVertical: 20,
-  },
-  dividerLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: "#E0E0E0",
-  },
-  dividerText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#999",
-    marginHorizontal: 12,
-  },
-  deleteButton: {
-    flexDirection: "row",
-    backgroundColor: "#FFE8E8",
-    borderRadius: 8,
-    paddingVertical: 14,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 12,
-  },
-  deleteIcon: {
-    fontSize: 16,
-    marginRight: 8,
-  },
-  deleteButtonText: {
-    color: "#D64545",
-    fontSize: 16,
-    fontWeight: "600",
-  },
-  signOutButton: {
-    flexDirection: "row",
-    backgroundColor: "#E8E8E8",
-    borderRadius: 8,
-    paddingVertical: 14,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 20,
-  },
-  signOutIcon: {
-    fontSize: 16,
-    marginRight: 8,
-  },
-  signOutButtonText: {
-    color: "#333",
-    fontSize: 16,
-    fontWeight: "600",
-  },
-});
+function makeStyles(t: Theme) {
+  return StyleSheet.create({
+    screen: {
+      flex: 1,
+      backgroundColor: t.colors.surface2,
+    },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      backgroundColor: t.colors.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: t.colors.border,
+    },
+    backBtn: {
+      width: 32,
+      height: 32,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    headerTitle: {
+      fontSize: 18,
+      fontWeight: "800",
+      color: t.colors.text,
+    },
+    content: {
+      paddingHorizontal: 16,
+      paddingTop: 14,
+    },
+    card: {
+      backgroundColor: t.colors.surface,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: t.colors.border,
+      padding: 14,
+      marginBottom: 12,
+    },
+    cardTitle: {
+      fontSize: 14,
+      fontWeight: "900",
+      color: t.colors.text,
+      marginBottom: 10,
+    },
+    row: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingVertical: 12,
+      borderTopWidth: 1,
+      borderTopColor: t.colors.border,
+    },
+    rowLabel: {
+      fontSize: 14,
+      fontWeight: "800",
+      color: t.colors.text,
+    },
+    rowValue: {
+      marginTop: 4,
+      fontSize: 12,
+      fontWeight: "700",
+      color: t.colors.textMuted,
+    },
+    dangerRow: {
+      paddingVertical: 14,
+      borderTopWidth: 1,
+      borderTopColor: t.colors.border,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    dangerText: {
+      fontSize: 14,
+      fontWeight: "900",
+      color: t.colors.text,
+    },
+  });
+}
