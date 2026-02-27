@@ -181,7 +181,6 @@ const totalPassages = useMemo(() => {
    */
   const renderSession = useCallback(
     ({ item }: { item: PracticeSession }) => {
-      [navigation, styles, t]
       return (
         <Pressable
           onPress={() => navigation.navigate("SessionDetails", { session: item })}
@@ -288,21 +287,19 @@ const totalPassages = useMemo(() => {
 
 
       {/* Start new session button */}
-      <Pressable 
-        style={styles.startBtn}
-        onPress={() => 
-          //navigation.navigate("Library")}
-          navigation.navigate("NewSessionSetup")}
+      <Pressable
+      style={styles.startBtn}
+      onPress={() => navigation.navigate("NewSessionSetup")}
       >
-        <Text style={styles.startBtnText}>+  Start New Session</Text>
-      </Pressable>
+    <Text style={styles.startBtnText}>+  Start New Session</Text>
+    </Pressable>
 
       {/* Session history list */}
       <Text style={dashboardStyles.sectionTitle}>Previous Sessions</Text>
 
       <FlatList
         data={sessions}
-        keyExtractor={(item) => item.id}
+        keyExtractor={(item) => String(item.id)}
         renderItem={renderSession}
         contentContainerStyle={{ paddingBottom: 24 }}
         ItemSeparatorComponent={() => <View style={{ height: 12 }} />}

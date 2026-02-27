@@ -1,6 +1,7 @@
+from backend.security import get_current_user
 from backend.services.auth_service import *
 from backend.models.models import *
-from fastapi import HTTPException, status, APIRouter
+from fastapi import HTTPException, status, APIRouter, Depends
 
 
 #Entire file implemented by Ariq Chowdhury
@@ -51,3 +52,8 @@ def refresh(refresh_token: str):
     services = RefreshService(refresh_token)
     refresh_service = services.refresh()
     return refresh_service
+
+@router.get("/me")
+def me(current_user=Depends(get_current_user)):
+    return {"email": getattr(current_user, "email", None) if not isinstance(current_user, dict) else current_user.get("email"),
+            "current_user": current_user}
