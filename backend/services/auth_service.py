@@ -217,7 +217,7 @@ class UserPasswordChangeService:
         return uid, email
 
     def change_password(self):
-        # added by Angelo: normalize inputs (prevents whitespace edge cases)
+        # added by Angelo: normalize inputs
         cur_pw = (self.payload.current_password or "").strip()
         new_pw = (self.payload.new_password or "").strip()
         pass2 = (self.payload.pass2 or "").strip()
@@ -250,7 +250,7 @@ class UserPasswordChangeService:
                 where_params = (str(email).lower(),)
 
             with conn.cursor() as cursor:
-                # added by Angelo: quick DB sanity check (helps catch “wrong environment DB”)
+                # added by Angelo: quick DB check
                 cursor.execute("SELECT current_database()")
                 db_name = cursor.fetchone()[0]
                 print("CHANGE_PASSWORD DB:", db_name, "WHERE:", where_sql, where_params)
@@ -350,7 +350,7 @@ class UserDeleteAccountService:
                 if not ok:
                     return 0
 
-                # added by Angelo: delete dependent rows that would violate chk_reference_passages_owner_matches_source
+                # added by Angelo: delete dependent rows
                 cursor.execute(
                     "DELETE FROM reference_passages WHERE owner_user_id = %s AND source = 'user'",
                     (uid,)
