@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import {
   View,
   Text,
@@ -7,7 +7,10 @@ import {
   StyleSheet,
   Alert,
   Switch,
+  useColorScheme,
+  Modal, // Added by Angelo for delete account functionality
 } from "react-native";
+import { api } from "../../api";
 import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AuthStackParams } from "../../navigation/types";
@@ -16,6 +19,9 @@ import { useTheme, useThemePreference } from "../../theme/useTheme";
 
 import TextField from "../../components/TextField";
 import PrimaryButton from "../../components/PrimaryButton";
+
+// Added by Angelo: reuse the same password validation rules as Signup
+import { validatePassword, validateConfirmPassword } from "../auth/validation";
 
 type ProfileSettingsScreenProps = NativeStackScreenProps<
   AuthStackParams,
@@ -29,9 +35,12 @@ export default function ProfileSettingsScreen({
   const styles = useMemo(() => makeStyles(t), [t]);
 
   const { preference, setPreference } = useThemePreference();
-  const darkEnabled = preference === "dark";
 
-  const [email] = useState("");
+  const scheme = useColorScheme();
+  const systemEnabled = preference === "system";
+  const resolvedIsDark = systemEnabled ? scheme === "dark" : preference === "dark";
+
+  const [email, setEmail] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -40,25 +49,177 @@ export default function ProfileSettingsScreen({
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-  const handleChangePassword = () => {
-    // TODO: Validate and save to backend
-    if (!currentPassword.trim()) {
-      Alert.alert("Error", "Enter your current password");
-      return;
-    }
-    if (!newPassword.trim()) {
-      Alert.alert("Error", "Enter a new password");
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      Alert.alert("Error", "New passwords do not match");
+  const [showNewPasswordInfo, setShowNewPasswordInfo] = useState(false);
+
+  const [currentPasswordError, setCurrentPasswordError] = useState<string | null>(
+    null
+  );
+
+  const [touched, setTouched] = useState({
+    currentPassword: false,
+    newPassword: false,
+    confirmPassword: false,
+  });
+
+  const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
+
+  const [showDeleteModal, setShowDeleteModal] = useState(false); // Added by Angelo
+  const [deletePassword, setDeletePassword] = useState(""); // Added by Angelo
+  const [deletePasswordError, setDeletePasswordError] = useState<string | null>(null); // Added by Angelo
+  const [showDeletePassword, setShowDeletePassword] = useState(false); // Added by Angelo
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false); // Added by Angelo
+  // Added by Angelo: force absolute backend URL
+  const API_URL = useMemo(() => {
+    const raw = process.env.EXPO_PUBLIC_API_URL || "";
+    return raw.replace(/\/$/, ""); // remove trailing slash
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+
+    (async () => {
+      try {
+        if (!API_URL) {
+          // Added by Angelo: if env var missing, don’t silently fail
+          Alert.alert("Config error", "EXPO_PUBLIC_API_URL is not set.");
+          return;
+        }
+
+        // Added by Angelo: use absolute URL so it actually hits FastAPI
+        const res = await api.get(`${API_URL}/auth/me`);
+        console.log("GET /auth/me data:", res?.data);
+
+        const e = res.data?.email;
+        if (alive && typeof e === "string" && e.trim()) setEmail(e.trim());
+      } catch (err: any) {
+        console.log(
+          "GET /auth/me failed:",
+          err?.response?.status,
+          err?.response?.data ?? err?.message
+        );
+      }
+    })();
+
+    return () => {
+      alive = false;
+    };
+  }, [API_URL]);
+
+  const errors = useMemo(() => {
+    return {
+      currentPassword: !currentPassword.trim()
+        ? "Current password is required."
+        : null,
+      newPassword: validatePassword(newPassword),
+      confirmPassword: validateConfirmPassword(newPassword, confirmPassword),
+    };
+  }, [currentPassword, newPassword, confirmPassword]);
+
+  // Added by Angelo: only validation errors here (backend error is separate)
+  const hasValidationError =
+    !!errors.currentPassword || !!errors.newPassword || !!errors.confirmPassword;
+
+  const FieldError = ({ msg }: { msg: string | null }) =>
+    msg ? (
+      <Text
+        style={{
+          marginTop: -6,
+          marginBottom: 10,
+          fontSize: 12,
+          color: t.colors.danger,
+          fontWeight: "600",
+        }}
+      >
+        {msg}
+      </Text>
+    ) : null;
+
+  const handleChangePassword = async () => {
+    setTouched({
+      currentPassword: true,
+      newPassword: true,
+      confirmPassword: true,
+    });
+
+    // Added by Angelo: clear backend error before submit
+    setCurrentPasswordError(null);
+
+    if (!API_URL) {
+      Alert.alert("Config error", "EXPO_PUBLIC_API_URL is not set.");
       return;
     }
 
-    Alert.alert("Success", "Password updated successfully");
-    setCurrentPassword("");
-    setNewPassword("");
-    setConfirmPassword("");
+    if (hasValidationError) {
+      console.log("Fix validation errors before updating password.");
+      return;
+    }
+
+    // Added by Angelo: trim compare to match backend .strip()
+    if (currentPassword.trim() === newPassword.trim()) {
+      Alert.alert("Error", "New password must be different from current password");
+      return;
+    }
+
+    try {
+      setIsUpdatingPassword(true);
+
+      const url = `${API_URL}/auth/change_password`;
+      console.log("POST change_password ->", url);
+
+      // Added by Angelo: call absolute URL (still uses api interceptors for token)
+      const res = await api.post(url, {
+        current_password: currentPassword,
+        new_password: newPassword,
+        pass2: confirmPassword,
+      });
+
+      console.log("change_password response:", res?.status, res?.data);
+
+      // Added by Angelo: don’t show success unless backend returns the expected JSON
+      if (
+        !res ||
+        typeof res.data !== "object" ||
+        !res.data ||
+        typeof (res.data as any).message !== "string"
+      ) {
+        Alert.alert(
+          "Error",
+          "Unexpected response from server (not JSON). Check API_URL / backend routing."
+        );
+        return;
+      }
+
+      Alert.alert("Success", (res.data as any).message);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setTouched({
+        currentPassword: false,
+        newPassword: false,
+        confirmPassword: false,
+      });
+      setShowNewPasswordInfo(false);
+    } catch (err: any) {
+      const status = err?.response?.status;
+      const data = err?.response?.data;
+
+      console.log("POST /auth/change_password failed:", status, data ?? err?.message);
+
+      // Added by Angelo: wrong current password
+      if (status === 401) {
+        setCurrentPasswordError("Current password is incorrect.");
+        return;
+      }
+
+      const msg =
+        typeof data === "string"
+          ? data
+          : data?.detail || data?.message || "Updating password failed.";
+
+      Alert.alert("Error", String(msg));
+    } finally {
+      setIsUpdatingPassword(false);
+    }
   };
 
   const handleSignOut = () => {
@@ -75,20 +236,85 @@ export default function ProfileSettingsScreen({
     ]);
   };
 
-  const handleDeleteAccount = () => {
-    Alert.alert("Delete Account", "Are you sure? This action cannot be undone.", [
-      { text: "Cancel", style: "cancel" },
+  const doDeleteAccount = async () => {
+  if (!API_URL) {
+    Alert.alert("Config error", "EXPO_PUBLIC_API_URL is not set.");
+    return;
+  }
+
+  if (!deletePassword.trim()) {
+    setDeletePasswordError("Enter your current password");
+    return;
+  }
+
+  try {
+    setIsDeletingAccount(true);
+
+    const url = `${API_URL}/auth/delete_account`;
+    console.log("POST delete_account ->", url);
+
+    const res = await api.post(url, {
+      current_password: deletePassword,
+    });
+
+    if (
+      !res ||
+      typeof res.data !== "object" ||
+      !res.data ||
+      typeof (res.data as any).message !== "string"
+    ) {
+      Alert.alert("Error", "Unexpected response from server.");
+      return;
+    }
+
+    setShowDeleteModal(false);
+    Alert.alert("Account Deleted", (res.data as any).message, [
       {
-        text: "Delete",
+        text: "OK",
         onPress: () => {
-          // TODO: Call delete account endpoint
-          Alert.alert("Account Deleted", "Your account has been deleted.");
+          // TODO: Clear auth tokens/session
           navigation.navigate("Login");
         },
-        style: "destructive",
       },
     ]);
-  };
+  } catch (err: any) {
+    const status = err?.response?.status;
+    const data = err?.response?.data;
+
+    console.log("POST /auth/delete_account failed:", status, data ?? err?.message);
+
+    if (status === 401) {
+      setDeletePasswordError("Current password is incorrect.");
+      return;
+    }
+
+    const msg =
+      typeof data === "string"
+        ? data
+        : data?.detail || data?.message || "Delete account failed.";
+
+    Alert.alert("Error", String(msg));
+  } finally {
+    setIsDeletingAccount(false);
+  }
+};
+const handleDeleteAccount = () => {
+  setDeletePassword("");
+  setDeletePasswordError(null);
+  setShowDeletePassword(false);
+  setShowDeleteModal(true); // Added by Angelo
+};
+
+const confirmDeleteAccount = () => {
+  Alert.alert(
+    "Delete Account",
+    "This will permanently delete your account. This cannot be undone.",
+    [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: doDeleteAccount },
+    ]
+  );
+};
 
   return (
     <View style={styles.screen}>
@@ -111,29 +337,26 @@ export default function ProfileSettingsScreen({
           <View style={styles.row}>
             <View style={{ flex: 1 }}>
               <Text style={styles.rowLabel}>Dark mode</Text>
-              <Text style={styles.rowValue}>
-                {darkEnabled ? "On" : "Off"}
-              </Text>
+              <Text style={styles.rowValue}>{resolvedIsDark ? "On" : "Off"}</Text>
+            </View>
+
+            <Switch value={resolvedIsDark} onValueChange={(v) => setPreference(v ? "dark" : "light")} />
+          </View>
+
+          <View style={styles.row}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowLabel}>Match system</Text>
+              <Text style={styles.rowValue}>{systemEnabled ? "On" : "Off"}</Text>
             </View>
 
             <Switch
-              value={darkEnabled}
-              onValueChange={(v) => setPreference(v ? "dark" : "light")}
+              value={systemEnabled}
+              onValueChange={(v) => {
+                if (v) setPreference("system");
+                else setPreference(resolvedIsDark ? "dark" : "light");
+              }}
             />
           </View>
-
-          <Pressable
-            style={styles.row}
-            onPress={() => setPreference("system")}
-          >
-            <View style={{ flex: 1 }}>
-              <Text style={styles.rowLabel}>Match system</Text>
-              <Text style={styles.rowValue}>
-                {preference === "system" ? "On" : "Off"}
-              </Text>
-            </View>
-            <Ionicons name="phone-portrait-outline" size={18} color={t.colors.textMuted} />
-          </Pressable>
         </View>
 
         <View style={styles.card}>
@@ -142,7 +365,11 @@ export default function ProfileSettingsScreen({
           <TextField
             label="Current password"
             value={currentPassword}
-            onChangeText={setCurrentPassword}
+            onChangeText={(text) => {
+              setCurrentPassword(text);
+              if (currentPasswordError) setCurrentPasswordError(null); // Added by Angelo
+              if (!touched.currentPassword) setTouched((p) => ({ ...p, currentPassword: true })); // Added by Angelo
+            }}
             placeholder="Enter current password"
             secureTextEntry={!showCurrentPassword}
             rightIcon={
@@ -155,11 +382,22 @@ export default function ProfileSettingsScreen({
               </Pressable>
             }
           />
+          <FieldError msg={touched.currentPassword ? errors.currentPassword : null} />
+          <FieldError msg={currentPasswordError} />
 
           <TextField
             label="New password"
             value={newPassword}
-            onChangeText={setNewPassword}
+            onChangeText={(text) => {
+              setNewPassword(text);
+              if (!touched.newPassword) setTouched((p) => ({ ...p, newPassword: true })); // Added by Angelo
+            }}
+            onFocus={() => setShowNewPasswordInfo(true)}
+            labelRight={
+              <Pressable onPress={() => setShowNewPasswordInfo((v) => !v)} hitSlop={10}>
+                <Ionicons name="information-circle-outline" size={16} color={t.colors.textMuted} />
+              </Pressable>
+            }
             placeholder="Enter new password"
             secureTextEntry={!showNewPassword}
             rightIcon={
@@ -173,10 +411,40 @@ export default function ProfileSettingsScreen({
             }
           />
 
+          {showNewPasswordInfo && (
+            <Pressable
+              onPress={() => setShowNewPasswordInfo(false)}
+              style={{
+                backgroundColor: t.colors.surface2,
+                borderWidth: 1,
+                borderColor: t.colors.border,
+                borderRadius: 10,
+                padding: 10,
+                marginTop: 4,
+                marginBottom: 8,
+                borderLeftWidth: 3,
+                borderLeftColor: t.colors.textMuted,
+              }}
+            >
+              <Text style={{ fontSize: 12, color: t.colors.text, lineHeight: 18 }}>
+                • 8–20 characters{"\n"}
+                • At least 1 uppercase letter{"\n"}
+                • At least 1 lowercase letter{"\n"}
+                • At least 1 number{"\n"}
+                • At least 1 special character{"\n"}
+                • No spaces
+              </Text>
+            </Pressable>
+          )}
+          <FieldError msg={touched.newPassword ? errors.newPassword : null} />
+
           <TextField
             label="Confirm new password"
             value={confirmPassword}
-            onChangeText={setConfirmPassword}
+            onChangeText={(text) => {
+              setConfirmPassword(text);
+              if (!touched.confirmPassword) setTouched((p) => ({ ...p, confirmPassword: true })); // Added by Angelo
+            }}
             placeholder="Confirm new password"
             secureTextEntry={!showConfirmPassword}
             rightIcon={
@@ -189,8 +457,12 @@ export default function ProfileSettingsScreen({
               </Pressable>
             }
           />
+          <FieldError msg={touched.confirmPassword ? errors.confirmPassword : null} />
 
-          <PrimaryButton title="Update Password" onPress={handleChangePassword} />
+          <PrimaryButton
+            title={isUpdatingPassword ? "Updating..." : "Update Password"}
+            onPress={handleChangePassword}
+          />
         </View>
 
         <View style={styles.card}>
@@ -207,41 +479,68 @@ export default function ProfileSettingsScreen({
 
         <View style={{ height: 24 }} />
       </ScrollView>
+      <Modal
+  visible={showDeleteModal}
+  transparent
+  animationType="fade"
+  onRequestClose={() => !isDeletingAccount && setShowDeleteModal(false)}
+>
+  <Pressable
+    style={styles.modalBackdrop}
+    onPress={() => !isDeletingAccount && setShowDeleteModal(false)}
+  >
+    <Pressable style={styles.modalCard} onPress={() => {}}>
+      <Text style={styles.modalTitle}>Delete account</Text>
+      <Text style={styles.modalBody}>
+        Enter your current password to confirm deletion.
+      </Text>
+
+      <TextField
+        label="Current password"
+        value={deletePassword}
+        onChangeText={(text) => {
+          setDeletePassword(text);
+          if (deletePasswordError) setDeletePasswordError(null); // Added by Angelo
+        }}
+        placeholder="Enter current password"
+        secureTextEntry={!showDeletePassword}
+        rightIcon={
+          <Pressable onPress={() => setShowDeletePassword((v) => !v)}>
+            <Ionicons
+              name={showDeletePassword ? "eye" : "eye-off"}
+              size={20}
+              color={t.colors.textMuted}
+            />
+          </Pressable>
+        }
+      />
+
+      <FieldError msg={deletePasswordError} />
+
+      <PrimaryButton
+        title={isDeletingAccount ? "Deleting..." : "Delete Account"}
+        onPress={confirmDeleteAccount}
+      />
+
+      <Pressable
+        style={{ marginTop: 10, alignItems: "center" }}
+        onPress={() => !isDeletingAccount && setShowDeleteModal(false)}
+      >
+        <Text style={{ fontWeight: "800", color: t.colors.textMuted }}>
+          Cancel
+        </Text>
+      </Pressable>
+    </Pressable>
+  </Pressable>
+</Modal>
     </View>
   );
 }
 
 function makeStyles(t: Theme) {
   return StyleSheet.create({
-    screen: {
-      flex: 1,
-      backgroundColor: t.colors.surface2,
-    },
-    header: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      backgroundColor: t.colors.surface,
-      borderBottomWidth: 1,
-      borderBottomColor: t.colors.border,
-    },
-    backBtn: {
-      width: 32,
-      height: 32,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    headerTitle: {
-      fontSize: 18,
-      fontWeight: "800",
-      color: t.colors.text,
-    },
-    content: {
-      paddingHorizontal: 16,
-      paddingTop: 14,
-    },
+    screen: { flex: 1, backgroundColor: t.colors.surface2 },
+    content: { paddingHorizontal: 16, paddingTop: 14 },
     card: {
       backgroundColor: t.colors.surface,
       borderRadius: 16,
@@ -250,12 +549,7 @@ function makeStyles(t: Theme) {
       padding: 14,
       marginBottom: 12,
     },
-    cardTitle: {
-      fontSize: 14,
-      fontWeight: "900",
-      color: t.colors.text,
-      marginBottom: 10,
-    },
+    cardTitle: { fontSize: 14, fontWeight: "900", color: t.colors.text, marginBottom: 10 },
     row: {
       flexDirection: "row",
       alignItems: "center",
@@ -264,17 +558,8 @@ function makeStyles(t: Theme) {
       borderTopWidth: 1,
       borderTopColor: t.colors.border,
     },
-    rowLabel: {
-      fontSize: 14,
-      fontWeight: "800",
-      color: t.colors.text,
-    },
-    rowValue: {
-      marginTop: 4,
-      fontSize: 12,
-      fontWeight: "700",
-      color: t.colors.textMuted,
-    },
+    rowLabel: { fontSize: 14, fontWeight: "800", color: t.colors.text },
+    rowValue: { marginTop: 4, fontSize: 12, fontWeight: "700", color: t.colors.textMuted },
     dangerRow: {
       paddingVertical: 14,
       borderTopWidth: 1,
@@ -282,10 +567,31 @@ function makeStyles(t: Theme) {
       alignItems: "center",
       justifyContent: "center",
     },
-    dangerText: {
-      fontSize: 14,
-      fontWeight: "900",
-      color: t.colors.text,
-    },
+    dangerText: { fontSize: 14, fontWeight: "900", color: t.colors.text },
+    modalBackdrop: {
+  flex: 1,
+  backgroundColor: "rgba(0,0,0,0.55)", // Added by Angelo
+  justifyContent: "center",
+  padding: 16,
+},
+modalCard: {
+  backgroundColor: t.colors.surface,
+  borderRadius: 16,
+  borderWidth: 1,
+  borderColor: t.colors.border,
+  padding: 14,
+},
+modalTitle: {
+  fontSize: 16,
+  fontWeight: "900",
+  color: t.colors.text,
+  marginBottom: 6,
+},
+modalBody: {
+  fontSize: 12,
+  fontWeight: "700",
+  color: t.colors.textMuted,
+  marginBottom: 10,
+},
   });
 }

@@ -49,54 +49,42 @@ export default function AuthStack() {
       <Stack.Screen
         name="Library"
         component={LibraryScreen}
-        options={({ navigation }) => ({
+        options={{
           headerShown: true,
           title: "Select Passage",
-          headerLeft: () => (
-            <Pressable onPress={() => navigation.popToTop()} style={{ paddingHorizontal: 8 }}>
-              <Text style={{ fontSize: 16, color: t.colors.text }}>← Back</Text>
-            </Pressable>
-          ),
-        })}
+          headerBackTitle: "Back",
+        }}
       />
 
       <Stack.Screen
         name="UploadCustom"
         component={UploadCustomScreen}
-        options={({ navigation }) => ({
+        options={{
           headerShown: true,
           title: "Upload Custom",
-          headerLeft: () => (
-            <Pressable onPress={() => navigation.popToTop()} style={{ paddingHorizontal: 8 }}>
-              <Text style={{ fontSize: 16, color: t.colors.text }}>← Back</Text>
-            </Pressable>
-          ),
-        })}
-      />
+          headerBackTitle: "Back",
+      }}
+    />
 
       <Stack.Screen
         name="PassageDetail"
         component={PassageDetailScreen}
-        options={({ navigation }) => ({
-          headerShown: true,
-          title: "Passage Details",
-          headerLeft: () => (
-            <Pressable onPress={() => navigation.popToTop()} style={{ paddingHorizontal: 8 }}>
-              <Text style={{ fontSize: 16, color: t.colors.text }}>← Back</Text>
-            </Pressable>
-          ),
-        })}
-      />
-
-      <Stack.Screen
-        name="RecordingScreen"
-        component={RecordingScreen}
         options={{
           headerShown: true,
-          title: "Passage",
+          title: "Passage Details",
           headerBackTitle: "Back",
         }}
       />
+
+      <Stack.Screen
+      name="RecordingScreen"
+      component={RecordingScreen}
+      options={({ route }) => ({
+        headerShown: true,
+        title: route.params?.title ?? "Passage", // Added by Angelo
+        headerBackTitle: "Back",
+    })}
+    />
 
       {/* SessionDetails SHOULD show header */}
       <Stack.Screen

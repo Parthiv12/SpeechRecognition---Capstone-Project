@@ -54,10 +54,10 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
     loadUserName();
   }, []);
   // Mock session data so we can build the UI before the backend is connected.
-  const sessions: PracticeSession[] = useMemo(
-    () => [
-      {
-      id: "sess1",
+ const sessions: PracticeSession[] = useMemo(
+  () => [
+    {
+      id: 1, // Added by Angelo: PracticeSession.id is number
       dateLabel: "February 4, 2026",
       durationMin: 25,
       passagesCount: 2,
@@ -65,7 +65,7 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
       languageTags: ["EN"],
       passages: [
         {
-          id: "p1",
+          id: 1, // Added by Angelo: PassageAttempt.id is number
           title: "I Have a Dream (excerpt)",
           languageTag: "EN",
           scorePercent: 92,
@@ -92,7 +92,7 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
           ],
         },
         {
-          id: "p2",
+          id: 2, // Added by Angelo
           title: "The Road Not Taken (excerpt)",
           languageTag: "EN",
           scorePercent: 65,
@@ -117,12 +117,11 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
             { word: "the", status: "correct" },
             { word: "one", status: "mispronounced" },
           ],
-        }
+        },
       ],
     },
-    // These can stay empty for now b/c we're only showing mock data for Prototype 1
     {
-      id: "sess2",
+      id: 2, // Added by Angelo
       dateLabel: "February 2, 2026",
       durationMin: 38,
       passagesCount: 3,
@@ -131,7 +130,7 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
       passages: [],
     },
     {
-      id: "sess3",
+      id: 3, // Added by Angelo
       dateLabel: "January 29, 2026",
       durationMin: 12,
       passagesCount: 1,
@@ -140,7 +139,7 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
       passages: [],
     },
     {
-      id: "sess4",
+      id: 4, // Added by Angelo
       dateLabel: "January 27, 2026",
       durationMin: 22,
       passagesCount: 2,
@@ -181,7 +180,6 @@ const totalPassages = useMemo(() => {
    */
   const renderSession = useCallback(
     ({ item }: { item: PracticeSession }) => {
-      [navigation, styles, t]
       return (
         <Pressable
           onPress={() => navigation.navigate("SessionDetails", { session: item })}
@@ -208,11 +206,17 @@ const totalPassages = useMemo(() => {
               <Text style={styles.sessionDate}>{item.dateLabel}</Text>
 
               <View style={styles.metaRow}>
-                <Text style={styles.metaText}>🕒 {item.durationMin} min</Text>
-                <Text style={styles.metaText}>
-                  📖 {item.passagesCount}{" "}
-                  {item.passagesCount === 1 ? "passage" : "passages"}
+              <View style={styles.metaItem}>
+              <Ionicons name="time-outline" size={14} color={t.colors.textMuted} />
+              <Text style={styles.metaText}>{item.durationMin} min</Text>
+              </View>
+
+            <View style={styles.metaItem}>
+              <Ionicons name="book-outline" size={14} color={t.colors.textMuted} />
+              <Text style={styles.metaText}>
+              {item.passagesCount} {item.passagesCount === 1 ? "passage" : "passages"}
                 </Text>
+                </View>
               </View>
             </View>
 
@@ -268,19 +272,19 @@ const totalPassages = useMemo(() => {
           pressed && { opacity: 0.92 },
         ]}
         >
-          <Text style={styles.statIcon}>📊</Text>
+          <Ionicons name="analytics-outline" size={18} color={t.colors.textMuted} style={styles.statIcon} />
           <Text style={styles.statValue}>{stats.avg}%</Text>
           <Text style={styles.statLabel}>Avg Score</Text>
           </Pressable>
           
           <View style={[dashboardStyles.card, styles.statCard]}>
-            <Text style={styles.statIcon}>🕒</Text>
+            <Ionicons name="calendar-outline" size={18} color={t.colors.textMuted} style={styles.statIcon} />
             <Text style={styles.statValue}>{stats.count}</Text>
             <Text style={styles.statLabel}>Sessions</Text>
             </View>
             
             <View style={[dashboardStyles.card, styles.statCard]}>
-              <Text style={styles.statIcon}>🏆</Text>
+              <Ionicons name="trophy-outline" size={18} color={t.colors.textMuted} style={styles.statIcon} />
               <Text style={styles.statValue}>{stats.best}%</Text>
               <Text style={styles.statLabel}>Best</Text>
               </View>
@@ -288,21 +292,19 @@ const totalPassages = useMemo(() => {
 
 
       {/* Start new session button */}
-      <Pressable 
-        style={styles.startBtn}
-        onPress={() => 
-          //navigation.navigate("Library")}
-          navigation.navigate("NewSessionSetup")}
+      <Pressable
+      style={styles.startBtn}
+      onPress={() => navigation.navigate("NewSessionSetup")}
       >
-        <Text style={styles.startBtnText}>+  Start New Session</Text>
-      </Pressable>
+    <Text style={styles.startBtnText}>+  Start New Session</Text>
+    </Pressable>
 
       {/* Session history list */}
       <Text style={dashboardStyles.sectionTitle}>Previous Sessions</Text>
 
       <FlatList
         data={sessions}
-        keyExtractor={(item) => item.id}
+        keyExtractor={(item) => String(item.id)}
         renderItem={renderSession}
         contentContainerStyle={{ paddingBottom: 24 }}
         ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
@@ -335,7 +337,7 @@ function makeStyles(t: any) {
     profileIcon: { padding: 2 },
 
     statCard: { flex: 1, alignItems: "center", paddingVertical: 16 },
-    statIcon: { fontSize: 18, marginBottom: 6 },
+    statIcon: { marginBottom: 6 }, // Added by Angelo (used by Ionicons)
     statValue: { fontSize: 22, fontWeight: "800", color: t.colors.text },
     statLabel: { marginTop: 4, fontSize: 12, fontWeight: "600", color: t.colors.textMuted },
 
@@ -383,7 +385,9 @@ function makeStyles(t: any) {
     langPillText: { fontSize: 11, fontWeight: "800", color: t.colors.primary },
 
     sessionDate: { marginTop: 6, fontSize: 12, color: t.colors.textMuted, fontWeight: "600" },
+
     metaRow: { marginTop: 10, flexDirection: "row", gap: 14 },
+    metaItem: { flexDirection: "row", alignItems: "center", gap: 6 }, // Added by Angelo
     metaText: { fontSize: 12, color: t.colors.textMuted, fontWeight: "700" },
 
     scoreWrap: { width: 82, alignItems: "flex-end", justifyContent: "center" },
