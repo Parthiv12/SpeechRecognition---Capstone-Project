@@ -77,14 +77,14 @@ export default function AuthStack() {
       />
 
       <Stack.Screen
-        name="RecordingScreen"
-        component={RecordingScreen}
-        options={{
-          headerShown: true,
-          title: "Passage",
-          headerBackTitle: "Back",
-        }}
-      />
+      name="RecordingScreen"
+      component={RecordingScreen}
+      options={({ route }) => ({
+        headerShown: true,
+        title: route.params?.title ?? "Passage", // Added by Angelo
+        headerBackTitle: "Back",
+    })}
+    />
 
       {/* SessionDetails SHOULD show header */}
       <Stack.Screen

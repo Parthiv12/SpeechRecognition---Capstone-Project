@@ -7,10 +7,11 @@ import React, { useMemo, useState } from "react";
 import { View, Text, Pressable, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "@react-navigation/native";
+import { Ionicons } from "@expo/vector-icons"; // Added by Angelo
 
 import { loadSessionUI, saveSessionUI } from "../../state/sessionUIStore";
 
-// Navigation types 
+// Navigation types
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AuthStackParams, PassageAttempt, WordStatus, UIState } from "../../navigation/types";
 
@@ -24,6 +25,7 @@ export default function SessionDetailsScreen({ route }: Props) {
   const t = useTheme();
   const styles = useMemo(() => makeSessionDetailsStyles(t), [t]);
   const { session } = route.params;
+
   // For restoring UI state if it's available
   const initialUI = loadSessionUI(session.id);
   const [expandedById, setExpandedById] = useState<Record<number, boolean>>(initialUI.expandedById);
@@ -69,16 +71,31 @@ export default function SessionDetailsScreen({ route }: Props) {
             </View>
 
             {/* Right side, average score for this session */}
+            {/* Added by Angelo: score pill so it looks clean on the new dark topCard */}
             <View style={{ alignItems: "flex-end" }}>
-              <Text style={styles.topScore}>{session.avgScorePercent}%</Text>
-              <Text style={styles.topScoreLabel}>Average Score</Text>
+              <View
+                style={{
+                  backgroundColor: t.colors.surface2,
+                  borderWidth: 1,
+                  borderColor: t.colors.border,
+                  borderRadius: 16,
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
+                  minWidth: 88,
+                  alignItems: "center",
+                }}
+              >
+                <Text style={styles.topScore}>{session.avgScorePercent}%</Text>
+                <Text style={styles.topScoreLabel}>Average</Text>
+              </View>
             </View>
           </View>
+
           {/* Row of mini stats below the header */}
           <View style={styles.topStatsRow}>
-            <MiniStat styles={styles} icon="📖" label="Passages" value={String(session.passagesCount)} />
-            <MiniStat styles={styles} icon="🕒" label="Duration" value={`${session.durationMin} min`} />
-            <MiniStat styles={styles} icon="📈" label="Words" value={String(totalWords)} />
+            <MiniStat t={t} styles={styles} iconName="book-outline" label="Passages" value={String(session.passagesCount)} />
+            <MiniStat t={t} styles={styles} iconName="time-outline" label="Duration" value={`${session.durationMin} min`} />
+            <MiniStat t={t} styles={styles} iconName="stats-chart-outline" label="Words" value={String(totalWords)} />
           </View>
         </View>
 
@@ -130,35 +147,40 @@ export default function SessionDetailsScreen({ route }: Props) {
 }
 
 /**
- * 
+ *
  * MiniStat for a small reusable tile in the top blue card
  * Makes it easier to resuse the same pattern when adding more stats later
- * 
+ *
  */
 function MiniStat({
   styles,
-  icon,
+  t,
+  iconName,
   label,
   value,
 }: {
   styles: ReturnType<typeof makeSessionDetailsStyles>;
-  icon: string;
+  t: Theme;
+  iconName: React.ComponentProps<typeof Ionicons>["name"]; // Added by Angelo
   label: string;
   value: string;
 }) {
   return (
     <View style={styles.miniStat}>
-      <Text style={styles.miniLabel}>{icon} {label}</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        <Ionicons name={iconName} size={14} color={t.colors.textMuted} />
+        <Text style={styles.miniLabel}>{label}</Text>
+      </View>
       <Text style={styles.miniValue}>{value}</Text>
     </View>
   );
 }
 
 /**
- * 
- * PassageCard for each passage attempted in the session, showing score, 
+ *
+ * PassageCard for each passage attempted in the session, showing score,
  * accuracy, error breakdown, and passage text with word-level feedback
- * 
+ *
  */
 function PassageCard({
   styles,
@@ -201,16 +223,10 @@ function PassageCard({
           <Text style={styles.passageScoreLabel}>Score</Text>
         </View>
       </View>
+
       {/* TOGGLE FOR PASSAGE DETAILS */}
-      <Pressable
-        onPress={() => {
-          onToggleExpanded();
-        }}
-        style={styles.toggle}
-      >
-        <Text style={styles.toggleText}>
-          {isExpanded ? "▼ Hide Details" : "ᐅ Show Details"}
-        </Text>
+      <Pressable onPress={onToggleExpanded} style={styles.toggle}>
+        <Text style={styles.toggleText}>{isExpanded ? "▼ Hide Details" : "ᐅ Show Details"}</Text>
       </Pressable>
 
       {/* COLLAPSIBLE DETAILS */}
@@ -235,9 +251,7 @@ function PassageCard({
           </View>
 
           <Pressable onPress={onToggleShowText} style={styles.toggle}>
-            <Text style={styles.toggleText}>
-              {showText ? "▼ Hide Passage Text" : "ᐅ Show Passage Text"}
-            </Text>
+            <Text style={styles.toggleText}>{showText ? "▼ Hide Passage Text" : "ᐅ Show Passage Text"}</Text>
           </Pressable>
 
           {showText && passage.tokens?.length ? (
@@ -259,7 +273,7 @@ function PassageCard({
 
 /**
  * StatBox for the accuracy and words stats in each passage card,
- * to create a reusable pattern for consistent styling 
+ * to create a reusable pattern for consistent styling
  */
 function StatBox({
   styles,
@@ -282,7 +296,7 @@ function StatBox({
 }
 
 /**
- * BreakBox for the error breakdown boxes in each passage card, 
+ * BreakBox for the error breakdown boxes in each passage card,
  * showing the count of each error type with a colored background based on the error tone
  */
 function BreakBox({
