@@ -78,3 +78,22 @@ def change_password(payload: ChangePassword, current_user=Depends(get_current_us
         )
 
     return {"message": "Password updated successfully"}
+
+# Added by Angelo: delete account route (requires current password)
+@router.post("/delete_account")
+def delete_account(payload: DeleteAccount, current_user=Depends(get_current_user)):
+    services = UserDeleteAccountService(current_user, payload)
+    result = services.delete_account()
+
+    if result == 0:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Current password is incorrect"
+        )
+    elif result != 1:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=result
+        )
+
+    return {"message": "Account deleted successfully"}

@@ -8,6 +8,7 @@ import {
   Alert,
   Switch,
   useColorScheme,
+  Modal, // Added by Angelo for delete account functionality
 } from "react-native";
 import { api } from "../../api";
 import { Ionicons } from "@expo/vector-icons";
@@ -62,7 +63,12 @@ export default function ProfileSettingsScreen({
 
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
 
-  // Added by Angelo: force absolute backend URL (prevents Metro/localhost “fake success”)
+  const [showDeleteModal, setShowDeleteModal] = useState(false); // Added by Angelo
+  const [deletePassword, setDeletePassword] = useState(""); // Added by Angelo
+  const [deletePasswordError, setDeletePasswordError] = useState<string | null>(null); // Added by Angelo
+  const [showDeletePassword, setShowDeletePassword] = useState(false); // Added by Angelo
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false); // Added by Angelo
+  // Added by Angelo: force absolute backend URL
   const API_URL = useMemo(() => {
     const raw = process.env.EXPO_PUBLIC_API_URL || "";
     return raw.replace(/\/$/, ""); // remove trailing slash
@@ -230,20 +236,85 @@ export default function ProfileSettingsScreen({
     ]);
   };
 
-  const handleDeleteAccount = () => {
-    Alert.alert("Delete Account", "Are you sure? This action cannot be undone.", [
-      { text: "Cancel", style: "cancel" },
+  const doDeleteAccount = async () => {
+  if (!API_URL) {
+    Alert.alert("Config error", "EXPO_PUBLIC_API_URL is not set.");
+    return;
+  }
+
+  if (!deletePassword.trim()) {
+    setDeletePasswordError("Enter your current password");
+    return;
+  }
+
+  try {
+    setIsDeletingAccount(true);
+
+    const url = `${API_URL}/auth/delete_account`;
+    console.log("POST delete_account ->", url);
+
+    const res = await api.post(url, {
+      current_password: deletePassword,
+    });
+
+    if (
+      !res ||
+      typeof res.data !== "object" ||
+      !res.data ||
+      typeof (res.data as any).message !== "string"
+    ) {
+      Alert.alert("Error", "Unexpected response from server.");
+      return;
+    }
+
+    setShowDeleteModal(false);
+    Alert.alert("Account Deleted", (res.data as any).message, [
       {
-        text: "Delete",
+        text: "OK",
         onPress: () => {
-          // TODO: Call delete account endpoint
-          Alert.alert("Account Deleted", "Your account has been deleted.");
+          // TODO: Clear auth tokens/session
           navigation.navigate("Login");
         },
-        style: "destructive",
       },
     ]);
-  };
+  } catch (err: any) {
+    const status = err?.response?.status;
+    const data = err?.response?.data;
+
+    console.log("POST /auth/delete_account failed:", status, data ?? err?.message);
+
+    if (status === 401) {
+      setDeletePasswordError("Current password is incorrect.");
+      return;
+    }
+
+    const msg =
+      typeof data === "string"
+        ? data
+        : data?.detail || data?.message || "Delete account failed.";
+
+    Alert.alert("Error", String(msg));
+  } finally {
+    setIsDeletingAccount(false);
+  }
+};
+const handleDeleteAccount = () => {
+  setDeletePassword("");
+  setDeletePasswordError(null);
+  setShowDeletePassword(false);
+  setShowDeleteModal(true); // Added by Angelo
+};
+
+const confirmDeleteAccount = () => {
+  Alert.alert(
+    "Delete Account",
+    "This will permanently delete your account. This cannot be undone.",
+    [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: doDeleteAccount },
+    ]
+  );
+};
 
   return (
     <View style={styles.screen}>
@@ -408,6 +479,60 @@ export default function ProfileSettingsScreen({
 
         <View style={{ height: 24 }} />
       </ScrollView>
+      <Modal
+  visible={showDeleteModal}
+  transparent
+  animationType="fade"
+  onRequestClose={() => !isDeletingAccount && setShowDeleteModal(false)}
+>
+  <Pressable
+    style={styles.modalBackdrop}
+    onPress={() => !isDeletingAccount && setShowDeleteModal(false)}
+  >
+    <Pressable style={styles.modalCard} onPress={() => {}}>
+      <Text style={styles.modalTitle}>Delete account</Text>
+      <Text style={styles.modalBody}>
+        Enter your current password to confirm deletion.
+      </Text>
+
+      <TextField
+        label="Current password"
+        value={deletePassword}
+        onChangeText={(text) => {
+          setDeletePassword(text);
+          if (deletePasswordError) setDeletePasswordError(null); // Added by Angelo
+        }}
+        placeholder="Enter current password"
+        secureTextEntry={!showDeletePassword}
+        rightIcon={
+          <Pressable onPress={() => setShowDeletePassword((v) => !v)}>
+            <Ionicons
+              name={showDeletePassword ? "eye" : "eye-off"}
+              size={20}
+              color={t.colors.textMuted}
+            />
+          </Pressable>
+        }
+      />
+
+      <FieldError msg={deletePasswordError} />
+
+      <PrimaryButton
+        title={isDeletingAccount ? "Deleting..." : "Delete Account"}
+        onPress={confirmDeleteAccount}
+      />
+
+      <Pressable
+        style={{ marginTop: 10, alignItems: "center" }}
+        onPress={() => !isDeletingAccount && setShowDeleteModal(false)}
+      >
+        <Text style={{ fontWeight: "800", color: t.colors.textMuted }}>
+          Cancel
+        </Text>
+      </Pressable>
+    </Pressable>
+  </Pressable>
+</Modal>
     </View>
   );
 }
@@ -443,5 +568,30 @@ function makeStyles(t: Theme) {
       justifyContent: "center",
     },
     dangerText: { fontSize: 14, fontWeight: "900", color: t.colors.text },
+    modalBackdrop: {
+  flex: 1,
+  backgroundColor: "rgba(0,0,0,0.55)", // Added by Angelo
+  justifyContent: "center",
+  padding: 16,
+},
+modalCard: {
+  backgroundColor: t.colors.surface,
+  borderRadius: 16,
+  borderWidth: 1,
+  borderColor: t.colors.border,
+  padding: 14,
+},
+modalTitle: {
+  fontSize: 16,
+  fontWeight: "900",
+  color: t.colors.text,
+  marginBottom: 6,
+},
+modalBody: {
+  fontSize: 12,
+  fontWeight: "700",
+  color: t.colors.textMuted,
+  marginBottom: 10,
+},
   });
 }

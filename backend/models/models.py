@@ -67,3 +67,7 @@ class ChangePassword(BaseModel):
     current_password: str
     new_password: str
     pass2: str
+
+# added by Angelo: delete account model for settings screen
+class DeleteAccount(BaseModel):
+    current_password: str

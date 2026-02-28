@@ -298,3 +298,75 @@ class UserPasswordChangeService:
             return str(e)
         finally:
             release_conn(conn)
+
+class UserDeleteAccountService:
+    # added by Angelo: service for /auth/delete_account (psycopg2)
+    def __init__(self, current_user, payload):
+        self.current_user = current_user
+        self.payload = payload
+
+    def _get_user_id_email(self):
+        if isinstance(self.current_user, dict):
+            uid = (
+                self.current_user.get("id")
+                or self.current_user.get("user_id")
+                or self.current_user.get("sub")
+            )
+            email = self.current_user.get("email")
+            return uid, email
+        uid = getattr(self.current_user, "id", None) or getattr(self.current_user, "user_id", None)
+        email = getattr(self.current_user, "email", None)
+        return uid, email
+
+    def delete_account(self):
+        pw = (self.payload.current_password or "").strip()
+        if not pw:
+            return "Current password is required"
+
+        conn = get_conn()
+        try:
+            uid, email = self._get_user_id_email()
+            if not uid and not email:
+                return "User not found"
+
+            with conn.cursor() as cursor:
+                # get password hash
+                if uid:
+                    cursor.execute("SELECT pass FROM users WHERE id = %s", (uid,))
+                else:
+                    cursor.execute("SELECT id, pass FROM users WHERE email = %s", (str(email).lower(),))
+                row = cursor.fetchone()
+                if not row:
+                    return "User not found"
+
+                # normalize row shape
+                if uid:
+                    stored_hash = row[0]
+                else:
+                    uid = row[0]
+                    stored_hash = row[1]
+
+                ok = bcrypt.checkpw(pw.encode("utf-8"), stored_hash.encode("utf-8"))
+                if not ok:
+                    return 0
+
+                # added by Angelo: delete dependent rows that would violate chk_reference_passages_owner_matches_source
+                cursor.execute(
+                    "DELETE FROM reference_passages WHERE owner_user_id = %s AND source = 'user'",
+                    (uid,)
+                )
+
+                # delete user
+                cursor.execute("DELETE FROM users WHERE id = %s", (uid,))
+                if cursor.rowcount != 1:
+                    conn.rollback()
+                    return f"Delete failed (rows deleted: {cursor.rowcount})"
+
+                conn.commit()
+                return 1
+
+        except Exception as e:
+            conn.rollback()
+            return str(e)
+        finally:
+            release_conn(conn)
