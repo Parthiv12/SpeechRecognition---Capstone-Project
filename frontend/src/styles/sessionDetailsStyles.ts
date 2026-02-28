@@ -1,86 +1,121 @@
-// styles for the Session Details screen, based on dashboardStyles.ts and authStyles.ts
-// This file was coded by Angelo
+// styles for the Session Details screen (theme-based)
+// This file was coded by Angelo; converted to theme tokens for light now + dark later.
 import { StyleSheet } from "react-native";
+import type { Theme } from "../theme/theme";
 
-export const sessionDetailsStyles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: "#fff" },
-  container: { flex: 1, backgroundColor: "#fff" },
-  content: { paddingHorizontal: 18, paddingTop: 0, paddingBottom: 28 },
+export const makeSessionDetailsStyles = (t: Theme) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: t.colors.bg },
+    container: { flex: 1, backgroundColor: t.colors.bg },
+    content: { paddingHorizontal: t.spacing.screenX, paddingTop: 0, paddingBottom: 28 },
 
-  topCard: { borderRadius: 18, padding: 16, backgroundColor: "#1E66F5" },
-  topHeaderRow: { flexDirection: "row", alignItems: "center" },
-  topSessionTitle: { color: "#fff", fontWeight: "700", fontSize: 16 },
-  topDate: { color: "rgba(255,255,255,0.85)", marginTop: 4, fontSize: 12, fontWeight: "700" },
-  topScore: { color: "#fff", fontWeight: "800", fontSize: 28 },
-  topScoreLabel: { color: "rgba(255,255,255,0.85)", fontSize: 12, fontWeight: "700" },
+    // Added by Angelo: make top card match the dark "surface" cards (no bright primary slab)
+    topCard: {
+      borderRadius: 18,
+      padding: 16,
+      backgroundColor: t.colors.surface,
+      borderWidth: 1,
+      borderColor: t.colors.border,
+      borderLeftWidth: 3,
+      borderLeftColor: t.colors.primary,
+      shadowColor: "#000",
+      shadowOpacity: 0.06,
+      shadowRadius: 14,
+      elevation: 2,
+    },
+    topHeaderRow: { flexDirection: "row", alignItems: "center" },
 
-  topStatsRow: { flexDirection: "row", gap: 10, marginTop: 14 },
-  miniStat: { flex: 1, borderRadius: 14, paddingVertical: 12, paddingHorizontal: 12, backgroundColor: "rgba(255,255,255,0.14)" },
-  miniLabel: { color: "rgba(255,255,255,0.9)", fontSize: 12, fontWeight: "800" },
-  miniValue: { color: "#fff", fontSize: 18, fontWeight: "700", marginTop: 6 },
+    // Added by Angelo: remove hardcoded white text
+    topSessionTitle: { color: t.colors.text, fontWeight: "900", fontSize: 16 },
+    topDate: { color: t.colors.textMuted, marginTop: 4, fontSize: 12, fontWeight: "700" },
 
-  section: { marginTop: 18, fontSize: 16, fontWeight: "900", color: "#111" },
+    // Added by Angelo: score should feel like part of the card, not a billboard
+    topScore: { color: t.colors.text, fontWeight: "900", fontSize: 26 },
+    topScoreLabel: { color: t.colors.textMuted, fontSize: 12, fontWeight: "800" },
 
-  emptyBox: { marginTop: 12, borderRadius: 16, padding: 14, backgroundColor: "#F6F7FB" },
-  emptyTitle: { fontSize: 14, fontWeight: "900", color: "#111" },
-  emptyText: { marginTop: 6, fontSize: 12, fontWeight: "700", color: "#6B7280", lineHeight: 16 },
+    topStatsRow: { flexDirection: "row", gap: 10, marginTop: 14 },
 
-  passageCard: {
-    marginTop: 12,
-    borderRadius: 18,
-    padding: 14,
-    backgroundColor: "#fff",
-    shadowColor: "#000",
-    shadowOpacity: 0.05,
-    shadowRadius: 12,
-    elevation: 2,
-  },
-  passageHeader: { flexDirection: "row", gap: 10, alignItems: "center" },
-  passageTitleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    // Added by Angelo: mini stats now look like normal tiles (surface2 + border)
+    miniStat: {
+      flex: 1,
+      borderRadius: 14,
+      paddingVertical: 12,
+      paddingHorizontal: 12,
+      backgroundColor: t.colors.surface2,
+      borderWidth: 1,
+      borderColor: t.colors.border,
+    },
+    miniLabel: { color: t.colors.textMuted, fontSize: 12, fontWeight: "800" },
+    miniValue: { color: t.colors.text, fontSize: 18, fontWeight: "900", marginTop: 6 },
 
-  indexBubble: { width: 26, height: 26, borderRadius: 13, backgroundColor: "#EEF3FF", alignItems: "center", justifyContent: "center" },
-  indexText: { fontWeight: "900", color: "#1E66F5", fontSize: 12 },
+    section: { marginTop: 18, fontSize: 16, fontWeight: "900", color: t.colors.text },
 
-  passageTitle: { fontSize: 14, fontWeight: "900", color: "#111", flexShrink: 1 },
-  langPill: { backgroundColor: "#EEF3FF", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4 },
-  langPillText: { fontSize: 11, fontWeight: "900", color: "#1E66F5" },
+    emptyBox: { marginTop: 12, borderRadius: 16, padding: 14, backgroundColor: t.colors.surface2 },
+    emptyTitle: { fontSize: 14, fontWeight: "900", color: t.colors.text },
+    emptyText: { marginTop: 6, fontSize: 12, fontWeight: "700", color: t.colors.textMuted, lineHeight: 16 },
 
-  passageScore: { fontSize: 20, fontWeight: "900" },
-  passageScoreLabel: { fontSize: 11, fontWeight: "800", color: "#666" },
+    passageCard: {
+      marginTop: 12,
+      borderRadius: 18,
+      padding: 14,
+      backgroundColor: t.colors.surface,
+      shadowColor: "#000",
+      shadowOpacity: 0.05,
+      shadowRadius: 12,
+      elevation: 2,
+      borderWidth: 1,
+      borderColor: t.colors.border,
+    },
+    passageHeader: { flexDirection: "row", gap: 10, alignItems: "center" },
+    passageTitleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
 
-  row2: { flexDirection: "row", gap: 10, marginTop: 12 },
-  statBox: { flex: 1, borderRadius: 14, padding: 12, backgroundColor: "#F6F7FB" },
-  statBoxLabel: { fontSize: 11, fontWeight: "800", color: "#666" },
-  statBoxValue: { marginTop: 6, fontSize: 16, fontWeight: "900", color: "#111" },
-  statBoxCorrect: { backgroundColor: "#E6F4EA" },
-  statLabelCorrect: { color: "#2E7D32" },
-  statValueCorrect: { color: "#2E7D32" },
+    indexBubble: {
+      width: 26,
+      height: 26,
+      borderRadius: 13,
+      backgroundColor: t.colors.primarySoft,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    indexText: { fontWeight: "900", color: t.colors.primary, fontSize: 12 },
 
+    passageTitle: { fontSize: 14, fontWeight: "900", color: t.colors.text, flexShrink: 1 },
+    langPill: { backgroundColor: t.colors.primarySoft, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4 },
+    langPillText: { fontSize: 11, fontWeight: "900", color: t.colors.primary },
 
-  breakdownTitle: { marginTop: 12, fontSize: 12, fontWeight: "900", color: "#111" },
-  breakdownRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
+    passageScore: { fontSize: 20, fontWeight: "900" },
+    passageScoreLabel: { fontSize: 11, fontWeight: "800", color: t.colors.textMuted },
 
-  breakBox: { flexGrow: 1, minWidth: "47%", borderRadius: 14, padding: 8 },
-  breakValue: { fontSize: 14, fontWeight: "900" },
-  breakLabel: { marginTop: 4, fontSize: 11, fontWeight: "800" },
+    row2: { flexDirection: "row", gap: 10, marginTop: 12 },
+    statBox: { flex: 1, borderRadius: 14, padding: 12, backgroundColor: t.colors.surface2 },
+    statBoxLabel: { fontSize: 11, fontWeight: "800", color: t.colors.textMuted },
+    statBoxValue: { marginTop: 6, fontSize: 16, fontWeight: "900", color: t.colors.text },
 
-  toneMis: { backgroundColor: "#FCEEEE" },
-  toneSkip: { backgroundColor: "#FFF6E3" },
-  toneAdd: { backgroundColor: "#F2ECFF" },
-  toneTime: { backgroundColor: "#FFF8D9" },
+    statBoxCorrect: { backgroundColor: "rgba(46,125,50,0.12)" },
+    statLabelCorrect: { color: t.colors.success },
+    statValueCorrect: { color: t.colors.success },
 
-  numMis: { color: "#D24B4B" },
-  numSkip: { color: "#D86B00" },
-  numAdd: { color: "#6A3DFF" },
-  numTime: { color: "#B08900" },
+    breakdownTitle: { marginTop: 12, fontSize: 12, fontWeight: "900", color: t.colors.text },
+    breakdownRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
 
-  toggle: { 
-    marginTop: 10, 
-    paddingVertical: 8,
-  },
-  toggleText: { fontSize: 12, fontWeight: "900", color: "#1E66F5" },
+    breakBox: { flexGrow: 1, minWidth: "47%", borderRadius: 14, padding: 8 },
+    breakValue: { fontSize: 14, fontWeight: "900" },
+    breakLabel: { marginTop: 4, fontSize: 11, fontWeight: "800" },
 
-  tokensWrap: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  tokenChip: { borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8 },
-  tokenText: { fontSize: 12, fontWeight: "800", color: "#111" },
-});
+    toneMis: { backgroundColor: "rgba(210,75,75,0.10)" },
+    toneSkip: { backgroundColor: "rgba(216,107,0,0.10)" },
+    toneAdd: { backgroundColor: "rgba(106,61,255,0.10)" },
+    toneTime: { backgroundColor: "rgba(176,137,0,0.12)" },
+
+    numMis: { color: t.colors.danger },
+    numSkip: { color: t.colors.warning },
+    numAdd: { color: "#6A3DFF" },
+    numTime: { color: "#B08900" },
+
+    toggle: { marginTop: 10, paddingVertical: 8 },
+    toggleText: { fontSize: 12, fontWeight: "900", color: t.colors.primary },
+
+    tokensWrap: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+    tokenChip: { borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8 },
+    tokenText: { fontSize: 12, fontWeight: "800", color: t.colors.text },
+  });
