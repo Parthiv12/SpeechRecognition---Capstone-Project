@@ -9,23 +9,44 @@ export const makeSessionDetailsStyles = (t: Theme) =>
     container: { flex: 1, backgroundColor: t.colors.bg },
     content: { paddingHorizontal: t.spacing.screenX, paddingTop: 0, paddingBottom: 28 },
 
-    topCard: { borderRadius: 18, padding: 16, backgroundColor: t.colors.primary },
+    // Added by Angelo: make top card match the dark "surface" cards (no bright primary slab)
+    topCard: {
+      borderRadius: 18,
+      padding: 16,
+      backgroundColor: t.colors.surface,
+      borderWidth: 1,
+      borderColor: t.colors.border,
+      borderLeftWidth: 3,
+      borderLeftColor: t.colors.primary,
+      shadowColor: "#000",
+      shadowOpacity: 0.06,
+      shadowRadius: 14,
+      elevation: 2,
+    },
     topHeaderRow: { flexDirection: "row", alignItems: "center" },
-    topSessionTitle: { color: "#fff", fontWeight: "700", fontSize: 16 },
-    topDate: { color: "rgba(255,255,255,0.85)", marginTop: 4, fontSize: 12, fontWeight: "700" },
-    topScore: { color: "#fff", fontWeight: "800", fontSize: 28 },
-    topScoreLabel: { color: "rgba(255,255,255,0.85)", fontSize: 12, fontWeight: "700" },
+
+    // Added by Angelo: remove hardcoded white text
+    topSessionTitle: { color: t.colors.text, fontWeight: "900", fontSize: 16 },
+    topDate: { color: t.colors.textMuted, marginTop: 4, fontSize: 12, fontWeight: "700" },
+
+    // Added by Angelo: score should feel like part of the card, not a billboard
+    topScore: { color: t.colors.text, fontWeight: "900", fontSize: 26 },
+    topScoreLabel: { color: t.colors.textMuted, fontSize: 12, fontWeight: "800" },
 
     topStatsRow: { flexDirection: "row", gap: 10, marginTop: 14 },
+
+    // Added by Angelo: mini stats now look like normal tiles (surface2 + border)
     miniStat: {
       flex: 1,
       borderRadius: 14,
       paddingVertical: 12,
       paddingHorizontal: 12,
-      backgroundColor: "rgba(255,255,255,0.14)",
+      backgroundColor: t.colors.surface2,
+      borderWidth: 1,
+      borderColor: t.colors.border,
     },
-    miniLabel: { color: "rgba(255,255,255,0.9)", fontSize: 12, fontWeight: "800" },
-    miniValue: { color: "#fff", fontSize: 18, fontWeight: "700", marginTop: 6 },
+    miniLabel: { color: t.colors.textMuted, fontSize: 12, fontWeight: "800" },
+    miniValue: { color: t.colors.text, fontSize: 18, fontWeight: "900", marginTop: 6 },
 
     section: { marginTop: 18, fontSize: 16, fontWeight: "900", color: t.colors.text },
 

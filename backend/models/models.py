@@ -1,6 +1,7 @@
 from pydantic import BaseModel, model_validator, Field
 from typing import Optional
 from datetime import datetime #added -sarah
+from pydantic import BaseModel #added by Angelo
 # Entire file implemented by Ariq Chowdhury
 
 # Pydantic model that requires fields and validates attributes for registration
@@ -60,3 +61,13 @@ class InsertAttempt(BaseModel):
     reference_passage_id: int
     score: int
     user_audio_url: str
+
+# added by Angelo: change password model for settings screen
+class ChangePassword(BaseModel):
+    current_password: str
+    new_password: str
+    pass2: str
+
+# added by Angelo: delete account model for settings screen
+class DeleteAccount(BaseModel):
+    current_password: str

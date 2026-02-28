@@ -603,17 +603,6 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
     return (
         <>
         <View style={{ flex: 1}}>
-            <View style={[styles.header, {paddingTop: insets.top}]}>
-                {/* Allows user to go back */}
-                <Pressable
-                style={styles.backButton}
-                onPress={handleGoBack}
-                >
-                    <Text style={styles.backButtonText}>←</Text>
-                </Pressable>
-                {/* Title */}
-                <Text style={styles.title}>{title}</Text>
-            </View>
             <SafeAreaView style={styles.container} edges={[]}>
                 <View style={styles.scrollFix}>
                     <ScrollView

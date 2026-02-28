@@ -6,6 +6,7 @@ import type { AuthStackParams } from "../../navigation/types";
 import type { Theme } from "../../theme/theme";
 import { useTheme } from "../../theme/useTheme";
 import { makeDashboardStyles } from "../../styles/dashboardStyles"; //using some shared styles from the dashboard for consistency
+import { Ionicons } from "@expo/vector-icons"; // Added by Angelo
 
 type Props = NativeStackScreenProps<AuthStackParams, "ProgressAnalytics">;
 
@@ -22,7 +23,7 @@ export default function ProgressAnalyticsScreen({ route }: Props) {
       <View style={[dashboardStyles.row, { marginTop: -10 }]}>
         <View style={[dashboardStyles.card, styles.statCard]}>
           <View style={[styles.iconBubble, styles.iconBubbleSuccess]}>
-            <Text style={styles.icon}>📈</Text>
+            <Ionicons name="analytics-outline" size={18} color={t.colors.textMuted} style={styles.statIcon} />
           </View>
 
           <View style={{ flex: 1 }}>
@@ -33,7 +34,7 @@ export default function ProgressAnalyticsScreen({ route }: Props) {
 
         <View style={[dashboardStyles.card, styles.statCard]}>
           <View style={[styles.iconBubble, styles.iconBubblePrimary]}>
-            <Text style={styles.icon}>📖</Text>
+            <Ionicons name="book-outline" size={18} color={t.colors.textMuted} style={styles.statIcon} />
           </View>
 
           <View style={{ flex: 1 }}>
@@ -71,5 +72,6 @@ function makeStyles(t: Theme) {
     },
     icon: { fontSize: 16 },
     value: { fontSize: 22, fontWeight: "900", color: t.colors.text },
+    statIcon: { marginBottom: 0 }, // Added by Angelo (used by Ionicons)
   });
 }
