@@ -5,7 +5,8 @@ from backend.models.token import *
 from backend.models.models import *
 from fastapi import HTTPException, status
 from backend.services.email_service import *
-
+import re # Added by Angelo for password validation
+from typing import Optional  # Added by Angelo for typing
 
 #Implemented by Ariq Chowdhury
 
@@ -30,6 +31,7 @@ class UserRegistrationService:
     def  __register(self):
         password = self.__hash_pass()
         conn = get_conn()
+        
         try:
             with conn.cursor() as cursor:
                 cursor.execute(
@@ -47,6 +49,7 @@ class UserRegistrationService:
             conn.rollback()
             return 2
         except Exception as e:
+            print("ERROR: ", e)
             conn.rollback()
             return e
         finally:
@@ -120,16 +123,17 @@ class RefreshService:
         payload = jwt.decode(
             self.__refresh_token,
             os.environ['REFRESH_SECRET_KEY'],
-            algorithms=[os.eviron['ALGORITHM']]
+            algorithms=[os.environ['ALGORITHM']]
         )
-        user_id = payload.get("user_id")
+        # Added by Angelo: refresh tokens use "sub" in this codebase
+        user_id = payload.get("sub")
         new_access_token = CreateToken.create_access_token(
             data={"sub": user_id}
         )
         return {
             "access_token": new_access_token,
             "token_type": "bearer"
-        } 
+        }
 
 #Business logic to get user information after a user logs in
 class CurrentUserService:
@@ -153,12 +157,19 @@ class CurrentUserService:
         conn = get_conn()
         try:
             with conn.cursor() as cursor:
+                #This is used to get the users first name and email to return to the front end after a user logs in for the settings page (by Angelo)
                 cursor.execute(
-                    "SELECT first_name FROM users WHERE id = %s",
+                    "SELECT first_name, email FROM users WHERE id = %s", 
                     (id,)
                 )
-                first_name = cursor.fetchone()[0]
-                return GetUser(name=first_name)
+                row = cursor.fetchone()
+                if not row:
+                    raise HTTPException(
+                        status_code=status.HTTP_404_NOT_FOUND,
+                        detail="User not found"
+                    )
+                first_name, email = row
+                return GetUser(name=first_name, email=email)
         except Exception:
             raise HTTPException( 
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -166,4 +177,196 @@ class CurrentUserService:
             )
         finally:
             release_conn(conn)
-                
+
+def _password_policy_error(pw: str) -> Optional[str]:
+    # match your frontend bullets: 8–20, upper, lower, number, special, no spaces
+    if pw is None:
+        return "Password is required"
+    if " " in pw:
+        return "Password cannot contain spaces"
+    if len(pw) < 8 or len(pw) > 20:
+        return "Password must be 8–20 characters"
+    if not re.search(r"[A-Z]", pw):
+        return "Password must include at least 1 uppercase letter"
+    if not re.search(r"[a-z]", pw):
+        return "Password must include at least 1 lowercase letter"
+    if not re.search(r"[0-9]", pw):
+        return "Password must include at least 1 number"
+    if not re.search(r"[^A-Za-z0-9]", pw):
+        return "Password must include at least 1 special character"
+    return None
+
+
+class UserPasswordChangeService:
+    # added by Angelo: service for /auth/change_password (psycopg2)
+    def __init__(self, current_user, payload):
+        self.current_user = current_user
+        self.payload = payload
+
+    def _get_user_id_email(self):
+        if isinstance(self.current_user, dict):
+            uid = (
+                self.current_user.get("id")
+                or self.current_user.get("user_id")
+                or self.current_user.get("sub")
+            )
+            email = self.current_user.get("email")
+            return uid, email
+        uid = getattr(self.current_user, "id", None) or getattr(self.current_user, "user_id", None)
+        email = getattr(self.current_user, "email", None)
+        return uid, email
+
+    def change_password(self):
+        # added by Angelo: normalize inputs
+        cur_pw = (self.payload.current_password or "").strip()
+        new_pw = (self.payload.new_password or "").strip()
+        pass2 = (self.payload.pass2 or "").strip()
+
+        # returns: 1 success, 0 wrong current password, or string error
+        if new_pw != pass2:
+            return "New passwords do not match"
+
+        policy_err = _password_policy_error(new_pw)
+        if policy_err:
+            return policy_err
+
+        # added by Angelo: compare stripped passwords so “same password w/ spaces” can’t slip through
+        if cur_pw == new_pw:
+            return "New password must be different from current password"
+
+        conn = get_conn()
+        try:
+            uid, email = self._get_user_id_email()
+
+            if not uid and not email:
+                return "User not found"
+
+            # added by Angelo: reuse one WHERE clause for both select + update
+            if uid:
+                where_sql = "id = %s"
+                where_params = (uid,)
+            else:
+                where_sql = "email = %s"
+                where_params = (str(email).lower(),)
+
+            with conn.cursor() as cursor:
+                # added by Angelo: quick DB check
+                cursor.execute("SELECT current_database()")
+                db_name = cursor.fetchone()[0]
+                print("CHANGE_PASSWORD DB:", db_name, "WHERE:", where_sql, where_params)
+
+                cursor.execute(f"SELECT pass FROM users WHERE {where_sql}", where_params)
+                row = cursor.fetchone()
+                if not row:
+                    return "User not found"
+
+                stored_hash = row[0]
+                if not stored_hash:
+                    return "User password is not set"
+
+                ok = bcrypt.checkpw(cur_pw.encode("utf-8"), stored_hash.encode("utf-8"))
+                if not ok:
+                    return 0
+
+                new_hash = bcrypt.hashpw(
+                    new_pw.encode("utf-8"),
+                    bcrypt.gensalt()
+                ).decode("utf-8")
+
+                cursor.execute(f"UPDATE users SET pass = %s WHERE {where_sql}", (new_hash, *where_params))
+
+                # added by Angelo: ensure we actually updated exactly one row
+                if cursor.rowcount != 1:
+                    conn.rollback()
+                    return f"Password update failed (rows updated: {cursor.rowcount})"
+
+                # added by Angelo: verify the stored hash is actually the new hash before committing
+                cursor.execute(f"SELECT pass FROM users WHERE {where_sql}", where_params)
+                after_row = cursor.fetchone()
+                after_hash = after_row[0] if after_row else None
+
+                if after_hash != new_hash:
+                    conn.rollback()
+                    return "Password update did not persist (verification failed)"
+
+                conn.commit()
+                print("CHANGE_PASSWORD UPDATED HASH PREFIX:", str(after_hash)[:10])
+                return 1
+
+        except Exception as e:
+            conn.rollback()
+            return str(e)
+        finally:
+            release_conn(conn)
+
+class UserDeleteAccountService:
+    # added by Angelo: service for /auth/delete_account (psycopg2)
+    def __init__(self, current_user, payload):
+        self.current_user = current_user
+        self.payload = payload
+
+    def _get_user_id_email(self):
+        if isinstance(self.current_user, dict):
+            uid = (
+                self.current_user.get("id")
+                or self.current_user.get("user_id")
+                or self.current_user.get("sub")
+            )
+            email = self.current_user.get("email")
+            return uid, email
+        uid = getattr(self.current_user, "id", None) or getattr(self.current_user, "user_id", None)
+        email = getattr(self.current_user, "email", None)
+        return uid, email
+
+    def delete_account(self):
+        pw = (self.payload.current_password or "").strip()
+        if not pw:
+            return "Current password is required"
+
+        conn = get_conn()
+        try:
+            uid, email = self._get_user_id_email()
+            if not uid and not email:
+                return "User not found"
+
+            with conn.cursor() as cursor:
+                # get password hash
+                if uid:
+                    cursor.execute("SELECT pass FROM users WHERE id = %s", (uid,))
+                else:
+                    cursor.execute("SELECT id, pass FROM users WHERE email = %s", (str(email).lower(),))
+                row = cursor.fetchone()
+                if not row:
+                    return "User not found"
+
+                # normalize row shape
+                if uid:
+                    stored_hash = row[0]
+                else:
+                    uid = row[0]
+                    stored_hash = row[1]
+
+                ok = bcrypt.checkpw(pw.encode("utf-8"), stored_hash.encode("utf-8"))
+                if not ok:
+                    return 0
+
+                # added by Angelo: delete dependent rows
+                cursor.execute(
+                    "DELETE FROM reference_passages WHERE owner_user_id = %s AND source = 'user'",
+                    (uid,)
+                )
+
+                # delete user
+                cursor.execute("DELETE FROM users WHERE id = %s", (uid,))
+                if cursor.rowcount != 1:
+                    conn.rollback()
+                    return f"Delete failed (rows deleted: {cursor.rowcount})"
+
+                conn.commit()
+                return 1
+
+        except Exception as e:
+            conn.rollback()
+            return str(e)
+        finally:
+            release_conn(conn)

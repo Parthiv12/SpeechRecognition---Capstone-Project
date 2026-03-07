@@ -8,7 +8,9 @@ import { View, Text, Pressable, FlatList, StyleSheet } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AuthStackParams, PracticeSession } from "../../navigation/types";
 
-import { dashboardStyles } from "../../styles/dashboardStyles";
+import { useTheme } from "../../theme/useTheme";
+import { makeDashboardStyles } from "../../styles/dashboardStyles";
+
 //for the profile icon
 import { Ionicons } from "@expo/vector-icons";
 //for loading the user's name from the backend
@@ -19,6 +21,9 @@ import { api } from "../../api";
 type DashboardScreenProps = NativeStackScreenProps<AuthStackParams, "Dashboard">;
 
 export default function DashboardScreen({ navigation }: DashboardScreenProps) {
+  const t = useTheme();
+  const dashboardStyles = useMemo(() => makeDashboardStyles(t), [t]);
+  const styles = useMemo(() => makeStyles(t), [t]);
   // Start with empty string until we load the user's name from the backend. 
   // This way we can personalize the greeting (like "Hello, Angelo!") if the name is available, or just show "Welcome!" if not.
   const [firstName, setFirstName] = useState<string>("");
@@ -49,10 +54,10 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
     loadUserName();
   }, []);
   // Mock session data so we can build the UI before the backend is connected.
-  const sessions: PracticeSession[] = useMemo(
-    () => [
-      {
-      id: "sess1",
+ const sessions: PracticeSession[] = useMemo(
+  () => [
+    {
+      id: 1, // Added by Angelo: PracticeSession.id is number
       dateLabel: "February 4, 2026",
       durationMin: 25,
       passagesCount: 2,
@@ -60,7 +65,7 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
       languageTags: ["EN"],
       passages: [
         {
-          id: "p1",
+          id: 1, // Added by Angelo: PassageAttempt.id is number
           title: "I Have a Dream (excerpt)",
           languageTag: "EN",
           scorePercent: 92,
@@ -87,7 +92,7 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
           ],
         },
         {
-          id: "p2",
+          id: 2, // Added by Angelo
           title: "The Road Not Taken (excerpt)",
           languageTag: "EN",
           scorePercent: 65,
@@ -112,12 +117,11 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
             { word: "the", status: "correct" },
             { word: "one", status: "mispronounced" },
           ],
-        }
+        },
       ],
     },
-    // These can stay empty for now b/c we're only showing mock data for Prototype 1
     {
-      id: "sess2",
+      id: 2, // Added by Angelo
       dateLabel: "February 2, 2026",
       durationMin: 38,
       passagesCount: 3,
@@ -126,7 +130,7 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
       passages: [],
     },
     {
-      id: "sess3",
+      id: 3, // Added by Angelo
       dateLabel: "January 29, 2026",
       durationMin: 12,
       passagesCount: 1,
@@ -135,7 +139,7 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
       passages: [],
     },
     {
-      id: "sess4",
+      id: 4, // Added by Angelo
       dateLabel: "January 27, 2026",
       durationMin: 22,
       passagesCount: 2,
@@ -202,17 +206,23 @@ const totalPassages = useMemo(() => {
               <Text style={styles.sessionDate}>{item.dateLabel}</Text>
 
               <View style={styles.metaRow}>
-                <Text style={styles.metaText}>🕒 {item.durationMin} min</Text>
-                <Text style={styles.metaText}>
-                  📖 {item.passagesCount}{" "}
-                  {item.passagesCount === 1 ? "passage" : "passages"}
+              <View style={styles.metaItem}>
+              <Ionicons name="time-outline" size={14} color={t.colors.textMuted} />
+              <Text style={styles.metaText}>{item.durationMin} min</Text>
+              </View>
+
+            <View style={styles.metaItem}>
+              <Ionicons name="book-outline" size={14} color={t.colors.textMuted} />
+              <Text style={styles.metaText}>
+              {item.passagesCount} {item.passagesCount === 1 ? "passage" : "passages"}
                 </Text>
+                </View>
               </View>
             </View>
 
             {/* Right side: score */}
             <View style={styles.scoreWrap}>
-              <Text style={[styles.score, scoreColor(item.avgScorePercent)]}>
+              <Text style={[styles.score, scoreColor(item.avgScorePercent, t)]}>
                 {item.avgScorePercent}%
               </Text>
               <Text style={styles.scoreLabel}>Avg Score</Text>
@@ -221,7 +231,7 @@ const totalPassages = useMemo(() => {
         </Pressable>
       );
     },
-    [navigation]
+    [navigation, styles, t]
   );
 
   return (
@@ -239,9 +249,9 @@ const totalPassages = useMemo(() => {
         ]}
       >
         <Ionicons
-          name="person-circle-outline"
+          name="settings-outline"
           size={28}
-          color="#2F5BFF"
+          color={t.colors.primary}
         />
       </Pressable>
     </View>
@@ -262,19 +272,19 @@ const totalPassages = useMemo(() => {
           pressed && { opacity: 0.92 },
         ]}
         >
-          <Text style={styles.statIcon}>📊</Text>
+          <Ionicons name="analytics-outline" size={18} color={t.colors.textMuted} style={styles.statIcon} />
           <Text style={styles.statValue}>{stats.avg}%</Text>
           <Text style={styles.statLabel}>Avg Score</Text>
           </Pressable>
           
           <View style={[dashboardStyles.card, styles.statCard]}>
-            <Text style={styles.statIcon}>🕒</Text>
+            <Ionicons name="calendar-outline" size={18} color={t.colors.textMuted} style={styles.statIcon} />
             <Text style={styles.statValue}>{stats.count}</Text>
             <Text style={styles.statLabel}>Sessions</Text>
             </View>
             
             <View style={[dashboardStyles.card, styles.statCard]}>
-              <Text style={styles.statIcon}>🏆</Text>
+              <Ionicons name="trophy-outline" size={18} color={t.colors.textMuted} style={styles.statIcon} />
               <Text style={styles.statValue}>{stats.best}%</Text>
               <Text style={styles.statLabel}>Best</Text>
               </View>
@@ -282,21 +292,19 @@ const totalPassages = useMemo(() => {
 
 
       {/* Start new session button */}
-      <Pressable 
-        style={styles.startBtn}
-        onPress={() => 
-          //navigation.navigate("Library")}
-          navigation.navigate("NewSessionSetup")}
+      <Pressable
+      style={styles.startBtn}
+      onPress={() => navigation.navigate("NewSessionSetup")}
       >
-        <Text style={styles.startBtnText}>+  Start New Session</Text>
-      </Pressable>
+    <Text style={styles.startBtnText}>+  Start New Session</Text>
+    </Pressable>
 
       {/* Session history list */}
       <Text style={dashboardStyles.sectionTitle}>Previous Sessions</Text>
 
       <FlatList
         data={sessions}
-        keyExtractor={(item) => item.id}
+        keyExtractor={(item) => String(item.id)}
         renderItem={renderSession}
         contentContainerStyle={{ paddingBottom: 24 }}
         ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
@@ -310,87 +318,80 @@ const totalPassages = useMemo(() => {
  * Returns a color style depending on how good the score is.
  * This helps the user quickly recognize strong vs weaker sessions.
  */
-function scoreColor(score: number) {
-  if (score >= 90) return { color: "#00B62D" }; // green
-  if (score >= 75) return { color: "#3B6FFF" }; // blue
-  return { color: "#F59E0B" }; // orange
+function scoreColor(score: number, t: any) {
+  if (score >= 90) return { color: t.colors.success };
+  if (score >= 75) return { color: t.colors.primary };
+  return { color: t.colors.warning };
 }
 
-const styles = StyleSheet.create({
-  // Header
-  headerTitle: { fontSize: 28, fontWeight: "800", color: "#111" },
-  
-  headerRow: {
-  flexDirection: "row",
-  alignItems: "center",
-  justifyContent: "space-between",
-  },
+function makeStyles(t: any) {
+  return StyleSheet.create({
+    headerTitle: { fontSize: 28, fontWeight: "800", color: t.colors.text },
 
-  profileIcon: {
-  padding: 2,
-  },
-  // Stat cards
-  statCard: { flex: 1, alignItems: "center", paddingVertical: 16 },
-  statIcon: { fontSize: 18, marginBottom: 6 },
-  statValue: { fontSize: 22, fontWeight: "800", color: "#111" },
-  statLabel: { marginTop: 4, fontSize: 12, fontWeight: "600", color: "#666" },
+    headerRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
 
-  // Start button
-  startBtn: {
-    marginTop: 14,
-    borderRadius: 16,
-    paddingVertical: 14,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#2F5BFF",
-    shadowColor: "#000",
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 2,
-  },
-  startBtnText: { color: "#fff", fontSize: 14, fontWeight: "800" },
+    profileIcon: { padding: 2 },
 
-  // Session card (white)
-  sessionCard: {
-    backgroundColor: "#fff",
-    borderRadius: 16,
-    padding: 14,
-    shadowColor: "#000",
-    shadowOpacity: 0.06,
-    shadowRadius: 12,
-    elevation: 2,
-  },
-  sessionRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+    statCard: { flex: 1, alignItems: "center", paddingVertical: 16 },
+    statIcon: { marginBottom: 6 }, // Added by Angelo (used by Ionicons)
+    statValue: { fontSize: 22, fontWeight: "800", color: t.colors.text },
+    statLabel: { marginTop: 4, fontSize: 12, fontWeight: "600", color: t.colors.textMuted },
 
-  // Title + language tags
-  sessionTitleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  sessionTitle: { fontSize: 16, fontWeight: "800", color: "#111" },
+    startBtn: {
+      marginTop: 14,
+      borderRadius: 16,
+      paddingVertical: 14,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: t.colors.primary,
+      shadowColor: "#000",
+      shadowOpacity: 0.08,
+      shadowRadius: 10,
+      elevation: 2,
+    },
+    startBtnText: { color: "#fff", fontSize: 14, fontWeight: "800" },
 
-  langRow: { flexDirection: "row", gap: 6, flexWrap: "wrap", marginLeft: 10 },
-  langPill: {
-    backgroundColor: "#EEF3FF",
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  langPillText: { fontSize: 11, fontWeight: "800", color: "#2F5BFF" },
+    sessionCard: {
+      backgroundColor: t.colors.surface,
+      borderRadius: 16,
+      padding: 14,
+      shadowColor: "#000",
+      shadowOpacity: 0.06,
+      shadowRadius: 12,
+      elevation: 2,
+      borderWidth: 1,
+      borderColor: t.colors.border,
+    },
+    sessionRow: { flexDirection: "row", alignItems: "center", gap: 12 },
 
-  // Date + meta
-  sessionDate: {
-    marginTop: 6,
-    fontSize: 12,
-    color: "#6B7280",
-    fontWeight: "600",
-  },
-  metaRow: { marginTop: 10, flexDirection: "row", gap: 14 },
-  metaText: { fontSize: 12, color: "#6B7280", fontWeight: "700" },
+    sessionTitleRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    sessionTitle: { fontSize: 16, fontWeight: "800", color: t.colors.text },
 
-  // Score on right side
-  scoreWrap: { width: 82, alignItems: "flex-end", justifyContent: "center" },
-  score: { fontSize: 22, fontWeight: "900" },
-  scoreLabel: { marginTop: 2, fontSize: 11, color: "#6B7280", fontWeight: "700" },
-});
+    langRow: { flexDirection: "row", gap: 6, flexWrap: "wrap", marginLeft: 10 },
+    langPill: {
+      backgroundColor: t.colors.primarySoft,
+      borderRadius: 8,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+    },
+    langPillText: { fontSize: 11, fontWeight: "800", color: t.colors.primary },
+
+    sessionDate: { marginTop: 6, fontSize: 12, color: t.colors.textMuted, fontWeight: "600" },
+
+    metaRow: { marginTop: 10, flexDirection: "row", gap: 14 },
+    metaItem: { flexDirection: "row", alignItems: "center", gap: 6 }, // Added by Angelo
+    metaText: { fontSize: 12, color: t.colors.textMuted, fontWeight: "700" },
+
+    scoreWrap: { width: 82, alignItems: "flex-end", justifyContent: "center" },
+    score: { fontSize: 22, fontWeight: "900" },
+    scoreLabel: { marginTop: 2, fontSize: 11, color: t.colors.textMuted, fontWeight: "700" },
+  });
+}

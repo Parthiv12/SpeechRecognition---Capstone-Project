@@ -1,90 +1,96 @@
 //styles for dashboard based on authStyles.ts
 //This file was coded by Angelo
 import { StyleSheet } from "react-native";
+import type { Theme } from "../theme/theme";
 
-export const dashboardStyles = StyleSheet.create({
-  container: {
-    flex: 1,
-    paddingHorizontal: 18,
-    paddingTop: 70,
-    backgroundColor: "#F6F8FF",
-  },
+export const makeDashboardStyles = (t: Theme) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      paddingHorizontal: t.spacing.screenX,
+      paddingTop: t.spacing.screenTop,
+      backgroundColor: t.colors.surface2,
+    },
 
-  title: {
-    fontSize: 24,
-    fontWeight: "700",
-  },
+    title: {
+      fontSize: 24,
+      fontWeight: "700",
+      color: t.colors.text,
+    },
 
-  subtitle: {
-    marginTop: 6,
-    color: "#666",
-  },
+    subtitle: {
+      marginTop: 6,
+      color: t.colors.textMuted,
+    },
 
-  sectionTitle: {
-    marginTop: 18,
-    marginBottom: 10,
-    fontSize: 16,
-    fontWeight: "700",
-    color: "#222",
-  },
+    sectionTitle: {
+      marginTop: 18,
+      marginBottom: 10,
+      fontSize: 16,
+      fontWeight: "700",
+      color: t.colors.text,
+    },
 
-  card: {
-    backgroundColor: "#fff",
-    borderRadius: 16,
-    padding: 18,
-    shadowColor: "#000",
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
-    elevation: 2,
-  },
+    card: {
+      backgroundColor: t.colors.surface,
+      borderRadius: t.radius.card,
+      padding: t.spacing.cardPad,
+      shadowColor: "#000",
+      shadowOpacity: 0.06,
+      shadowRadius: 10,
+      elevation: 2,
+      borderWidth: 1,
+      borderColor: t.colors.border,
+    },
 
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-  },
+    row: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: t.spacing.gap,
+    },
 
-  label: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#444",
-  },
+    label: {
+      fontSize: 14,
+      fontWeight: "600",
+      color: t.colors.text,
+    },
 
-  helperText: {
-    marginTop: 6,
-    fontSize: 12,
-    color: "#666",
-  },
+    helperText: {
+      marginTop: 6,
+      fontSize: 12,
+      color: t.colors.textMuted,
+    },
 
-  link: {
-    color: "#1E66F5",
-    fontWeight: "600",
-  },
+    link: {
+      color: t.colors.primary,
+      fontWeight: "600",
+    },
 
-  input: {
-    marginTop: 10,
-    borderWidth: 1,
-    borderColor: "#E3E7F5",
-    borderRadius: 12,
-    backgroundColor: "#fff",
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
-  },
+    input: {
+      marginTop: 10,
+      borderWidth: 1,
+      borderColor: t.colors.border,
+      borderRadius: t.radius.input,
+      backgroundColor: t.colors.surface,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      fontSize: 14,
+      color: t.colors.text,
+    },
 
-  counterPill: {
-    marginTop: 10,
-    alignSelf: "flex-start",
-    backgroundColor: "#EEF3FF",
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
+    counterPill: {
+      marginTop: 10,
+      alignSelf: "flex-start",
+      backgroundColor: t.colors.primarySoft,
+      borderRadius: t.radius.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+    },
 
-  counterText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#1E66F5",
-  },
-});
+    counterText: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: t.colors.primary,
+    },
+  });

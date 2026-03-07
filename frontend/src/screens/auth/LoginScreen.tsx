@@ -1,7 +1,7 @@
 //Log in screen by Sarah
 //log in and sign up styles are on the authStyles.ts file. 
 import React, { useMemo, useState } from "react";
-import { KeyboardAvoidingView, Platform, StyleSheet, Text, View, Pressable, Image } from "react-native";
+import { KeyboardAvoidingView, Platform, StyleSheet, Text, View, ScrollView, Pressable, Image } from "react-native";
 
 import { ACCESS_TOKEN, REFRESH_TOKEN } from "../../constants"; 
 // import * as SecureStore from "expo-secure-store";
@@ -12,7 +12,8 @@ import type { AuthStackParams } from "../../navigation/types";
 
 import TextField from "../../components/TextField";
 import PrimaryButton from "../../components/PrimaryButton";
-import { authStyles } from "../../styles/authStyles";
+import { useTheme } from "../../theme/useTheme";
+import { makeAuthStyles } from "../../styles/authStyles";
 
 import { validateEmail, validateLoginPassword } from "./validation";
 
@@ -23,6 +24,9 @@ import { Ionicons } from "@expo/vector-icons";
 type LoginScreenProps = NativeStackScreenProps<AuthStackParams, "Login">;
 
 export default function LoginScreen({ navigation }: LoginScreenProps) {
+  const t = useTheme();
+  const styles = useMemo(() => makeAuthStyles(t), [t]);
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
@@ -54,12 +58,11 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
 
   const FieldError = ({ msg }: { msg: string | null}) =>
       msg ? (
-        <Text style ={{ marginTop: -6, marginBottom: 10, fontSize: 12, color: "#B00020"}}>
+        <Text style ={{ marginTop: -6, marginBottom: 10, fontSize: 12, color: t.colors.danger, fontWeight: "600" }}>
           {msg}
         </Text>
       ) : null;
-  // TO DO: add astericks to required fields
-  // TO DO: wait to add email does not exist live check until backend is set up
+
   const handleLogin = async () => {
     
     setTouched({
@@ -93,9 +96,16 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
     });
 
     if (!res.ok) {
-      //throw invalid email or password error code
+      //throw invalid email or password error code 
+      //for if email does not exist or if password is incorrect
       if (res.status === 401) {
         setLoginError("Invalid email or password.");
+        return;
+      }
+      //Implemented specific email not verified error. 
+      //TODO: Allow for an option to send a new link.
+      if (res.status === 403) {
+        setLoginError("Please verify your email before logging in.");
         return;
       }
       //If the backend didn't send a specific error, throw default error msg
@@ -111,9 +121,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
     // Parthiv: 
     await setToken(ACCESS_TOKEN, data.access_token);
     await setToken(REFRESH_TOKEN, data.refresh_token);
-    // for now we are using "replace" not navigate, so the user cant just click
-    // back and go back to log in without signing out
-    // until we load user info and have a log out option:
+
     navigation.replace("Dashboard");
   } catch (err) {
     console.log("Login error:", err);
@@ -125,23 +133,29 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
 //screen contents
   return (
   //slides the screen up so IOS keyboard doesn't block the text fields when typing
+  //added scrollview to log in as well so that keyboard avoiding view works
     <KeyboardAvoidingView
       style={{ flex: 1 }}
-      behavior={Platform.OS == "ios" ? "padding" : undefined}
+      behavior={Platform.OS == "ios" ? "padding" : "height"}  //switched undefined to "height" for consistencey in androids
     >
-    <View style={authStyles.container}>
-      <View style={authStyles.logoContainer}>
+    <ScrollView
+      contentContainerStyle={styles.scrollContent}
+       keyboardShouldPersistTaps="handled"
+       showsVerticalScrollIndicator={false}
+    >
+    <View style={styles.container}>
+      <View style={styles.logoContainer}>
         <Image
         source={require("../../../assets/SpeechMatchLogo.png")}
-        style={authStyles.logo}
+        style={styles.logo}
         resizeMode="contain"
         />
-        <Text style={authStyles.appTitle}>SpeechMatch</Text>
-        <Text style={authStyles.tagLine}>Practice your pronunciation</Text>
+        <Text style={styles.appTitle}>SpeechMatch</Text>
+        <Text style={styles.tagLine}>Practice your pronunciation</Text>
       </View>
       
-      <View style={authStyles.card}>
-      <Text style={authStyles.header}>Welcome back</Text>
+      <View style={styles.card}>
+      <Text style={styles.header}>Welcome back</Text>
 
         <TextField
           label="Email"
@@ -170,7 +184,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
               <Ionicons
                 name={showPassword ? "eye" : "eye-off"}
                 size={20}
-                color="#6B7280"
+                color={t.colors.textMuted}
               />
             </TouchableOpacity>
           }
@@ -179,7 +193,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
 
         <View style={loginStyles.row}>
           <Pressable onPress={() => navigation.navigate("ForgotPassword")}>   
-            <Text style={authStyles.link}>Forgot password?</Text>
+            <Text style={styles.link}>Forgot password?</Text>
           </Pressable>
         </View>
         
@@ -189,8 +203,9 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
             marginTop: 6,
             marginBottom: 10,
             fontSize: 13,
-            color: "#B00020",
+            color: t.colors.danger,
             textAlign: "center",
+            fontWeight: "600",
             }}
           >
             {loginError}
@@ -202,14 +217,15 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
          disabled={isLoading}
          />
 
-        <View style={authStyles.footerRow}>
-          <Text style={authStyles.footerText}>Don't have an account? </Text>
+        <View style={styles.footerRow}>
+          <Text style={styles.footerText}>Don't have an account? </Text>
           <Pressable onPress={() => navigation.navigate("Signup")}>
-            <Text style={authStyles.link}>Sign up</Text>
+            <Text style={styles.link}>Sign up</Text>
           </Pressable>
         </View>
       </View>
     </View>
+    </ScrollView>
   </KeyboardAvoidingView>
   );
 }

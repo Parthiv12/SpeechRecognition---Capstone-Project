@@ -1,71 +1,79 @@
+// authStyles.ts
 //Shared styles for the Login and Sign up screens
-import {StyleSheet} from "react-native";
+import { StyleSheet } from "react-native";
+import type { Theme } from "../theme/theme";
 
-export const authStyles = StyleSheet.create({
-  container: {
-    flex: 1,
-    paddingHorizontal: 18,
-    paddingTop: 70,
-    backgroundColor: "#F6F8FF",
-  },
+export const makeAuthStyles = (t: Theme) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      paddingHorizontal: t.spacing.screenX,
+      paddingTop: t.spacing.screenTop,
+      backgroundColor: t.colors.surface2,
+    },
 
-  logoContainer: {
-    alignItems: "center",
-    marginBottom: 16,
-  },
+    logoContainer: {
+      alignItems: "center",
+      marginBottom: 16,
+    },
 
-  logo: {
-    width: 200,
-    height: 200,
-    marginBottom: -10,
-  },
+    logo: {
+      width: 200,
+      height: 200,
+      marginBottom: -10,
+    },
 
-  tagLine: {
-    marginTop:4,
-    fontSize: 14,
-    color: "#666",
-    marginBottom: 10,
-  },
+    tagLine: {
+      marginTop: 4,
+      fontSize: 14,
+      color: t.colors.textMuted,
+      marginBottom: 10,
+    },
 
-  appTitle: {
-    fontSize: 24,
-    fontWeight: "700",
-    textAlign: "center",
-    marginTop: -30,
-  },
+    appTitle: {
+      fontSize: 24,
+      fontWeight: "700",
+      textAlign: "center",
+      marginTop: -30,
+      color: t.colors.text,
+    },
 
-  card: {
-    marginTop: 26,
-    backgroundColor: "#fff",
-    borderRadius: 16,
-    padding: 18,
-    shadowColor: "#000",
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
-    elevation: 2,
-  },
+    card: {
+      marginTop: 26,
+      backgroundColor: t.colors.surface,
+      borderRadius: t.radius.card,
+      padding: t.spacing.cardPad,
+      shadowColor: "#000",
+      shadowOpacity: 0.06,
+      shadowRadius: 10,
+      elevation: 2,
+      borderWidth: 1,
+      borderColor: t.colors.border,
+    },
 
-  header: {
-    fontSize: 20,
-    fontWeight: "700",
-    marginBottom: 14,
-  },
+    header: {
+      fontSize: 20,
+      fontWeight: "700",
+      marginBottom: 14,
+      color: t.colors.text,
+    },
 
-  link: {
-    color: "#1E66F5",
-    fontWeight: "600",
-  },
+    link: {
+      color: t.colors.primary,
+      fontWeight: "600",
+    },
 
-  footerRow: {
-    flexDirection: "row",
-    justifyContent: "center",
-    marginTop: 14,
-  },
+    footerRow: {
+      flexDirection: "row",
+      justifyContent: "center",
+      marginTop: 14,
+    },
 
-  footerText: {
-    color: "#444",
-  },
-  scrollContent: {
-    flexGrow: 1,
-  }
-});
+    footerText: {
+      color: t.colors.textMuted,
+    },
+
+    scrollContent: {
+      flexGrow: 1,
+    },
+  });

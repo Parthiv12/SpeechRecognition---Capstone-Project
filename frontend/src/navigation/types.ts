@@ -3,7 +3,7 @@
 export type WordStatus = "correct" | "mispronounced" | "skipped" | "timing" | "added";
 
 export type PassageAttempt = {
-  id: string;
+  id: number; //Changed from string to number - Ariq
   title: string;
   languageTag: string; // e.g. "EN" for English 
 
@@ -21,7 +21,7 @@ export type PassageAttempt = {
 };
 
 export type PracticeSession = {
-  id: string;
+  id: number; //Changed from string to number - Ariq
   dateLabel: string;        // e.g. "February 10, 2026"
   durationMin: number;      // e.g. 25
   passagesCount: number;    // e.g. 2
@@ -31,8 +31,8 @@ export type PracticeSession = {
 };
 
 export type UIState = {
-  expandedById: Record<string, boolean>;
-  showTextById: Record<string, boolean>;
+  expandedById: Record<number, boolean>;
+  showTextById: Record<number, boolean>;
 };
 
 export type AuthStackParams = {
@@ -42,15 +42,38 @@ export type AuthStackParams = {
   Dashboard: undefined;
   NewSessionSetup: undefined;
   ProfileSettings: undefined;
-  UploadCustom: undefined;
-
-  RecordingScreen: undefined;
-
-    Library: {
-    sessionDateLabel?: string;   
+  
+  RecordingScreen: {
+    sessionId: number;
+    title: string,
+    text: string,
+    reference_audio_uri: string,
+    passageAttemptList: PassageAttempt[];
+    durationMs: number,
+    dateLabel: string,
+    passageCount: number,
+    avgScorePercent: number
+    score: number[]
+    languageCode: string;
+    reference_passage_id: number;
+  }
+    
+  Library: {
+    sessionId: number;   //sarah- added to pass in session id to library after creating session
+    sessionDateLabel?: string;
+    passages: PassageAttempt[]; // Added by Ariq
+    durationMs: number; // Added by Ariq
+    score: number[]; // Added by Ariq
+    avgScorePercent: number; // Added by Ariq
+    passageCount: number;   // Added by Ariq
     sessionName?: string;
-    languageCode?: string;       
-  } | undefined;
+    languageCode: string;       
+  } 
+  
+  UploadCustom: {
+    sessionId: number;
+    languageCode: string;
+  };
 
   PassageDetail: {
     passageId: string;

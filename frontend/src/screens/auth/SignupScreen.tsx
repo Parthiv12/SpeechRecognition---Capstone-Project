@@ -9,9 +9,10 @@ import type { AuthStackParams } from "../../navigation/types";
 
 import TextField from "../../components/TextField";
 import PrimaryButton from "../../components/PrimaryButton";
-import { authStyles } from "../../styles/authStyles";
+import { useTheme } from "../../theme/useTheme";
+import { makeAuthStyles } from "../../styles/authStyles";
 
-import {validateFirstName, validateLastName, validateEmail, 
+import {validateFirstName, validateLastName, validateEmail,  
         validatePassword, validateConfirmPassword,}
         from "./validation";
 
@@ -21,11 +22,16 @@ import { Ionicons } from "@expo/vector-icons";
 type SignupScreenProps = NativeStackScreenProps<AuthStackParams, "Signup">;
 
 export default function SignupScreen({ navigation }: SignupScreenProps) {
+  const t = useTheme();
+  const styles = useMemo(() => makeAuthStyles(t), [t]);
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+
+  //To apply the backend driven error that was implemented by Ariq
+  const [emailExistsError, setEmailExistsError] = useState<string | null>(null);
 
   //For toggling password visibility 
   const [showPassword, setShowPassword] = useState(false);
@@ -44,8 +50,8 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
   //for the live field validation
   const errors = useMemo(() => {
     return{
-      firstName: validateFirstName(firstName),
-      lastName: validateLastName(lastName),
+      firstName: validateFirstName(firstName), //validation.ts already trims and allows for empty field
+      lastName: validateLastName(lastName), //validation.ts already trims and allows for empty field
       email: validateEmail(email),
       password: validatePassword(password),
       confirmPassword: validateConfirmPassword(password, confirmPassword),
@@ -55,26 +61,28 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
   //User can't submit if there's any error
   const hasError =
     !!errors.firstName || !!errors.lastName || !!errors.email ||
-    !!errors.password || !!errors.confirmPassword;
+    !!errors.password || !!errors.confirmPassword || !!emailExistsError;
 
   const FieldError = ({ msg }: { msg: string | null}) =>
     msg ? (
-      <Text style ={{ marginTop: -6, marginBottom: 10, fontSize: 12, color: "#B00020"}}>
+      <Text style ={{ marginTop: -6, marginBottom: 10, fontSize: 12, color: t.colors.danger, fontWeight: "600" }}>
         {msg}
       </Text>
     ) : null;
-//TO DO: add astericks for mandatory fields on login and sign up
-//TO DO: wait to add email exists check until backend is set up, easier for live errors
+
 const handleSignup = async () => {
 
   
-    setTouched({
-      firstName: true,
-      lastName: true,
+    setTouched((prev) => ({
+      ...prev,
+      firstName: true, //reincluded first and last name to show format errors
+      lastName: true,  //IF the user fills in the optional fields
       email: true,
       password: true,
       confirmPassword: true,
-    });
+    }));
+
+    setEmailExistsError(null);
 
     if (hasError) {
       console.log("Fix validation errors before signing up.");
@@ -86,10 +94,7 @@ const handleSignup = async () => {
     if (!API_URL) {
       throw new Error("API URL not configured, double check your frontend/.env");
     }
-    //const res = await fetch("http://127.0.0.1:8000/auth/register", {
-    //instead of hard-coding the backend URL port, make the app
-    //read it dynamically from each persons frontend/.env file. 
-    //fixed what may have been the problem on our own set ups -sarah
+
     const res = await fetch(`${API_URL}/auth/register`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -103,10 +108,16 @@ const handleSignup = async () => {
     });
 
     if (!res.ok) {
-      throw new Error("Signup failed");
+      if (res.status === 409) {
+      setEmailExistsError("An account with this email already exists."); 
+      setTouched((prev) => ({ ...prev, email: true })); //show this error right after the user attempts to sign up with a pre-existing email
+      return;
+      }
+      const errText = await res.text();
+      throw new Error(errText || "Signup failed");
     }
 
-    // Lines 110-120 implemented by Ariq Chowdhury
+    // Lines 117-130 implemented by Ariq Chowdhury
     const emailRes = await fetch(`${API_URL}/email_verification`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -122,16 +133,12 @@ const handleSignup = async () => {
     const data = await res.json();
     console.log("Signup success:", data);
 
-
-        
-
-  Alert.alert(  //fixed syntax error
+  Alert.alert( 
     "Account created",
     "Your account was created successfully. Please check your email for verification.",
     [{ text: "OK", onPress: () => navigation.navigate("Login") }]
   );
 
-    //navigation.navigate("Login");
   } catch (err) {
     console.log("Signup error:", err);
   }
@@ -144,26 +151,25 @@ const handleSignup = async () => {
     behavior={Platform.OS == "ios" ? "padding" : undefined}
   >
     <ScrollView
-      contentContainerStyle={authStyles.scrollContent}
+      contentContainerStyle={styles.scrollContent}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
       >
-    <View style={authStyles.container}>
-       <View style={authStyles.logoContainer}>
+    <View style={[styles.container, { paddingTop: 10}]}>
+       <View style={styles.logoContainer}>
         <Image
         source={require("../../../assets/SpeechMatchLogo.png")}
-        style={authStyles.logo}
+        style={styles.logo}
         resizeMode="contain"
         />
-        <Text style={authStyles.appTitle}>SpeechMatch</Text>
-        <Text style={authStyles.tagLine}>Practice your pronounciation</Text>
+        <Text style={styles.appTitle}>SpeechMatch</Text>
+        <Text style={styles.tagLine}>Practice your pronunciation</Text>
        </View>
 
-      <View style={authStyles.card}>
-        <Text style={authStyles.header}>Create account</Text> 
+      <View style={styles.card}>
+        <Text style={styles.header}>Create account</Text> 
          <TextField
           label="First Name"
-          required
           value={firstName}
           onChangeText={(text) => {
             setFirstName(text);
@@ -175,7 +181,6 @@ const handleSignup = async () => {
         
         <TextField
           label="Last Name"
-          required
           value={lastName}
           onChangeText={(text) => {
             setLastName(text);
@@ -191,26 +196,29 @@ const handleSignup = async () => {
           value={email}
           onChangeText={(text) => {
             setEmail(text);
+            setEmailExistsError(null); //to clear the email exists error as they edit it
             if (!touched.email) setTouched((p) => ({ ...p, email: true}));
           }}
           placeholder="Enter your email"
         />
         <FieldError msg={touched.email ? errors.email : null} />
+        <FieldError msg={emailExistsError} />
 
         <TextField
           label="Password"
           required
+          onFocus={() => setShowPasswordInfo(true)}
+          onBlur={() => {}}
           labelRight={
             <TouchableOpacity 
             onPress={() => setShowPasswordInfo((v) => !v)} 
             hitSlop={10}>
-              <Ionicons name="information-circle-outline" size={16} color="#6B7280" />
+              <Ionicons name="information-circle-outline" size={16} color={t.colors.textMuted} />
             </TouchableOpacity>
           }
           value={password}
           onChangeText={(text) => {
             setPassword(text);
-            setShowPasswordInfo(false);
             if (!touched.password) setTouched((p) => ({ ...p, password: true})); 
           }} 
           placeholder="Create a password"
@@ -220,7 +228,7 @@ const handleSignup = async () => {
               <Ionicons
                 name={showPassword ? "eye" : "eye-off"}
                 size={20}
-                color="#6B7280"
+                color={t.colors.textMuted}
               />
             </TouchableOpacity>
           }
@@ -229,18 +237,18 @@ const handleSignup = async () => {
           <Pressable
             onPress={() => setShowPasswordInfo(false)}
             style={{
-              backgroundColor: "#F9FAFB",
+              backgroundColor: t.colors.surface2,
               borderWidth: 1,
-              borderColor: "#D1D5DB",
+              borderColor: t.colors.border,
               borderRadius: 10,
               padding: 10,
               marginTop: 4,
               marginBottom: 8,
               borderLeftWidth: 3,
-              borderLeftColor: "#6B7280",
+              borderLeftColor: t.colors.textMuted,
             }}
           >
-           <Text style={{ fontSize: 12, color: "#374151", lineHeight: 18 }}>
+           <Text style={{ fontSize: 12, color: t.colors.text, lineHeight: 18 }}>
             • 8–20 characters{"\n"}
             • At least 1 uppercase letter{"\n"}
             • At least 1 lowercase letter{"\n"}
@@ -267,7 +275,7 @@ const handleSignup = async () => {
               <Ionicons
                 name={showConfirmPassword ? "eye" : "eye-off"}
                 size={20}
-                color="#6B7280"
+                color={t.colors.textMuted}
               />
             </TouchableOpacity>
           }
@@ -276,10 +284,10 @@ const handleSignup = async () => {
 
         <PrimaryButton title="Sign Up" onPress={handleSignup} />
 
-        <View style={authStyles.footerRow}>
-          <Text style={authStyles.footerText}>Already have an account? </Text>
+        <View style={styles.footerRow}>
+          <Text style={styles.footerText}>Already have an account? </Text>
           <Pressable onPress={() => navigation.navigate("Login")}>
-            <Text style={authStyles.link}>Log in</Text>
+            <Text style={styles.link}>Log in</Text>
           </Pressable>
         </View>
       </View>
