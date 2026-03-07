@@ -9,6 +9,7 @@ import uuid
 #import tempfile 
 from backend.services.audio_preprocess_service import AudioPreprocessService
 from backend.services.mfa_service import MFAService
+from backend.services.gop_service import GOPService
 
 ALLOWED_EXTENSIONS = {".wav", ".mp3", ".m4a", ".aac"}
 MAX_BYTES = 10 * 1024 * 1024  
@@ -17,7 +18,7 @@ TITLE_MAX_CHARS = 40
 
 #toggle to turn MFA on or off during custom passage upload (for testing)
 RUN_MFA_ON_UPLOAD = True
-
+RUN_GOP_ON_UPLOAD = True
 class UploadCustomPassageService:
 
     def __init__(self, token: str, session_id: int, title: str, passage_text: str, audio_file: UploadFile):
@@ -185,13 +186,45 @@ class UploadCustomPassageService:
                         """
                         INSERT INTO reference_alignment
                         (reference_passage_id, phoneme_sequence, alignment_timestamps, model_used)
-                        VALUES (%s, %s, %s::jsonb, %s);
-                        """,
+                        VALUES (%s, %s, %s::jsonb, %s)
+                        RETURNING id; 
+                        """, 
                         (
                             passage_id,
                             phoneme_sequence,
                             json_dumps(alignment_json),
                             f"MFA-{language_code}",
+                        )
+                    )
+                    reference_alignment_id = cursor.fetchone()[0]
+
+            if RUN_MFA_ON_UPLOAD and RUN_GOP_ON_UPLOAD:
+                gop = GOPService(language_code=language_code)
+                gop_result = gop.extract_gop_features(
+                    audio_wav_path=processed_abs_path,
+                    alignment_json=alignment_json,
+                )
+
+                with conn.cursor() as cursor:
+                    cursor.execute(
+                        """
+                        INSERT INTO reference_gop
+                        (reference_passage_id, reference_alignment_id, gop_scores_jsonb, feature_matrix_jsonb, kaldi_model_used)
+                        VALUES (%s, %s, %s::jsonb, %s::jsonb, %s)
+                        ON CONFLICT (reference_passage_id)
+                        DO UPDATE SET
+                            reference_alignment_id = EXCLUDED.reference_alignment_id,
+                            gop_scores_jsonb = EXCLUDED.gop_scores_jsonb,
+                            feature_matrix_jsonb = EXCLUDED.feature_matrix_jsonb,
+                            kaldi_model_used = EXCLUDED.kaldi_model_used,
+                            created_at = CURRENT_TIMESTAMP;
+                        """,
+                        (
+                            passage_id,
+                            reference_alignment_id,
+                            json_dumps(gop_result["gop_scores"]),
+                            json_dumps(gop_result["feature_matrix"]),
+                            gop_result["kaldi_model_used"],
                         )
                     )
 
