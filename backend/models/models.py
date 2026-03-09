@@ -25,6 +25,7 @@ class RegistrationResponse(BaseModel):
 
 # Required fields for login
 class Login(BaseModel):
+    id: str
     email: str
     password: str
 
@@ -86,3 +87,6 @@ class ResetPasswordRequest(BaseModel):
         if self.new_password != self.pass2:
             raise ValueError("Passwords do not match")
         return self
+    
+class SessionRename(BaseModel):
+    name: str
