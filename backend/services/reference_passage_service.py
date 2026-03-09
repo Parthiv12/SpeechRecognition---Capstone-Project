@@ -1,7 +1,7 @@
 #file for validating and inserting user uploaded custom passage information into respective tables by sarah
 from backend.db_connection.db import *
 from backend.models.models import *
-from fastapi import HTTPException, status, UploadFile
+from fastapi import HTTPException, status, UploadFile, BackgroundTasks
 import os
 from jose import jwt
 import uuid
@@ -259,6 +259,455 @@ class UploadCustomPassageService:
                 pass
 
     #clean up files if db fails after saving the audio
+    def _cleanup_files(self, tmp_path: str, processed_path: str | None):
+        try:
+            if processed_path and os.path.exists(processed_path):
+                os.remove(processed_path)
+        except Exception:
+            pass
+        try:
+            if tmp_path and os.path.exists(tmp_path):
+                os.remove(tmp_path)
+        except Exception:
+            pass
+
+# Added by Angelo: shared helper to decode current user from bearer token
+def _get_user_id_from_token(token: str) -> int:
+    try:
+        payload = jwt.decode(
+            token,
+            os.environ["SECRET_KEY"],
+            algorithms=[os.environ["ALGORITHM"]],
+        )
+        user_id = payload.get("sub")
+        if user_id is None:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+        return int(user_id)
+    except Exception:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+
+
+# Added by Angelo: create upload job row in DB
+def _create_upload_job(user_id: int, session_id: int) -> str:
+    conn = get_conn()
+    job_id = uuid.uuid4().hex
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                INSERT INTO upload_jobs
+                (id, user_id, session_id, status, stage, progress_percent, message)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    job_id,
+                    user_id,
+                    session_id,
+                    "processing",
+                    "queued",
+                    5,
+                    "Upload received.",
+                ),
+            )
+        conn.commit()
+        return job_id
+    finally:
+        release_conn(conn)
+
+
+# Added by Angelo: update current stage/progress of upload job
+def _update_upload_job(
+    job_id: str,
+    *,
+    status: str | None = None,
+    stage: str | None = None,
+    progress_percent: int | None = None,
+    message: str | None = None,
+    error_message: str | None = None,
+    reference_passage_id: int | None = None,
+) -> None:
+    conn = get_conn()
+    try:
+        fields = []
+        values = []
+
+        if status is not None:
+            fields.append("status = %s")
+            values.append(status)
+        if stage is not None:
+            fields.append("stage = %s")
+            values.append(stage)
+        if progress_percent is not None:
+            fields.append("progress_percent = %s")
+            values.append(progress_percent)
+        if message is not None:
+            fields.append("message = %s")
+            values.append(message)
+        if error_message is not None:
+            fields.append("error_message = %s")
+            values.append(error_message)
+        if reference_passage_id is not None:
+            fields.append("reference_passage_id = %s")
+            values.append(reference_passage_id)
+
+        fields.append("updated_at = CURRENT_TIMESTAMP")
+
+        values.append(job_id)
+
+        with conn.cursor() as cursor:
+            cursor.execute(
+                f"""
+                UPDATE upload_jobs
+                SET {", ".join(fields)}
+                WHERE id = %s
+                """,
+                tuple(values),
+            )
+        conn.commit()
+    finally:
+        release_conn(conn)
+
+
+# Added by Angelo: read upload job for current user
+def _get_upload_job_for_user(job_id: str, user_id: int):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT id, status, stage, progress_percent, message, error_message, reference_passage_id
+                FROM upload_jobs
+                WHERE id = %s AND user_id = %s
+                """,
+                (job_id, user_id),
+            )
+            return cursor.fetchone()
+    finally:
+        release_conn(conn)
+
+
+class UploadCustomPassageJobService:
+    # Added by Angelo: async job-based upload flow so frontend can poll real backend stage
+    def __init__(
+        self,
+        token: str,
+        session_id: int | None = None,
+        title: str | None = None,
+        passage_text: str | None = None,
+        audio_file: UploadFile | None = None,
+    ):
+        self.__token = token
+        self.__session_id = session_id
+        self.__title = title
+        self.__passage_text = passage_text
+        self.__audio_file = audio_file
+
+    async def start_job(self, background_tasks: BackgroundTasks):
+        user_id = _get_user_id_from_token(self.__token)
+
+        title = (self.__title or "").strip()
+        passage_text = (self.__passage_text or "").strip()
+
+        if not title:
+            raise HTTPException(status_code=400, detail="Title required")
+
+        if not passage_text:
+            raise HTTPException(status_code=400, detail="Passage text required")
+
+        if len(title) > TITLE_MAX_CHARS:
+            raise HTTPException(status_code=400, detail="Title is too long (40 characters max)")
+
+        if len(passage_text) > PASSG_MAX_CHARS:
+            raise HTTPException(status_code=400, detail="Passage text is too long (500 characters max)")
+
+        if not self.__audio_file:
+            raise HTTPException(status_code=400, detail="Audio file is required")
+
+        filename = self.__audio_file.filename or "audio"
+        ext = os.path.splitext(filename.lower())[1]
+        if ext not in ALLOWED_EXTENSIONS:
+            raise HTTPException(status_code=400, detail="Invalid audio format (WAV, MP3, M4A, AAC)")
+
+        data = await self.__audio_file.read()
+        if len(data) > MAX_BYTES:
+            raise HTTPException(status_code=400, detail="Audio file too large (max 10MB)")
+
+        # Added by Angelo: validate session now so we fail fast before making a job
+        conn = get_conn()
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT language_code
+                    FROM sessions
+                    WHERE id = %s AND user_id = %s
+                    """,
+                    (self.__session_id, user_id),
+                )
+                row = cursor.fetchone()
+                if row is None:
+                    raise HTTPException(status_code=404, detail="Session not found")
+
+                language_code = (row[0] or "").strip().upper()
+                if not language_code:
+                    raise HTTPException(status_code=400, detail="Session language is missing")
+        finally:
+            release_conn(conn)
+
+        # Added by Angelo: save upload to temp path before background processing starts
+        tmp_dir = os.path.join("backend", "uploads", "tmp")
+        os.makedirs(tmp_dir, exist_ok=True)
+
+        tmp_name = f"{uuid.uuid4().hex}{ext}"
+        tmp_abs_path = os.path.join(tmp_dir, tmp_name)
+
+        with open(tmp_abs_path, "wb") as f:
+            f.write(data)
+
+        job_id = _create_upload_job(user_id, self.__session_id)
+
+        background_tasks.add_task(
+            self._process_job,
+            job_id,
+            user_id,
+            self.__session_id,
+            title,
+            passage_text,
+            language_code,
+            tmp_abs_path,
+        )
+
+        return UploadJobCreateResponse(
+            job_id=job_id,
+            status="processing",
+            stage="queued",
+            progress_percent=5,
+            message="Upload received.",
+        )
+
+    def get_status(self, job_id: str):
+        user_id = _get_user_id_from_token(self.__token)
+        row = _get_upload_job_for_user(job_id, user_id)
+
+        if not row:
+            raise HTTPException(status_code=404, detail="Upload job not found")
+
+        return UploadJobStatusResponse(
+            job_id=row[0],
+            status=row[1],
+            stage=row[2],
+            progress_percent=row[3],
+            message=row[4] or "",
+            error_message=row[5],
+            reference_passage_id=row[6],
+        )
+
+    def _process_job(
+        self,
+        job_id: str,
+        user_id: int,
+        session_id: int,
+        title: str,
+        passage_text: str,
+        language_code: str,
+        tmp_abs_path: str,
+    ):
+        conn = get_conn()
+        processed_abs_path = None
+        processed_audio_url = None
+        passage_id = None
+        audio_id = None
+
+        try:
+            _update_upload_job(
+                job_id,
+                status="processing",
+                stage="preprocessing_audio",
+                progress_percent=25,
+                message="Preprocessing reference audio...",
+            )
+
+            uploads_dir = os.path.join("backend", "uploads", "reference_audio")
+            os.makedirs(uploads_dir, exist_ok=True)
+
+            out_base = uuid.uuid4().hex
+            pre = AudioPreprocessService()
+            processed_abs_path, vad = pre.preprocess_reference_audio(
+                input_path=tmp_abs_path,
+                output_dir=uploads_dir,
+                output_basename=out_base,
+            )
+
+            processed_filename = os.path.basename(processed_abs_path)
+            processed_audio_url = f"/uploads/reference_audio/{processed_filename}"
+
+            _update_upload_job(
+                job_id,
+                status="processing",
+                stage="saving_reference_data",
+                progress_percent=45,
+                message="Saving passage data...",
+            )
+
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    INSERT INTO reference_passages
+                    (title, passage_text, language, owner_user_id, source)
+                    VALUES (%s, %s, %s, %s, 'user')
+                    RETURNING id;
+                    """,
+                    (title, passage_text, language_code, user_id),
+                )
+                passage_id = cursor.fetchone()[0]
+
+                cursor.execute(
+                    """
+                    INSERT INTO reference_audio
+                    (reference_passage_id, audio_url)
+                    VALUES (%s, %s)
+                    RETURNING id;
+                    """,
+                    (passage_id, processed_audio_url),
+                )
+                audio_id = cursor.fetchone()[0]
+
+            reference_alignment_id = None
+            alignment_json = None
+
+            if RUN_MFA_ON_UPLOAD:
+                _update_upload_job(
+                    job_id,
+                    status="processing",
+                    stage="running_mfa",
+                    progress_percent=65,
+                    message="Running alignment...",
+                )
+
+                mfa = MFAService(language_code=language_code)
+                alignment_json = mfa.run_alignment(
+                    audio_wav_path=processed_abs_path,
+                    transcript_text=passage_text,
+                )
+
+                phones_tier = next(
+                    (
+                        t
+                        for t in alignment_json.get("tiers", [])
+                        if (t.get("name") or "").strip().lower() in ("phones", "phonemes")
+                    ),
+                    None,
+                )
+
+                phoneme_sequence = None
+                if phones_tier:
+                    phoneme_sequence = " ".join(
+                        (it.get("label") or "").strip()
+                        for it in phones_tier.get("intervals", [])
+                        if (it.get("label") or "").strip()
+                    ) or None
+
+                    if not phoneme_sequence:
+                        raise HTTPException(status_code=400, detail="MFA output missing phones")
+
+                with conn.cursor() as cursor:
+                    cursor.execute(
+                        """
+                        INSERT INTO reference_alignment
+                        (reference_passage_id, phoneme_sequence, alignment_timestamps, model_used)
+                        VALUES (%s, %s, %s::jsonb, %s)
+                        RETURNING id;
+                        """,
+                        (
+                            passage_id,
+                            phoneme_sequence,
+                            json_dumps(alignment_json),
+                            f"MFA-{language_code}",
+                        )
+                    )
+                    reference_alignment_id = cursor.fetchone()[0]
+
+            if RUN_MFA_ON_UPLOAD and RUN_GOP_ON_UPLOAD and alignment_json is not None and reference_alignment_id is not None:
+                _update_upload_job(
+                    job_id,
+                    status="processing",
+                    stage="running_gop",
+                    progress_percent=85,
+                    message="Calculating pronunciation features...",
+                )
+
+                gop = GOPService(language_code=language_code)
+                gop_result = gop.extract_gop_features(
+                    audio_wav_path=processed_abs_path,
+                    alignment_json=alignment_json,
+                )
+
+                with conn.cursor() as cursor:
+                    cursor.execute(
+                        """
+                        INSERT INTO reference_gop
+                        (reference_passage_id, reference_alignment_id, gop_scores_jsonb, feature_matrix_jsonb, kaldi_model_used)
+                        VALUES (%s, %s, %s::jsonb, %s::jsonb, %s)
+                        ON CONFLICT (reference_passage_id)
+                        DO UPDATE SET
+                            reference_alignment_id = EXCLUDED.reference_alignment_id,
+                            gop_scores_jsonb = EXCLUDED.gop_scores_jsonb,
+                            feature_matrix_jsonb = EXCLUDED.feature_matrix_jsonb,
+                            kaldi_model_used = EXCLUDED.kaldi_model_used,
+                            created_at = CURRENT_TIMESTAMP;
+                        """,
+                        (
+                            passage_id,
+                            reference_alignment_id,
+                            json_dumps(gop_result["gop_scores"]),
+                            json_dumps(gop_result["feature_matrix"]),
+                            gop_result["kaldi_model_used"],
+                        )
+                    )
+
+            conn.commit()
+
+            _update_upload_job(
+                job_id,
+                status="completed",
+                stage="completed",
+                progress_percent=100,
+                message="Practice is ready.",
+                reference_passage_id=passage_id,
+            )
+
+        except HTTPException as e:
+            conn.rollback()
+            self._cleanup_files(tmp_abs_path, processed_abs_path)
+            _update_upload_job(
+                job_id,
+                status="failed",
+                stage="failed",
+                progress_percent=100,
+                message="Upload failed.",
+                error_message=str(e.detail),
+            )
+        except Exception as e:
+            print("Upload Custom Passage Job Error:", repr(e))
+            conn.rollback()
+            self._cleanup_files(tmp_abs_path, processed_abs_path)
+            _update_upload_job(
+                job_id,
+                status="failed",
+                stage="failed",
+                progress_percent=100,
+                message="Upload failed.",
+                error_message="Failed to upload custom passage",
+            )
+        finally:
+            release_conn(conn)
+            try:
+                if os.path.exists(tmp_abs_path):
+                    os.remove(tmp_abs_path)
+            except Exception:
+                pass
+
+    # Added by Angelo: cleanup helper reused in async job flow
     def _cleanup_files(self, tmp_path: str, processed_path: str | None):
         try:
             if processed_path and os.path.exists(processed_path):

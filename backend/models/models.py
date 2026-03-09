@@ -90,3 +90,21 @@ class ResetPasswordRequest(BaseModel):
     
 class SessionRename(BaseModel):
     name: str
+
+# Added by Angelo: response for starting async custom upload job
+class UploadJobCreateResponse(BaseModel):
+    job_id: str
+    status: str
+    stage: str
+    progress_percent: int
+    message: str
+
+# Added by Angelo: response for polling async custom upload job status
+class UploadJobStatusResponse(BaseModel):
+    job_id: str
+    status: str
+    stage: str
+    progress_percent: int
+    message: str
+    error_message: Optional[str] = None
+    reference_passage_id: Optional[int] = None
