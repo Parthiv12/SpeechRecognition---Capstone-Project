@@ -370,3 +370,67 @@ class UserDeleteAccountService:
             return str(e)
         finally:
             release_conn(conn)
+
+# added by Angelo: service for forgot password flow (psycopg2 + FastMail)
+class ForgotPasswordService:
+    def __init__(self, email):
+        self.email = email
+
+    async def send_reset_email(self):
+        service = PasswordResetEmailService(self.email.lower().strip())
+        return await service.send_reset_email()
+
+
+class ResetPasswordService:
+    def __init__(self, token, new_password, pass2):
+        self.token = token
+        self.new_password = new_password
+        self.pass2 = pass2
+
+    def reset_password(self):
+        if self.new_password != self.pass2:
+            return "Passwords do not match"
+
+        password_error = _password_policy_error(self.new_password)
+        if password_error:
+            return password_error
+
+        conn = get_conn()
+        try:
+            payload = jwt.decode(
+                self.token,
+                os.environ["SECRET_KEY"],
+                algorithms=[os.environ["ALGORITHM"]],
+            )
+
+            if payload.get("type") != "password_reset":
+                return "Invalid reset token"
+
+            email = payload.get("sub")
+            if not email:
+                return "Invalid reset token"
+
+            new_hash = bcrypt.hashpw(
+                self.new_password.strip().encode("utf-8"),
+                bcrypt.gensalt()
+            ).decode("utf-8")
+
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    "UPDATE users SET pass = %s WHERE email = %s",
+                    (new_hash, email.lower().strip())
+                )
+
+                if cursor.rowcount != 1:
+                    conn.rollback()
+                    return "User not found"
+
+            conn.commit()
+            return 1
+
+        except Exception as e:
+            conn.rollback()
+            print("RESET PASSWORD ERROR:", repr(e))
+            return "Invalid or expired reset token"
+        finally:
+            release_conn(conn)

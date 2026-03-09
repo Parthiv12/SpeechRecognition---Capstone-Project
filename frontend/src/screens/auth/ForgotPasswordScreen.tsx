@@ -40,35 +40,41 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
   }, [email, isSubmitting]);
   
   const onSubmit = async () => {
-    //clear old status messages and trigger validation display
-    setEmailTouched(true);
-    setStatusMessage(null);
+  setEmailTouched(true);
+  setStatusMessage(null);
 
-    const emailFinal = email.trim().toLowerCase();
-    const err = validateEmail(emailFinal);
-    if (err) return;
+  const emailFinal = email.trim().toLowerCase();
+  const err = validateEmail(emailFinal);
+  if (err) return;
 
-    try {
-      setIsSubmitting(true);
-  
-      const API_URL = process.env.EXPO_PUBLIC_API_URL;
-      if (!API_URL) {
-        throw new Error("API URL not configured, double check your frontend/.env");
-      }
-      //replaced hard coded URL
-      await fetch(`${API_URL}/auth/forgot-password`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: emailFinal }),
-      });
+  try {
+    setIsSubmitting(true);
 
-      setStatusMessage("If an account exists for that email, you'll receive a reset link.");
-    } catch {
-      setStatusMessage("If an account exists for that email, you'll receive a reset link.");
-    } finally {
-      setIsSubmitting(false);
+    const API_URL = process.env.EXPO_PUBLIC_API_URL;
+    if (!API_URL) {
+      throw new Error("API URL not configured, double check your frontend/.env");
     }
-  };
+
+    const res = await fetch(`${API_URL}/auth/forgot_password`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: emailFinal }),
+    });
+
+    const text = await res.text();
+
+    if (!res.ok) {
+      throw new Error(text || "Failed to send reset email");
+    }
+
+    setStatusMessage("If an account exists for that email, you'll receive a reset link.");
+  } catch (err) {
+    console.log("Forgot password error:", err);
+    setStatusMessage("If an account exists for that email, you'll receive a reset link.");
+  } finally {
+    setIsSubmitting(false);
+  }
+};
 
   return (
     <KeyboardAvoidingView

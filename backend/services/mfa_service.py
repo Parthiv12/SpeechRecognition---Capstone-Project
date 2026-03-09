@@ -48,15 +48,17 @@ class MFAService:
                 f.write((transcript_text or "").strip() + "\n")
 
             #run align
+            mfa_exe = os.environ.get("MFA_EXE", "mfa")
+
             cmd = [
-                "mfa",
+                mfa_exe,
                 "align",
                 corpus_dir,
                 dict_path,
                 model_path,
                 out_dir,
-                "--clean", 
-                "--single_speaker", 
+                "--clean",
+                "--single_speaker",
             ]
             self._run_cmd(cmd, "MFA alignment failed.")
 

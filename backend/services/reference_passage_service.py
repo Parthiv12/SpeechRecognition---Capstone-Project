@@ -19,6 +19,7 @@ TITLE_MAX_CHARS = 40
 #toggle to turn MFA on or off during custom passage upload (for testing)
 RUN_MFA_ON_UPLOAD = True
 RUN_GOP_ON_UPLOAD = True
+
 class UploadCustomPassageService:
 
     def __init__(self, token: str, session_id: int, title: str, passage_text: str, audio_file: UploadFile):
@@ -92,7 +93,7 @@ class UploadCustomPassageService:
         processed_audio_url = None  
         passage_id = None  
         audio_id = None    
-   
+
         try:
             with conn.cursor() as cursor:
                 #Fetch the language code that was selected from the session setup
@@ -175,7 +176,7 @@ class UploadCustomPassageService:
                         (it.get("label") or "").strip()
                         for it in phones_tier.get("intervals", [])
                         if (it.get("label") or "").strip()
-                        ) or None
+                    ) or None
                     
                     #fail if there are no phones
                     if not phoneme_sequence:
@@ -187,8 +188,8 @@ class UploadCustomPassageService:
                         INSERT INTO reference_alignment
                         (reference_passage_id, phoneme_sequence, alignment_timestamps, model_used)
                         VALUES (%s, %s, %s::jsonb, %s)
-                        RETURNING id; 
-                        """, 
+                        RETURNING id;
+                        """,
                         (
                             passage_id,
                             phoneme_sequence,
@@ -233,7 +234,7 @@ class UploadCustomPassageService:
             return UploadCustomPassageResponse(
                 reference_passage_id=passage_id,
                 reference_audio_id=audio_id,
-                audio_url=processed_audio_url, 
+                audio_url=processed_audio_url,
             )
 
         except HTTPException:
@@ -256,6 +257,7 @@ class UploadCustomPassageService:
                     os.remove(tmp_abs_path)
             except Exception:
                 pass
+
     #clean up files if db fails after saving the audio
     def _cleanup_files(self, tmp_path: str, processed_path: str | None):
         try:
@@ -268,10 +270,8 @@ class UploadCustomPassageService:
                 os.remove(tmp_path)
         except Exception:
             pass
+
 #to help convert the alignment dictionary to json string
 def json_dumps(obj) -> str:
     import json
     return json.dumps(obj, ensure_ascii=False)
-
-
-
