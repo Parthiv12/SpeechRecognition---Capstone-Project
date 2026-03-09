@@ -31,14 +31,12 @@ export default function PassageDetailScreen({
           <View style={[
             styles.difficultyBadge,
             difficulty === "easy" && styles.difficultyEasy,
-            difficulty === "medium" && styles.difficultyMedium,
-            difficulty === "hard" && styles.difficultyHard,
+            difficulty === "challenging" && styles.difficultyChallenging,
           ]}>
             <Text style={[
               styles.badgeText,
               difficulty === "easy" && styles.difficultyEasyText,
-              difficulty === "medium" && styles.difficultyMediumText,
-              difficulty === "hard" && styles.difficultyHardText,
+              difficulty === "challenging" && styles.difficultyChallengingText,
             ]}>
               {difficulty}
             </Text>
@@ -115,10 +113,7 @@ const styles = StyleSheet.create({
   difficultyEasy: {
     backgroundColor: "#d4edda",
   },
-  difficultyMedium: {
-    backgroundColor: "#fff3cd",
-  },
-  difficultyHard: {
+  difficultyChallenging: {
     backgroundColor: "#f8d7da",
   },
   badgeText: {
@@ -129,10 +124,7 @@ const styles = StyleSheet.create({
   difficultyEasyText: {
     color: "#155724",
   },
-  difficultyMediumText: {
-    color: "#856404",
-  },
-  difficultyHardText: {
+  difficultyChallengingText: {
     color: "#721c24",
   },
   contentSection: {

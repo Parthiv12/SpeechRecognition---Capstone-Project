@@ -31,11 +31,6 @@ function formatDateLabel(d: Date) {
 const LANG_OPTIONS = [
   { label: "English", code: "EN" },
   { label: "Spanish", code: "ES" },
-  { label: "Arabic", code: "AR" },
-  { label: "Chinese", code: "ZH" },
-  { label: "French", code: "FR" },
-  { label: "German", code: "DE" },
-  { label: "Japanese", code: "JA" },
 ];
 
 export default function NewSessionSetupScreen({ navigation }: Props) {

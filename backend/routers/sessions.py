@@ -1,7 +1,8 @@
 #file made by Sarah
+from backend.security import get_current_user
 from backend.services.session_service import *
 from backend.models.models import *
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 
 router = APIRouter()
@@ -12,3 +13,37 @@ oauth2 = OAuth2PasswordBearer(tokenUrl="auth/login")
 def create_session(session: CreateSession, token: str = Depends(oauth2)):
     service = CreateSessionService(token, session)
     return service.create_session()
+
+# Added by Angelo: returns current user's session history for dashboard
+@router.get("/sessions/history")
+def get_session_history(current_user=Depends(get_current_user)):
+    services = SessionHistoryService(current_user)
+    return services.get_history()
+
+# Added by Angelo: rename an existing session
+@router.patch("/sessions/{session_id}")
+def rename_session(session_id: int, payload: SessionRename, current_user=Depends(get_current_user)):
+    services = SessionRenameService(current_user, session_id, payload)
+    result = services.rename()
+
+    if result != 1:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=result
+        )
+
+    return {"message": "Session updated successfully"}
+
+# Added by Angelo: delete a session and related attempts/results
+@router.delete("/sessions/{session_id}")
+def delete_session(session_id: int, current_user=Depends(get_current_user)):
+    services = SessionDeleteService(current_user, session_id)
+    result = services.delete()
+
+    if result != 1:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=result
+        )
+
+    return {"message": "Session deleted successfully"}

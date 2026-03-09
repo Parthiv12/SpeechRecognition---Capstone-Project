@@ -144,23 +144,33 @@ class CurrentUserService:
     def get_current_user(self):
         return self.__current_user()
 
+class CurrentUserService:
+    def __init__(self, token):
+        self.__token = token
+
+    def get_current_user(self):
+        return self.__current_user()
+
     def __current_user(self):
-        
-        payload = jwt.decode(self.__token, os.environ['SECRET_KEY'], algorithms=[os.environ['ALGORITHM']])
-        id: str = payload.get("sub")
-        if id is None:
+        payload = jwt.decode(
+            self.__token,
+            os.environ['SECRET_KEY'],
+            algorithms=[os.environ['ALGORITHM']]
+        )
+        user_id = payload.get("sub")
+        if user_id is None:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="User not found"
             )
-        #Call from redis eventually
+
         conn = get_conn()
         try:
             with conn.cursor() as cursor:
                 #This is used to get the users first name and email to return to the front end after a user logs in for the settings page (by Angelo)
                 cursor.execute(
-                    "SELECT first_name, email FROM users WHERE id = %s", 
-                    (id,)
+                    "SELECT first_name, email FROM users WHERE id = %s",
+                    (user_id,)
                 )
                 row = cursor.fetchone()
                 if not row:
@@ -169,11 +179,11 @@ class CurrentUserService:
                         detail="User not found"
                     )
                 first_name, email = row
-                return GetUser(name=first_name, email=email)
+                return GetUser(id=int(user_id), name=first_name, email=email)
         except Exception:
-            raise HTTPException( 
+            raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Not authenticated"    
+                detail="Not authenticated"
             )
         finally:
             release_conn(conn)

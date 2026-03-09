@@ -79,7 +79,7 @@ export type AuthStackParams = {
     passageId: string;
     title: string;
     languageCode: string;
-    difficulty: "easy" | "medium" | "hard";
+    difficulty: "easy" | "challenging";
     excerpt: string;
     fullText: string;
   };
