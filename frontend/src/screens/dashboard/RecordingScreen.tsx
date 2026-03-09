@@ -48,7 +48,8 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         avgScorePercent = 0,
         score = [],
         sessionId = 0,
-        languageCode = "EN"
+        languageCode = "EN",
+        passageAccuracy
     } = route.params!;
 
     // Update parameter logic 
@@ -1045,6 +1046,22 @@ function makeStyles(t: Theme) {
           fontSize: 16,
           color: t.colors.textMuted,
           fontWeight: "600",
+      },
+      headerTitle: {
+          flex: 1,
+          fontSize: 18,
+          fontWeight: "700",
+          color: t.colors.text,
+          marginLeft: 12,
+      },
+      accuracyDisplay: {
+          fontSize: 16,
+          fontWeight: "700",
+          color: t.colors.primary,
+          paddingHorizontal: 12,
+          paddingVertical: 6,
+          backgroundColor: t.colors.surface2,
+          borderRadius: 8,
       },
 
   });

@@ -26,6 +26,7 @@ type Passage = {
   excerpt: string;
   reference_audio_uri?: string;
   fullText?: string;
+  accuracy?: number; // Only set if there are attempts for this passage
 };
 
 type DifficultyFilter = "all" | "easy" | "challenging";
@@ -104,10 +105,27 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
       avgScorePercent,
       passageCount: passageCount + 1,
       reference_passage_id: item.reference_passage_id,
+      passageAccuracy: item.accuracy,
     });
   };
 
   const EASY_THRESHOLD = 80;
+
+  const basePassages = useMemo(
+    () => [
+      {
+        id: "p1",
+        title: "The Gettysburg Address",
+        languageCode: "EN",
+        reference_passage_id: 2,
+        excerpt:
+          "Four score and seven years ago our fathers brought forth on this continent, a new nation, conceived in Liberty, and dedicated to the proposition that all men are created equal...",
+        fullText:
+          "Four score and seven years ago our fathers brought forth on this continent, a new nation, conceived in Liberty, and dedicated to the proposition that all men are created equal. Now we are engaged in a great civil war, testing whether that nation, or any nation so conceived and so dedicated, can long endure. We are met on a great battle-field of that war. We have come to dedicate a portion of that field, as a final resting place for those who here gave their lives that that nation might live. It is altogether fitting and proper that we should do this.",
+      },
+    ],
+    []
+  );
 
   const allPassages: Passage[] = useMemo(() => {
     const attemptsByTitle = passageAttemptList.reduce<Record<string, number[]>>(
@@ -123,11 +141,21 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
 
     return passagesFromApi.map((passage) => {
       const scoresForPassage = attemptsByTitle[passage.title] ?? [];
-      const performanceScore =
-        scoresForPassage.length > 0
-          ? scoresForPassage.reduce((sum, value) => sum + value, 0) /
-            scoresForPassage.length
-          : avgScorePercent;
+      const hasAttempts = scoresForPassage.length > 0;
+      
+      let difficulty: "easy" | "challenging";
+      let accuracy: number | undefined;
+      
+      if (hasAttempts) {
+        const performanceScore = 
+          scoresForPassage.reduce((sum, value) => sum + value, 0) / scoresForPassage.length;
+        accuracy = Math.round(performanceScore);
+        difficulty = performanceScore >= EASY_THRESHOLD ? "easy" : "challenging";
+      } else {
+        // Default new passages to "challenging"
+        difficulty = "challenging";
+        accuracy = undefined;
+      }
 
       return {
         id: passage.reference_passage_id,
@@ -137,8 +165,8 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
         excerpt: passage.passage_text,
         fullText: passage.passage_text,
         reference_audio_uri: passage.audio_url || "",
-        difficulty:
-          performanceScore >= EASY_THRESHOLD ? "easy" : "challenging",
+        difficulty,
+        accuracy,
       };
     });
   }, [avgScorePercent, passageAttemptList, passagesFromApi]);
