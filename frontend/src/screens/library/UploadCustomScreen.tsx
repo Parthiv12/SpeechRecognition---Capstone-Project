@@ -132,7 +132,7 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
         headers: {
           Authorization: `Bearer ${token}`,
           "Content-Type": "multipart/form-data",
-          timeout: 120000,  //added a timeout after 2 mins, to allow the processing and mfa mechanisms time to work
+           timeout: 120000,  //added a timeout after 2 mins, to allow the processing and mfa mechanisms time to work
         },
       });
 

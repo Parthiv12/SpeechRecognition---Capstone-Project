@@ -11,7 +11,7 @@ export default {
     "android": {
       "package": "com.anonymous.speechmatch"
     },
-
+    
     "ios": {
       bundleIdentifier: "com.anonymous.speechmatch",
       //change to infoPlist if ios crashes when asking for microphone permission in the future

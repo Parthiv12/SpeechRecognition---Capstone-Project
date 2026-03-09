@@ -9,6 +9,7 @@ import uuid
 #import tempfile 
 from backend.services.audio_preprocess_service import AudioPreprocessService
 from backend.services.mfa_service import MFAService
+from backend.services.gop_service import GOPService
 
 ALLOWED_EXTENSIONS = {".wav", ".mp3", ".m4a", ".aac"}
 MAX_BYTES = 10 * 1024 * 1024  
@@ -17,6 +18,7 @@ TITLE_MAX_CHARS = 40
 
 #toggle to turn MFA on or off during custom passage upload (for testing)
 RUN_MFA_ON_UPLOAD = True
+RUN_GOP_ON_UPLOAD = True
 
 class UploadCustomPassageService:
 
@@ -91,7 +93,7 @@ class UploadCustomPassageService:
         processed_audio_url = None  
         passage_id = None  
         audio_id = None    
-        
+
         try:
             with conn.cursor() as cursor:
                 #Fetch the language code that was selected from the session setup
@@ -111,7 +113,7 @@ class UploadCustomPassageService:
                 if not language_code:
                     raise HTTPException(status_code=400, detail="Session language is missing")
 
-                                #preprocess the temp audio and save it as the reference audio
+                #preprocess the temp audio and save it as the reference audio
                 uploads_dir = os.path.join("backend", "uploads", "reference_audio")
                 os.makedirs(uploads_dir, exist_ok=True)
 
@@ -174,7 +176,7 @@ class UploadCustomPassageService:
                         (it.get("label") or "").strip()
                         for it in phones_tier.get("intervals", [])
                         if (it.get("label") or "").strip()
-                        ) or None
+                    ) or None
                     
                     #fail if there are no phones
                     if not phoneme_sequence:
@@ -185,13 +187,45 @@ class UploadCustomPassageService:
                         """
                         INSERT INTO reference_alignment
                         (reference_passage_id, phoneme_sequence, alignment_timestamps, model_used)
-                        VALUES (%s, %s, %s::jsonb, %s);
+                        VALUES (%s, %s, %s::jsonb, %s)
+                        RETURNING id;
                         """,
                         (
                             passage_id,
                             phoneme_sequence,
                             json_dumps(alignment_json),
                             f"MFA-{language_code}",
+                        )
+                    )
+                    reference_alignment_id = cursor.fetchone()[0]
+
+            if RUN_MFA_ON_UPLOAD and RUN_GOP_ON_UPLOAD:
+                gop = GOPService(language_code=language_code)
+                gop_result = gop.extract_gop_features(
+                    audio_wav_path=processed_abs_path,
+                    alignment_json=alignment_json,
+                )
+
+                with conn.cursor() as cursor:
+                    cursor.execute(
+                        """
+                        INSERT INTO reference_gop
+                        (reference_passage_id, reference_alignment_id, gop_scores_jsonb, feature_matrix_jsonb, kaldi_model_used)
+                        VALUES (%s, %s, %s::jsonb, %s::jsonb, %s)
+                        ON CONFLICT (reference_passage_id)
+                        DO UPDATE SET
+                            reference_alignment_id = EXCLUDED.reference_alignment_id,
+                            gop_scores_jsonb = EXCLUDED.gop_scores_jsonb,
+                            feature_matrix_jsonb = EXCLUDED.feature_matrix_jsonb,
+                            kaldi_model_used = EXCLUDED.kaldi_model_used,
+                            created_at = CURRENT_TIMESTAMP;
+                        """,
+                        (
+                            passage_id,
+                            reference_alignment_id,
+                            json_dumps(gop_result["gop_scores"]),
+                            json_dumps(gop_result["feature_matrix"]),
+                            gop_result["kaldi_model_used"],
                         )
                     )
 
@@ -223,6 +257,7 @@ class UploadCustomPassageService:
                     os.remove(tmp_abs_path)
             except Exception:
                 pass
+
     #clean up files if db fails after saving the audio
     def _cleanup_files(self, tmp_path: str, processed_path: str | None):
         try:
@@ -235,9 +270,8 @@ class UploadCustomPassageService:
                 os.remove(tmp_path)
         except Exception:
             pass
+
 #to help convert the alignment dictionary to json string
 def json_dumps(obj) -> str:
     import json
     return json.dumps(obj, ensure_ascii=False)
-
-
