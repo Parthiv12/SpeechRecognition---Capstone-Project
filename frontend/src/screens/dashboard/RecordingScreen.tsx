@@ -1,10 +1,10 @@
 //Entire page is implemented by Ariq Chowdhury
 
-import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { View, Text, ScrollView, StyleSheet, Pressable, Animated, Modal, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from "react-native-safe-area-context";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { AuthStackParams, WordStatus } from '../../navigation/types';
+import { AuthStackParams } from '../../navigation/types';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PracticeSession } from '../../navigation/types';
@@ -19,11 +19,19 @@ import {
     AudioModule,
     RecordingPresets,
     setAudioModeAsync,
-    useAudioRecorderState
+    useAudioRecorderState,
+    useAudioPlayer
 } from 'expo-audio';
 import { Audio } from 'expo-av';
 
+// progress bar 
+import { AnimatedCircularProgress } from 'react-native-circular-progress';
+import { BlurView } from 'expo-blur';
 
+
+
+import type { Theme } from "../../theme/theme";
+import { useTheme } from "../../theme/useTheme";
 
 type NavigationProp = NativeStackScreenProps<
     AuthStackParams,
@@ -37,7 +45,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
     const { 
         title = "Testing title param", 
         text = "Testing passage text param", 
-        reference_audio_uri = "Testing audio uri",
+        reference_audio_uri = "",
         reference_passage_id = 0,
         durationMs = 0, 
         dateLabel = "", 
@@ -48,7 +56,8 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         languageCode = "EN"
     } = route.params!;
 
-    // Update parameter logic 
+    const [doneEvaluation, setDoneEvaluation] = useState(false);
+
 
     //Session detail info needed
     const [avgScore, setAvgScore] = useState(0);
@@ -237,13 +246,15 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
           }
     }
 
-
+    const [spokenC, setSpokenC] = useState(0);
+    let spokenIndex = 0;
     const socketRef = useRef<WebSocket | null>(null);
     useEffect(() => {
         console.log("Title: ", title);
         console.log("Text: ", text);
         console.log("reference uri: ", reference_audio_uri);
         console.log("durationms: ", durationMs);
+        console.log("reference_passage_id: ", reference_passage_id);
         console.log("Date: ", dateLabel);
         console.log("Passage c: ", passageCount);
         console.log("avgScore: ", avgScorePercent);
@@ -275,6 +286,41 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                 console.log("WebSocket closed");
             };
 
+            socket.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                if (data.result) {
+                    console.log("Result captured: ", data.result);
+
+                } else if (data.partial) {
+                    const partial = data.partial;
+                    // console.log("VOSK:  ", partial);
+                    const split_words = partial.split(" ");
+                    console.log("Split words: ", split_words);
+                    
+                    console.log("last split: ", split_words[split_words.length - 1]);
+                    if (split_words[split_words.length - 1] == words[spokenIndex] || split_words[split_words.length - 1] == "for") {
+                        console.log("Word match");
+                        console.log("Spoken index: ", spokenIndex);
+                        setWordStatus((prev) => {
+                            const copy = [...prev];
+                            console.log("COPY: ", copy);
+                            console.log("WORD: ", words[spokenIndex]);
+                            copy[spokenIndex] = "active";
+                            console.log("copy 0 : ", copy[spokenIndex]);
+                            return copy;
+
+                        });
+                        spokenIndex++;
+                    }
+                       
+                    
+
+                }
+                
+                
+                
+            };
+
             socketRef.current = socket;
 
             LiveAudioStream.init({
@@ -285,35 +331,31 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                 audioSource: 6          
             });
     
-            LiveAudioStream.on("data", (data) => {
-                const buffer = Buffer.from(data, "base64");
-            
-                if (
-                  socketRef.current &&
-                  socketRef.current.readyState === WebSocket.OPEN
-                ) {
-                  socketRef.current.send(buffer);
-                }
-              });
-            
-            return () => {
-                LiveAudioStream.stop();
-                socket.close();
-            };
         };
         wsConnect();
         
-        // const sendData = LiveAudioStream.on("data", (data) => {
-        //     const buffer = Buffer.from(data, "base64");
-        //     const view = new Int16Array(buffer.buffer);
-        //     console.log("First sample:", view[0]);
-        // });
-
-        // return () => {
-        //     LiveAudioStream.stop();
-        // };
+        LiveAudioStream.on("data", (data) => {
+            const buffer = Buffer.from(data, "base64");
+        
+            if (
+              socketRef.current &&
+              socketRef.current.readyState === WebSocket.OPEN
+            ) {
+              socketRef.current.send(buffer);
+            }
+        });
+        return () => {
+            
+            if (socketRef.current) {
+                socketRef.current.close();
+            }
+            socketRef.current = null;
+        };
+        
     }, []);
 
+    const t = useTheme();
+    const styles = useMemo(() => makeStyles(t), [t]);
 
     const [sound, setSound] = useState<Audio.Sound | null>(null);
     const [duration, setDuration] = useState(0);
@@ -380,6 +422,56 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         return "correct";
     }
 
+    const errorEvaluation = async (uri: string) => {
+        const formData = new FormData();
+
+        if (!API_URL) {
+            throw new Error("API URL not configured, double check your frontend/.env");
+        }
+        const token = await SecureStore.getItemAsync(ACCESS_TOKEN);
+        if (!token) {
+            console.log("token issue: ");
+        }
+        console.log("inside evaluation");
+        
+
+        formData.append("audio", {
+            uri: uri,
+            type: "audio/m4a",
+            name: "user_recording.m4a",
+        } as any);
+
+        formData.append("language_code", languageCode);
+        formData.append("passage_text", text);
+        formData.append("session_id", String(sessionId));
+        formData.append("reference_passage_id", String(reference_passage_id));
+
+
+        const evaluation = await fetch(`${API_URL}/evaluate`, {
+            method: "POST",
+            body: formData, 
+            headers: {
+                "Content-Type": "multipart/form-data", Authorization: `Bearer ${token}`
+            }
+        });
+        
+
+        if (!evaluation.ok) {
+            if (evaluation.status === 400) {
+                console.log("status 400 in error evaluation");
+            }
+            const errText = await evaluation.text();
+            throw new Error(errText || "insertion fail");
+        }
+        setDoneEvaluation(true);
+    
+        const data = await evaluation.json();
+        console.log("error data: ", data);
+        return;
+
+    }
+    
+
     
     // Lets user record their attempt
     const handleRecord = async () => {
@@ -387,7 +479,11 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
             setRecording(false);
             stopAssess();
             await audioRecorder.stop();
-            LiveAudioStream.stop();
+
+            // Vosk
+            // LiveAudioStream.stop();
+
+
             console.log("Stop recording");
             const uri = audioRecorder.uri;
             if (!uri) return;
@@ -398,14 +494,17 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
             setUserAudioUri(uri);
             await loadAudio(uri);
             setIsFinished(true);
+            setDoneEvaluation(false);
+            await errorEvaluation(uri);
             setCurrentWord(null);
         } else {
             await audioRecorder.prepareToRecordAsync();
             setRecording(true);
             audioRecorder.record();
-            LiveAudioStream.start();
-            console.log("Start recording");
-            assessWords();
+            //For vosk word highlighting
+
+            // LiveAudioStream.start();
+            // assessWords();
         }
     };
 
@@ -514,8 +613,22 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
 
     // Plays reference audio
     const handlePlayAudio = async () => {
-        if (isPlaying) return;
+        if (isPlaying || !reference_audio_uri) return;
         setIsPlaying(true);
+        
+        const uri =  `${API_URL}/uploads/reference_audio/${reference_audio_uri}`
+        const { sound } = await Audio.Sound.createAsync({ uri: uri });
+        const status = await sound.getStatusAsync();
+        
+        
+        sound.setOnPlaybackStatusUpdate((status) => {
+            if (status.isLoaded && status.didJustFinish) {
+                setIsPlaying(false);
+            }
+        });
+        await sound.playAsync();
+        
+
     }
 
     // Termination of assessing words
@@ -527,37 +640,37 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
     }
 
     // Function to assess each word read by user
-    const assessWords = () => {
-        setCurrentWord(0);
-        let index = 0;
-        setWordStatus((prev) => {
-            const copy = [...prev];
-            copy[0] = "active";
-            return copy;
-        });
-        intervalRef.current = setInterval(() => {
-            setWordStatus((prev) => {
-                const copy = [...prev];
+    // const assessWords = () => {
+    //     setCurrentWord(0);
+    //     let index = 0;
+    //     setWordStatus((prev) => {
+    //         const copy = [...prev];
+    //         copy[0] = "active";
+    //         return copy;
+    //     });
+    //     intervalRef.current = setInterval(() => {
+    //         setWordStatus((prev) => {
+    //             const copy = [...prev];
             
-            if (index >= 0) {
-                copy[index] = randStatus();
-            }
-            index += 1;
-            setCurrentWord(index);
+    //         if (index >= 0) {
+    //             copy[index] = randStatus();
+    //         }
+    //         index += 1;
+    //         setCurrentWord(index);
 
-            if (index < copy.length) {
-                copy[index] = "active";
-            } else {
-                stopAssess();
-            }
+    //         if (index < copy.length) {
+    //             copy[index] = "active";
+    //         } else {
+    //             stopAssess();
+    //         }
 
-            return copy;
-        });
-            if (index >= words.length - 1) {
-                stopAssess();
-            }
-        }, 400);
-    };
+    //         return copy;
+    //     });
+    //         if (index >= words.length - 1) {
+    //             stopAssess();
+    //         }
+    //     }, 400);
+    // };
 
     // Screen state when this screen is first loaded in
     const initialScreen = {
@@ -598,17 +711,6 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
     return (
         <>
         <View style={{ flex: 1}}>
-            <View style={[styles.header, {paddingTop: insets.top}]}>
-                {/* Allows user to go back */}
-                <Pressable
-                style={styles.backButton}
-                onPress={handleGoBack}
-                >
-                    <Text style={styles.backButtonText}>←</Text>
-                </Pressable>
-                {/* Title */}
-                <Text style={styles.title}>{title}</Text>
-            </View>
             <SafeAreaView style={styles.container} edges={[]}>
                 <View style={styles.scrollFix}>
                     <ScrollView
@@ -630,7 +732,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                                 </Text>
                             ))}
                         </View>
-                        {isFinished && (
+                        {isFinished && doneEvaluation && (
                             <>
                             {/* User Score */}
                             <View style={styles.resultBody}>
@@ -663,6 +765,18 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                                 </View>
                             </View>
                             </>)}
+                            { isFinished && !doneEvaluation && (
+                            <>
+                            <Modal transparent animationType="fade">
+                                <BlurView intensity={40} style={styles.overlay}>
+                                    <View style={styles.evaluationView}>
+                                        <ActivityIndicator size="large" color={t.colors.primary} />
+                                    
+                                        <Text style={{marginTop: 15, fontSize: 16}}>Evaluating...</Text>
+                                    </View>  
+                                </BlurView>
+                            </Modal>
+                            </>)}
                         </ScrollView>
                     </View>
                 </SafeAreaView>
@@ -674,7 +788,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                             style={styles.deleteAudio}
                             onPress={deleteAudioAlert}
                             >
-                                <MaterialIcons name='delete' size={16} color={"#e90f0f"} />
+                                <MaterialIcons name='delete' size={16} color={t.colors.danger} />
                             </Pressable>
                            {/* Static  audio waveform, shows user audio */}
                             <View style={styles.waveForm}>
@@ -735,7 +849,8 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
             {!isFinished && (
                 <View style={[styles.footer, {paddingTop: insets.bottom}]}>
                     {/* Reference Audio Button */}
-                    <Pressable
+                    {!isPlaying && (
+                       <Pressable
                     style={styles.backButton}
                     onPress={handlePlayAudio}
                     disabled={isPlaying}
@@ -743,7 +858,20 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                         <Text style={styles.playAudio}>
                             ▶  Play Reference Audio
                         </Text>
-                    </Pressable>
+                    </Pressable> 
+                    )}
+                    { isPlaying && (
+                           <Pressable
+                           style={[styles.backButton, { width: 360}]}
+                           onPress={handlePlayAudio}
+                           disabled={isPlaying}
+                           >
+                               <Text style={styles.playAudio}>
+                                    Playing Reference Audio
+                               </Text>
+                           </Pressable>
+                    )}
+                    
                     {/* 2 state button, either a user has the option to record or stop recording */}
                     <Pressable
                     style={recording ? styles.stopRecordAudio : styles.recordAudio}
@@ -763,277 +891,308 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
 
 
 // Stlying
-const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-        backgroundColor: "#f5f5f5",
-        justifyContent: "flex-start",
-        padding: 16
-    },
-    scroll: {
-        flex: 1
-    },
-    scrollFix: {
-        flex: 1
-    },
-    scrollContent: {
-        paddingBottom: 1
-    },
-    tryAnother: {
-        paddingVertical: 18,
+function makeStyles(t: Theme) {
+  return StyleSheet.create({
+      container: {
+          flex: 1,
+          backgroundColor: t.colors.surface2,
+          justifyContent: "flex-start",
+          padding: 16
+      },
+      overlay: {
         flex: 1,
         justifyContent: "center",
         alignItems: "center"
-        // width: "100%"
-    },
-    deleteAudio: {
-       width: 47,
-       height: 47,
-       backgroundColor: "#FFEAEA",
-       borderRadius: 16,
-       marginRight: 12,
-       padding: 4,
-       alignItems: "center",
-       justifyContent: "center",
-
-    },
-    waveForm: {
-        flex: 1,                 
-        flexDirection: "row",
+      },
+      evaluationView: {
+        backgroundColor: "white",
         alignItems: "center",
-        paddingVertical: 12,
-        paddingHorizontal: 14,
-        borderRadius: 14,
-    },
-    audioTime: {
-        marginTop: 50,
-        marginRight: 230,
-        fontSize: 10,
-        color: "#065cdc"
-    },
-    playButton: {
-        width: 34,
-        height: 34,
-        borderRadius: 17,
-        backgroundColor: "#065cdc",
-        justifyContent: "center",
-        alignItems: "center",
-    },
-    waveContainer: {
-        flexDirection: "row",
-        alignItems: "flex-end",
-        flex: 1,
-        marginLeft: 12,
-    },
-
-    waveBar: {
-        width: 3,
-        backgroundColor: "#507fc4",
-        marginHorizontal: 2,
-        borderRadius: 2,
-    },
-
-    playUserAudio: {
-        width: "80%",
-        paddingHorizontal: 6
-    },
-    tryAnotherText: {
-        backgroundColor: "#065cdc",
-        padding: 16,
+        padding: 40,
         borderRadius: 12,
-        color: "#fff"
-    },
-    endSession: {
-        backgroundColor: "#585858",
-        marginRight: 8,
-        marginTop: 17,
-        marginBottom: 17,
-        borderRadius: 12,
-        justifyContent: "center",
-        alignItems: "center",
-        flex: 1,
-    },
-    endSessionText: {
-        color: "#fff"
-    },
-    errorTitle: {
-        fontSize: 18,
-        fontWeight: "600",
-        marginBottom: 6
-    },
-    errorBreakdown: {
-        marginTop: 12,
-        backgroundColor: "#fff",
-        padding: 16,
-        borderRadius: 12
-    },
-    grid: {
-        flexDirection: "row",
-        flexWrap: "wrap",
-        justifyContent: "space-between",
-        gap: 12
-    },
-    stats: {
-        width: "48%",
-        borderRadius: 14,
-        padding: 16
-    },
-    label: {
-        fontSize: 14,
-        marginBottom: 6
-    },
-    correct: {
-        backgroundColor: "#ECFDF3"
-    },
-    mispronounced: {
-        backgroundColor: "#FEF2F2"
-    },
-    skipped: {
-        backgroundColor: "#FFF7ED"
-    },
-    timing: {
-        backgroundColor: "#FEFCE8"
-    },
-    footerButtons: {
-        width: "48%"
-    },
-    resultBody: {
-        marginTop: 12,
-        flexDirection: "column",
-        backgroundColor: "#065cdc",
-        borderRadius: 12,
-        padding: 12,
-        alignItems: "center"
-    },
-    valueCorrect: {
-        fontSize: 22,
-        fontWeight: "700",
-        color: "#16A34A",
-    },
-    valueRed: {
-        fontSize: 22,
-        fontWeight: "700",
-        color: "#DC2626",
-    },
-    valueOrange: {
-        fontSize: 22,
-        fontWeight: "700",
-        color: "#EA580C",
-    },
-    valueYellow: {
-        fontSize: 22,
-        fontWeight: "700",
-        color: "#CA8A04",
-    },
-    resultHead: {
-        fontSize: 24,
-        color: "#fff"
-    },
-    resultText: {
-        color: "#fff",
-        fontSize: 12
-    },
-    playAudio: {
-        backgroundColor: "#f5f5f5",
-        padding: 12,
-        borderRadius: 12,
-        paddingHorizontal: 70,
-        marginBottom: 12,
-        fontSize: 18
-    },
-    stopRecordAudio: {
-        backgroundColor: "#585858",
-        padding: 12,
-        paddingTop: 16,
-        paddingBottom: 16,
-        marginBottom: 4,
-        borderRadius: 12,
-        paddingHorizontal: 100,
-        paddingVertical: 8,
-    },
-    wordActive: {
-        backgroundColor: "#fff59d", 
-    },
-    wordCorrect: {
-        backgroundColor: "#c8e6c9", 
-    },
-    wordPartial: {
-        backgroundColor: "#ffe0b2", 
-    },
-    wordIncorrect: {
-        backgroundColor: "#ffcdd2", 
-    },
-    recordText: {
-        color: "#fff",
-        fontSize: 17,
-    },
-    recordAudio: {
-        backgroundColor: "#f70707",
-        paddingVertical: 8,
-        marginBottom: 4,
-        padding: 12,
-        borderRadius: 12,
-        paddingHorizontal: 84
-    },
-    passage: {
-        borderRadius: 12,
-        flexDirection: "row",
-        flexWrap: "wrap",
-        backgroundColor: "#fff",
-        padding: 16,
-        overflow: "hidden"
-    },
-    word: {
+        paddingVertical: 30,
+        marginTop: 5
+      },
+      scroll: {
+          flex: 1
+      },
+      scrollFix: {
+          flex: 1
+      },
+      scrollContent: {
+          paddingBottom: 1
+      },
+      tryAnother: {
+          paddingVertical: 18,
+          flex: 1,
+          justifyContent: "center",
+          alignItems: "center"
+          // width: "100%"
+      },
+      deleteAudio: {
+        width: 47,
+        height: 47,
+        backgroundColor: "rgba(210,75,75,0.12)",
+        borderRadius: 16,
         marginRight: 12,
-        fontSize: 16,
-        lineHeight: 30,
-        borderRadius: 6,
         padding: 4,
-        marginBottom: 8
-    },
-    header: {
-        flexDirection: "row",
         alignItems: "center",
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-        backgroundColor: "#fff",
-        borderBottomWidth: 1,
-        borderBottomColor: "#eee",
-    },
-    footer: {
-        backgroundColor: "#fff",
-        paddingBottom: 20,
-        flexDirection: "column",
-        alignItems: "center"
-    },
-    footerRow1: {
-        flexDirection: "row",
-        alignItems: "center",
-        paddingLeft: 12,
-        marginBottom: -20,
-        marginTop: -30
-    },
-    footerRow: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        marginBottom: 30,
-        paddingLeft: 12
-    },
-    title: {
-        flex: 1,
-        textAlign: "center",
-        fontSize: 16,
-        fontWeight: "600",
-        paddingHorizontal: 18
-    },
-    backButton: {
-        paddingVertical: 8,
-    },
-    backButtonText: {
-        fontSize: 16,
-        color: "#585858",
-        fontWeight: "600",
-    },
+        justifyContent: "center",
+      },
+      waveForm: {
+          flex: 1,                 
+          flexDirection: "row",
+          alignItems: "center",
+          paddingVertical: 12,
+          paddingHorizontal: 14,
+          borderRadius: 14,
+          backgroundColor: t.colors.surface,
+          borderWidth: 1,
+          borderColor: t.colors.border,
+      },
+      audioTime: {
+          marginTop: 50,
+          marginRight: 230,
+          fontSize: 10,
+          color: t.colors.primary
+      },
+      playButton: {
+          width: 34,
+          height: 34,
+          borderRadius: 17,
+          backgroundColor: t.colors.primary,
+          justifyContent: "center",
+          alignItems: "center",
+      },
+      waveContainer: {
+          flexDirection: "row",
+          alignItems: "flex-end",
+          flex: 1,
+          marginLeft: 12,
+      },
 
-});
+      waveBar: {
+          width: 3,
+          backgroundColor: t.colors.primary,
+          marginHorizontal: 2,
+          borderRadius: 2,
+      },
 
+      playUserAudio: {
+          width: "80%",
+          paddingHorizontal: 6
+      },
+      tryAnotherText: {
+          backgroundColor: t.colors.primary,
+          padding: 16,
+          borderRadius: 12,
+          color: "#fff"
+      },
+      endSession: {
+          backgroundColor: t.colors.textMuted,
+          marginRight: 8,
+          marginTop: 17,
+          marginBottom: 17,
+          borderRadius: 12,
+          justifyContent: "center",
+          alignItems: "center",
+          flex: 1,
+      },
+      endSessionText: {
+          color: "#fff"
+      },
+      errorTitle: {
+          fontSize: 18,
+          fontWeight: "600",
+          marginBottom: 6,
+          color: t.colors.text,
+      },
+      errorBreakdown: {
+          marginTop: 12,
+          backgroundColor: t.colors.surface,
+          padding: 16,
+          borderRadius: 12,
+          borderWidth: 1,
+          borderColor: t.colors.border,
+      },
+      grid: {
+          flexDirection: "row",
+          flexWrap: "wrap",
+          justifyContent: "space-between",
+          gap: 12
+      },
+      stats: {
+          width: "48%",
+          borderRadius: 14,
+          padding: 16
+      },
+      label: {
+          fontSize: 14,
+          marginBottom: 6,
+          color: t.colors.textMuted,
+          fontWeight: "700",
+      },
+      correct: {
+          backgroundColor: "rgba(46,125,50,0.12)"
+      },
+      mispronounced: {
+          backgroundColor: "rgba(210,75,75,0.12)"
+      },
+      skipped: {
+          backgroundColor: "rgba(216,107,0,0.12)"
+      },
+      timing: {
+          backgroundColor: "rgba(176,137,0,0.14)"
+      },
+      footerButtons: {
+          width: "48%"
+      },
+      resultBody: {
+          marginTop: 12,
+          flexDirection: "column",
+          backgroundColor: t.colors.primary,
+          borderRadius: 12,
+          padding: 12,
+          alignItems: "center"
+      },
+      valueCorrect: {
+          fontSize: 22,
+          fontWeight: "700",
+          color: t.colors.success,
+      },
+      valueRed: {
+          fontSize: 22,
+          fontWeight: "700",
+          color: t.colors.danger,
+      },
+      valueOrange: {
+          fontSize: 22,
+          fontWeight: "700",
+          color: t.colors.warning,
+      },
+      valueYellow: {
+          fontSize: 22,
+          fontWeight: "700",
+          color: t.colors.warning,
+      },
+      resultHead: {
+          fontSize: 24,
+          color: "#fff"
+      },
+      resultText: {
+          color: "#fff",
+          fontSize: 12,
+          fontWeight: "700",
+      },
+      playAudio: {
+          backgroundColor: t.colors.surface2,
+          padding: 12,
+          borderRadius: 12,
+          paddingHorizontal: 70,
+          marginBottom: 12,
+          fontSize: 18,
+          color: t.colors.primary,
+          fontWeight: "800",
+      },
+      stopRecordAudio: {
+          backgroundColor: t.colors.textMuted,
+          padding: 12,
+          paddingTop: 16,
+          paddingBottom: 16,
+          marginBottom: 4,
+          borderRadius: 12,
+          paddingHorizontal: 100,
+          paddingVertical: 8,
+      },
+      wordActive: {
+          backgroundColor: "rgba(176,137,0,0.20)", 
+      },
+      wordCorrect: {
+          backgroundColor: "rgba(46,125,50,0.18)", 
+      },
+      wordPartial: {
+          backgroundColor: "rgba(216,107,0,0.18)", 
+      },
+      wordIncorrect: {
+          backgroundColor: "rgba(210,75,75,0.18)", 
+      },
+      recordText: {
+          color: "#fff",
+          fontSize: 17,
+          fontWeight: "800",
+      },
+      recordAudio: {
+          backgroundColor: t.colors.danger,
+          paddingVertical: 8,
+          marginBottom: 4,
+          padding: 12,
+          borderRadius: 12,
+          paddingHorizontal: 84
+      },
+      passage: {
+          borderRadius: 12,
+          flexDirection: "row",
+          flexWrap: "wrap",
+          backgroundColor: t.colors.surface,
+          padding: 16,
+          overflow: "hidden",
+          borderWidth: 1,
+          borderColor: t.colors.border,
+      },
+      word: {
+          marginRight: 12,
+          fontSize: 16,
+          lineHeight: 30,
+          borderRadius: 6,
+          padding: 4,
+          marginBottom: 8,
+          color: t.colors.text,
+      },
+      header: {
+          flexDirection: "row",
+          alignItems: "center",
+          paddingHorizontal: 16,
+          paddingVertical: 12,
+          backgroundColor: t.colors.surface,
+          borderBottomWidth: 1,
+          borderBottomColor: t.colors.border,
+      },
+      footer: {
+          backgroundColor: t.colors.surface,
+          paddingBottom: 20,
+          flexDirection: "column",
+          alignItems: "center",
+          borderTopWidth: 1,
+          borderTopColor: t.colors.border,
+      },
+      footerRow1: {
+          flexDirection: "row",
+          alignItems: "center",
+          paddingLeft: 12,
+          marginBottom: -20,
+          marginTop: -30
+      },
+      footerRow: {
+          flexDirection: "row",
+          justifyContent: "space-between",
+          marginBottom: 30,
+          paddingLeft: 12
+      },
+      title: {
+          flex: 1,
+          textAlign: "center",
+          fontSize: 16,
+          fontWeight: "600",
+          paddingHorizontal: 18,
+          color: t.colors.text,
+      },
+      backButton: {
+          paddingVertical: 8,
+      },
+      backButtonText: {
+          fontSize: 16,
+          color: t.colors.textMuted,
+          fontWeight: "600",
+      },
+
+  });
+}

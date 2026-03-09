@@ -8,13 +8,17 @@ import type { AuthStackParams } from "../../navigation/types";
 
 import TextField from "../../components/TextField";
 import PrimaryButton from "../../components/PrimaryButton";
-import { authStyles } from "../../styles/authStyles";
+import { useTheme } from "../../theme/useTheme";
+import { makeAuthStyles } from "../../styles/authStyles";
 
 import { validateEmail } from "./validation";
 
 type Props = NativeStackScreenProps<AuthStackParams, "ForgotPassword">;
 
 export default function ForgotPasswordScreen({ navigation }: Props) {
+  const t = useTheme();
+  const styles = useMemo(() => makeAuthStyles(t), [t]);
+
   //email field is initially "untouched"
   const [email, setEmail] = useState("");
   const [emailTouched, setEmailTouched] = useState(false);
@@ -36,56 +40,62 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
   }, [email, isSubmitting]);
   
   const onSubmit = async () => {
-    //clear old status messages and trigger validation display
-    setEmailTouched(true);
-    setStatusMessage(null);
+  setEmailTouched(true);
+  setStatusMessage(null);
 
-    const emailFinal = email.trim().toLowerCase();
-    const err = validateEmail(emailFinal);
-    if (err) return;
+  const emailFinal = email.trim().toLowerCase();
+  const err = validateEmail(emailFinal);
+  if (err) return;
 
-    try {
-      setIsSubmitting(true);
-  
-      const API_URL = process.env.EXPO_PUBLIC_API_URL;
-      if (!API_URL) {
-        throw new Error("API URL not configured, double check your frontend/.env");
-      }
-      //replaced hard coded URL
-      await fetch(`${API_URL}/auth/forgot-password`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: emailFinal }),
-      });
+  try {
+    setIsSubmitting(true);
 
-      setStatusMessage("If an account exists for that email, you'll receive a reset link.");
-    } catch {
-      setStatusMessage("If an account exists for that email, you'll receive a reset link.");
-    } finally {
-      setIsSubmitting(false);
+    const API_URL = process.env.EXPO_PUBLIC_API_URL;
+    if (!API_URL) {
+      throw new Error("API URL not configured, double check your frontend/.env");
     }
-  };
+
+    const res = await fetch(`${API_URL}/auth/forgot_password`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: emailFinal }),
+    });
+
+    const text = await res.text();
+
+    if (!res.ok) {
+      throw new Error(text || "Failed to send reset email");
+    }
+
+    setStatusMessage("If an account exists for that email, you'll receive a reset link.");
+  } catch (err) {
+    console.log("Forgot password error:", err);
+    setStatusMessage("If an account exists for that email, you'll receive a reset link.");
+  } finally {
+    setIsSubmitting(false);
+  }
+};
 
   return (
     <KeyboardAvoidingView
       style={{ flex: 1 }}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <View style={authStyles.container}>
+      <View style={styles.container}>
         {/* Back arrow */}
         <View style={{ width: "100%", marginBottom: 12 }}>
           <Pressable
             onPress={() => navigation.goBack()}
             style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
           >
-            <Ionicons name="chevron-back" size={22} />
-            <Text style={{ fontSize: 16 }}>Log in</Text>
+            <Ionicons name="chevron-back" size={22} color={t.colors.text} />
+            <Text style={{ fontSize: 16, color: t.colors.text, fontWeight: "700" }}>Log in</Text>
           </Pressable>
         </View>
         
-        <View style={authStyles.card}>
-          <Text style={authStyles.header}>Reset password</Text>
-          <Text style={authStyles.tagLine}>
+        <View style={styles.card}>
+          <Text style={styles.header}>Reset password</Text>
+          <Text style={styles.tagLine}>
             Enter your email to receive a reset link:
           </Text>
 
@@ -101,7 +111,7 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
           />
 
           {!!emailError && (
-            <Text style={{ color: "#D32F2F", marginTop: 6 }}>
+            <Text style={{ color: t.colors.danger, marginTop: 6, fontWeight: "600" }}>
               {emailError}
             </Text>
           )}
@@ -115,7 +125,7 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
           </View>
 
           {!!statusMessage && (
-            <Text style={{ marginTop: 12, color: "#444" }}>
+            <Text style={{ marginTop: 12, color: t.colors.textMuted, fontWeight: "600" }}>
               {statusMessage}
             </Text>
           )}

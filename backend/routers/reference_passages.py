@@ -1,7 +1,7 @@
 #file made by Sarah
 from backend.services.reference_passage_service import *
 from backend.models.models import *
-from fastapi import APIRouter, Depends, UploadFile, File, Form
+from fastapi import APIRouter, Depends, UploadFile, File, Form, BackgroundTasks
 from fastapi.security import OAuth2PasswordBearer
 
 router = APIRouter()
@@ -18,3 +18,25 @@ async def upload_custom_passage(
 ):
     service = UploadCustomPassageService(token, session_id, title, passage_text, audio_file)
     return await service.upload_custom_passage()
+
+# Added by Angelo: starts async upload/preprocess/alignment job and returns job id
+@router.post("/reference_passages/upload_custom/start", response_model=UploadJobCreateResponse)
+async def start_upload_custom_passage(
+    background_tasks: BackgroundTasks,
+    session_id: int = Form(...),
+    title: str = Form(...),
+    passage_text: str = Form(...),
+    audio_file: UploadFile = File(...),
+    token: str = Depends(oauth2),
+):
+    service = UploadCustomPassageJobService(token, session_id, title, passage_text, audio_file)
+    return await service.start_job(background_tasks)
+
+# Added by Angelo: returns current backend processing stage for upload job
+@router.get("/reference_passages/upload_custom/status/{job_id}", response_model=UploadJobStatusResponse)
+def get_upload_custom_passage_status(
+    job_id: str,
+    token: str = Depends(oauth2),
+):
+    service = UploadCustomPassageJobService(token)
+    return service.get_status(job_id)
