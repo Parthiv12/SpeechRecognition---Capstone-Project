@@ -19,6 +19,14 @@ async def upload_custom_passage(
     service = UploadCustomPassageService(token, session_id, title, passage_text, audio_file)
     return await service.upload_custom_passage()
 
+@router.get("/reference_passages", response_model=LibraryPassagesResponse)
+def get_reference_passages(
+    session_id: int,
+    token: str = Depends(oauth2),
+):
+    service = GetLibraryPassagesService(token, session_id)
+    return service.get_library_passages()
+
 # Added by Angelo: starts async upload/preprocess/alignment job and returns job id
 @router.post("/reference_passages/upload_custom/start", response_model=UploadJobCreateResponse)
 async def start_upload_custom_passage(
