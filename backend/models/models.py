@@ -71,3 +71,18 @@ class ChangePassword(BaseModel):
 # added by Angelo: delete account model for settings screen
 class DeleteAccount(BaseModel):
     current_password: str
+
+# added by Angelo: forgot password and reset password models for forgot password flow
+class ForgotPasswordRequest(BaseModel):
+    email: str
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    new_password: str = Field(min_length=8)
+    pass2: str
+
+    @model_validator(mode="after")
+    def match_pass(self):
+        if self.new_password != self.pass2:
+            raise ValueError("Passwords do not match")
+        return self
