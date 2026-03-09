@@ -68,3 +68,5 @@ backend/backend/uploads/
 # idea files
 .idea/ 
 *.iml
+
+kaldi/

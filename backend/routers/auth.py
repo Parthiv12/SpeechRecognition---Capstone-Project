@@ -1,15 +1,36 @@
-from backend.security import get_current_user
-from backend.services.auth_service import *
-from backend.models.models import *
+from backend.services.auth_service import (
+    UserRegistrationService,
+    UserLoginService,
+    RefreshService,
+    UserPasswordChangeService,
+    UserDeleteAccountService,
+    ForgotPasswordService,
+    ResetPasswordService,
+)
+from backend.services.email_service import EmailVerificationService
+from backend.models.models import (
+    Registration,
+    RegistrationResponse,
+    ChangePassword,
+    DeleteAccount,
+    ForgotPasswordRequest,
+    ResetPasswordRequest,
+)
 from fastapi import HTTPException, status, APIRouter, Depends
 from fastapi.responses import HTMLResponse
 from fastapi import Form
+from backend.security import get_current_user
+from pydantic import BaseModel
 
 
 #File implemented by Ariq Chowdhury and Angelo Kodra
 
 router = APIRouter()
 
+# Added by Angelo: local login payload model to avoid request model mixups
+class LoginRequest(BaseModel):
+    email: str
+    password: str
 
 #Route for registration
 @router.post('/register', response_model=RegistrationResponse)
@@ -35,8 +56,9 @@ def register(user: Registration):
     }
 
 #Route for login
+#Route for login
 @router.post('/login')
-async def login(user: Login):
+async def login(user: LoginRequest):
     services = UserLoginService(user)
     login = services.login()
     #Conditions passed from business logic functions that determine if a user has successfully logged in or not
@@ -46,8 +68,7 @@ async def login(user: Login):
     if not login.get("verified"):
         service = EmailVerificationService(user.email)
         await service.email_verification()
-        #return {"message": "Verificaiton required to login, another verification link has been sent to your email"} commented this out -sarah
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail={"code": "EMAIL_NOT_VERIFIED"}) #added a specific code for front end purposes -sarah
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail={"code": "EMAIL_NOT_VERIFIED"})
     return login
 
 #Route to get access token after posting refresh token
