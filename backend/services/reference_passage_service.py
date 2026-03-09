@@ -84,7 +84,7 @@ class UploadCustomPassageService:
 
         tmp_name = f"{uuid.uuid4().hex}{ext}"
         tmp_abs_path = os.path.join(tmp_dir, tmp_name)
-
+        
         with open(tmp_abs_path, "wb") as f:
             f.write(data)
 
@@ -92,7 +92,7 @@ class UploadCustomPassageService:
         processed_abs_path = None  
         processed_audio_url = None  
         passage_id = None  
-        audio_id = None    
+        audio_id = None       
 
         try:
             with conn.cursor() as cursor:
@@ -176,6 +176,7 @@ class UploadCustomPassageService:
                         (it.get("label") or "").strip()
                         for it in phones_tier.get("intervals", [])
                         if (it.get("label") or "").strip()
+
                     ) or None
                     
                     #fail if there are no phones
@@ -231,9 +232,10 @@ class UploadCustomPassageService:
 
             conn.commit()
 
+
             return UploadCustomPassageResponse(
                 reference_passage_id=passage_id,
-                reference_audio_id=audio_id,
+                reference_audio_id=audio_id, 
                 audio_url=processed_audio_url,
             )
 
@@ -706,6 +708,7 @@ class UploadCustomPassageJobService:
                     os.remove(tmp_abs_path)
             except Exception:
                 pass
+            
 
     # Added by Angelo: cleanup helper reused in async job flow
     def _cleanup_files(self, tmp_path: str, processed_path: str | None):
@@ -719,6 +722,7 @@ class UploadCustomPassageJobService:
                 os.remove(tmp_path)
         except Exception:
             pass
+
 
 #to help convert the alignment dictionary to json string
 def json_dumps(obj) -> str:
