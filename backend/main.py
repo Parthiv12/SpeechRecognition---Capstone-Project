@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from fastapi.staticfiles import StaticFiles #added by Sarah
 import os
+from backend.seed_base_passages import seed_base_passages
 
 #Implemented by Ariq Chowdhury
 app = FastAPI()
@@ -27,6 +28,12 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=['*']
 )
+
+#Seed base passages on startup
+@app.on_event("startup")
+def startup_event():
+    print("Running base passage seeding...")
+    seed_base_passages()
 
 #Routes 
 app.include_router(auth.router, prefix='/auth')
