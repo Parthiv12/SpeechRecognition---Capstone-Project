@@ -6,10 +6,17 @@ import os
 from jose import jwt
 import uuid
 
+#import tempfile 
+from backend.services.audio_preprocess_service import AudioPreprocessService
+from backend.services.mfa_service import MFAService
+
 ALLOWED_EXTENSIONS = {".wav", ".mp3", ".m4a", ".aac"}
 MAX_BYTES = 10 * 1024 * 1024  
 PASSG_MAX_CHARS = 500
 TITLE_MAX_CHARS = 40
+
+#toggle to turn MFA on or off during custom passage upload (for testing)
+RUN_MFA_ON_UPLOAD = True
 
 class UploadCustomPassageService:
 
@@ -51,8 +58,8 @@ class UploadCustomPassageService:
             raise HTTPException(status_code=400, detail="Passage text required")
 
         #Current 500 max character passage validation
-        if len(passage_text) > PASSG_MAX_CHARS:
-            raise HTTPException(status_code=400, detail="Passage text is too long (500 characters max)")
+        if len(title) > TITLE_MAX_CHARS: #fixed error, I had passage_text instead of title
+            raise HTTPException(status_code=400, detail="Title is too long (40 characters max)")
         
         #Current 40 max character title validation
         if len(passage_text) > PASSG_MAX_CHARS:
@@ -69,18 +76,22 @@ class UploadCustomPassageService:
         if len(data) > MAX_BYTES:
             raise HTTPException(status_code=400, detail="Audio file too large (max 10MB)")
 
-        #Save audio 
-        uploads_dir = os.path.join("backend", "uploads", "reference_audio")
-        os.makedirs(uploads_dir, exist_ok=True)
+        #Save audio to temp file for processing
+        tmp_dir = os.path.join("backend", "uploads", "tmp")
+        os.makedirs(tmp_dir, exist_ok=True)
 
-        safe_name = f"{uuid.uuid4().hex}{ext}"
-        abs_path = os.path.join(uploads_dir, safe_name)
-        with open(abs_path, "wb") as f:
+        tmp_name = f"{uuid.uuid4().hex}{ext}"
+        tmp_abs_path = os.path.join(tmp_dir, tmp_name)
+
+        with open(tmp_abs_path, "wb") as f:
             f.write(data)
 
-        audio_url = f"/uploads/reference_audio/{safe_name}"
-
         conn = get_conn()
+        processed_abs_path = None  
+        processed_audio_url = None  
+        passage_id = None  
+        audio_id = None    
+        
         try:
             with conn.cursor() as cursor:
                 #Fetch the language code that was selected from the session setup
@@ -100,7 +111,23 @@ class UploadCustomPassageService:
                 if not language_code:
                     raise HTTPException(status_code=400, detail="Session language is missing")
 
-                #Insert user uploaded custom passage info
+                                #preprocess the temp audio and save it as the reference audio
+                uploads_dir = os.path.join("backend", "uploads", "reference_audio")
+                os.makedirs(uploads_dir, exist_ok=True)
+
+                out_base = uuid.uuid4().hex 
+                pre = AudioPreprocessService() 
+                processed_abs_path, vad = pre.preprocess_reference_audio( 
+                    input_path=tmp_abs_path,
+                    output_dir=uploads_dir,
+                    output_basename=out_base,
+                )
+
+                processed_filename = os.path.basename(processed_abs_path)
+                processed_audio_url = f"/uploads/reference_audio/{processed_filename}"
+          
+            #now the db stores the processed reference audio
+            with conn.cursor() as cursor:
                 cursor.execute(
                     """
                     INSERT INTO reference_passages
@@ -120,36 +147,97 @@ class UploadCustomPassageService:
                     VALUES (%s, %s)
                     RETURNING id;
                     """,
-                    (passage_id, audio_url),
+                    (passage_id, processed_audio_url),
                 )
                 audio_id = cursor.fetchone()[0]
 
+            if RUN_MFA_ON_UPLOAD:
+                mfa = MFAService(language_code=language_code)
+                alignment_json = mfa.run_alignment( 
+                    audio_wav_path=processed_abs_path,
+                    transcript_text=passage_text,
+                )
+
+                #for phoneme_sequence field in db based off of MFA output
+                phones_tier = next(
+                    (
+                        t
+                        for t in alignment_json.get("tiers", [])
+                        if (t.get("name") or "").strip().lower() in ("phones", "phonemes")
+                    ),
+                    None,
+                )
+
+                phoneme_sequence = None
+                if phones_tier:
+                    phoneme_sequence = " ".join(
+                        (it.get("label") or "").strip()
+                        for it in phones_tier.get("intervals", [])
+                        if (it.get("label") or "").strip()
+                        ) or None
+                    
+                    #fail if there are no phones
+                    if not phoneme_sequence:
+                        raise HTTPException(status_code=400, detail="MFA output missing phones")
+                    
+                with conn.cursor() as cursor:
+                    cursor.execute(
+                        """
+                        INSERT INTO reference_alignment
+                        (reference_passage_id, phoneme_sequence, alignment_timestamps, model_used)
+                        VALUES (%s, %s, %s::jsonb, %s);
+                        """,
+                        (
+                            passage_id,
+                            phoneme_sequence,
+                            json_dumps(alignment_json),
+                            f"MFA-{language_code}",
+                        )
+                    )
+
             conn.commit()
+
             return UploadCustomPassageResponse(
                 reference_passage_id=passage_id,
                 reference_audio_id=audio_id,
-                audio_url=audio_url,
+                audio_url=processed_audio_url,
             )
 
         except HTTPException:
             conn.rollback()
-            #Remove saved file if something fails in the DB
-            try:
-                if os.path.exists(abs_path):
-                    os.remove(abs_path)
-            except Exception:
-                pass
+            #file clean up
+            self._cleanup_files(tmp_abs_path, processed_abs_path)
             raise
 
         except Exception as e:
             print("Upload Custom Passage Error:", repr(e))
             conn.rollback()
-            try:
-                if os.path.exists(abs_path):
-                    os.remove(abs_path)
-            except Exception:
-                pass
+            self._cleanup_files(tmp_abs_path, processed_abs_path)
             raise HTTPException(status_code=400, detail="Failed to upload custom passage")
-
+        
         finally:
             release_conn(conn)
+            #remove tmp upload
+            try:
+                if os.path.exists(tmp_abs_path):
+                    os.remove(tmp_abs_path)
+            except Exception:
+                pass
+    #clean up files if db fails after saving the audio
+    def _cleanup_files(self, tmp_path: str, processed_path: str | None):
+        try:
+            if processed_path and os.path.exists(processed_path):
+                os.remove(processed_path)
+        except Exception:
+            pass
+        try:
+            if tmp_path and os.path.exists(tmp_path):
+                os.remove(tmp_path)
+        except Exception:
+            pass
+#to help convert the alignment dictionary to json string
+def json_dumps(obj) -> str:
+    import json
+    return json.dumps(obj, ensure_ascii=False)
+
+
