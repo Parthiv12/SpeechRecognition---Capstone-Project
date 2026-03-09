@@ -20,15 +20,16 @@ type Passage = {
   title: string;
   languageCode: string;
   reference_passage_id: number;
-  difficulty: "easy" | "medium" | "hard";
+  difficulty: "easy" | "challenging";
   excerpt: string;
   fullText?: string;
 };
 
+type DifficultyFilter = "all" | "easy" | "challenging";
+
 const difficultyStyleMap = {
   easy: "difficultyEasy",
-  medium: "difficultyMedium",
-  hard: "difficultyHard",
+  challenging: "difficultyChallenging",
 } as const;
 
 export default function LibraryScreen({ navigation, route }: LibraryScreenProps) {
@@ -36,9 +37,7 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
   const styles = useMemo(() => makeStyles(t), [t]);
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [difficultyFilter, setDifficultyFilter] = useState<
-    "all" | "easy" | "medium" | "hard"
-  >("all");
+  const [difficultyFilter, setDifficultyFilter] = useState<DifficultyFilter>("all");
 
   const {
     sessionDateLabel = "",
@@ -73,13 +72,12 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
     });
   };
 
-  const allPassages: Passage[] = useMemo(
+  const basePassages = useMemo(
     () => [
       {
         id: "p1",
         title: "The Gettysburg Address",
         languageCode: "EN",
-        difficulty: "medium",
         reference_passage_id: 2,
         excerpt:
           "Four score and seven years ago our fathers brought forth on this continent, a new nation, conceived in Liberty, and dedicated to the proposition that all men are created equal...",
@@ -88,7 +86,6 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
         id: "p2",
         title: "El Quijote (fragmento)",
         languageCode: "ES",
-        difficulty: "hard",
         reference_passage_id: 2,
         excerpt:
           "En un lugar de la Mancha de cuyo nombre no quiero acordarme, no ha mucho tiempo que vivía un hidalgo de los de lanza en astillero, adarga antigua, rocín flaco y galgo corredor...",
@@ -97,7 +94,6 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
         id: "p3",
         title: "Le Petit Prince",
         languageCode: "FR",
-        difficulty: "medium",
         reference_passage_id: 2,
         excerpt:
           "Lorsque j'avais six ans, j'ai vu, une fois, une magnifique image, dans un livre sur la Forêt Vierge qui s'appelait 'Histoires Vécues'...",
@@ -106,7 +102,6 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
         id: "p4",
         title: "论语选段",
         languageCode: "ZH",
-        difficulty: "hard",
         reference_passage_id: 2,
         excerpt:
           "子曰：学而时习之，不亦说乎？有朋自远方来，不亦乐乎？人不知而不愠，不亦君子乎？",
@@ -115,7 +110,6 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
         id: "p5",
         title: "Die Verwandlung",
         languageCode: "DE",
-        difficulty: "medium",
         reference_passage_id: 2,
         excerpt:
           "Als Gregor Samsa eines Morgens aus unruhigen Träumen erwachte, fand er sich in seinem Bett zu einem ungeheuren Ungeziefer verwandelt...",
@@ -124,7 +118,6 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
         id: "p6",
         title: "Haiku by Matsuo Basho",
         languageCode: "JA",
-        difficulty: "easy",
         reference_passage_id: 2,
         excerpt: "古池や蛙飛び込む水の音",
       },
@@ -132,7 +125,6 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
         id: "p7",
         title: "قصيدة للمتنبي",
         languageCode: "AR",
-        difficulty: "hard",
         reference_passage_id: 2,
         excerpt:
           "الخيل والليل والبيداء تعرفني والسيف والرمح والقرطاس والقلم",
@@ -141,7 +133,6 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
         id: "p8",
         title: "I Have a Dream (excerpt)",
         languageCode: "EN",
-        difficulty: "medium",
         reference_passage_id: 2,
         excerpt:
           "I have a dream that one day this nation will rise up and live out the true meaning of its creed: 'We hold these truths to be self-evident, that all men are created equal.'",
@@ -149,6 +140,36 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
     ],
     []
   );
+
+  const EASY_THRESHOLD = 80;
+
+  const allPassages: Passage[] = useMemo(() => {
+    const attemptsByTitle = passageAttemptList.reduce<Record<string, number[]>>(
+      (acc, attempt) => {
+        if (!acc[attempt.title]) {
+          acc[attempt.title] = [];
+        }
+        acc[attempt.title].push(attempt.scorePercent);
+        return acc;
+      },
+      {}
+    );
+
+    return basePassages.map((passage) => {
+      const scoresForPassage = attemptsByTitle[passage.title] ?? [];
+      const performanceScore =
+        scoresForPassage.length > 0
+          ? scoresForPassage.reduce((sum, value) => sum + value, 0) /
+            scoresForPassage.length
+          : avgScorePercent;
+
+      return {
+        ...passage,
+        difficulty:
+          performanceScore >= EASY_THRESHOLD ? "easy" : "challenging",
+      };
+    });
+  }, [avgScorePercent, basePassages, passageAttemptList]);
 
   const filteredPassages = useMemo(() => {
     let list = allPassages;
@@ -170,6 +191,8 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
     );
   }, [searchQuery, allPassages, selectedLanguage, difficultyFilter]);
 
+  const difficultyOptions: DifficultyFilter[] = ["all", "easy", "challenging"];
+
   const renderPassage = ({ item }: { item: Passage }) => (
     <Pressable
       style={({ pressed }) => [
@@ -188,7 +211,7 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
 
       <View style={styles.passageFooter}>
         <Text style={[styles.difficulty, styles[difficultyStyleMap[item.difficulty]]]}>
-          {item.difficulty}
+          {item.difficulty.charAt(0).toUpperCase() + item.difficulty.slice(1)}
         </Text>
       </View>
     </Pressable>
@@ -211,28 +234,27 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
 
       <TextInput
         style={styles.searchBar}
-        placeholder="Search passages..."
+        placeholder="Search by passage or passage title..."
         placeholderTextColor={t.colors.textMuted}
         value={searchQuery}
         onChangeText={setSearchQuery}
       />
 
       <View style={styles.filterRow}>
-        {["all", "easy", "medium", "hard"].map((difficulty) => {
+        {difficultyOptions.map((difficulty) => {
           const active = difficultyFilter === difficulty;
 
           const getFilterStyle = () => {
             if (difficulty === "all") return active ? styles.filterAllActive : styles.filterBase;
             if (difficulty === "easy") return active ? styles.filterEasyActive : styles.filterEasy;
-            if (difficulty === "medium") return active ? styles.filterMediumActive : styles.filterMedium;
-            return active ? styles.filterHardActive : styles.filterHard;
+            return active ? styles.filterChallengingActive : styles.filterChallenging;
           };
 
           return (
             <Pressable
               key={difficulty}
               style={getFilterStyle()}
-              onPress={() => setDifficultyFilter(difficulty as any)}
+              onPress={() => setDifficultyFilter(difficulty)}
             >
               <Text style={[styles.filterButtonText, active && styles.filterButtonTextActive]}>
                 {difficulty.charAt(0).toUpperCase() + difficulty.slice(1)}
@@ -336,8 +358,7 @@ function makeStyles(t: any) {
       borderRadius: 4,
     },
     difficultyEasy: { backgroundColor: "rgba(34,197,94,0.18)", color: t.colors.text },
-    difficultyMedium: { backgroundColor: "rgba(245,158,11,0.18)", color: t.colors.text },
-    difficultyHard: { backgroundColor: "rgba(239,68,68,0.18)", color: t.colors.text },
+    difficultyChallenging: { backgroundColor: "rgba(239,68,68,0.18)", color: t.colors.text },
 
     emptyContainer: { alignItems: "center", justifyContent: "center", paddingVertical: 40 },
     emptyText: { fontSize: 16, color: t.colors.textMuted },
@@ -384,25 +405,7 @@ function makeStyles(t: any) {
       borderColor: "rgba(34,197,94,0.45)",
       alignItems: "center",
     },
-    filterMedium: {
-      flex: 1,
-      paddingVertical: 8,
-      borderRadius: 6,
-      backgroundColor: "rgba(245,158,11,0.12)",
-      borderWidth: 1,
-      borderColor: "rgba(245,158,11,0.22)",
-      alignItems: "center",
-    },
-    filterMediumActive: {
-      flex: 1,
-      paddingVertical: 8,
-      borderRadius: 6,
-      backgroundColor: "rgba(245,158,11,0.26)",
-      borderWidth: 1,
-      borderColor: "rgba(245,158,11,0.45)",
-      alignItems: "center",
-    },
-    filterHard: {
+    filterChallenging: {
       flex: 1,
       paddingVertical: 8,
       borderRadius: 6,
@@ -411,7 +414,7 @@ function makeStyles(t: any) {
       borderColor: "rgba(239,68,68,0.22)",
       alignItems: "center",
     },
-    filterHardActive: {
+    filterChallengingActive: {
       flex: 1,
       paddingVertical: 8,
       borderRadius: 6,
