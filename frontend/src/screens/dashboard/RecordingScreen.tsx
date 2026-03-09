@@ -254,6 +254,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         console.log("Text: ", text);
         console.log("reference uri: ", reference_audio_uri);
         console.log("durationms: ", durationMs);
+        console.log("reference_passage_id: ", reference_passage_id);
         console.log("Date: ", dateLabel);
         console.log("Passage c: ", passageCount);
         console.log("avgScore: ", avgScorePercent);
@@ -432,13 +433,19 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
             console.log("token issue: ");
         }
         console.log("inside evaluation");
-        console.log("uri: ", uri)
+        
 
         formData.append("audio", {
             uri: uri,
             type: "audio/m4a",
-            name: "user_recording.m4a"
+            name: "user_recording.m4a",
         } as any);
+
+        formData.append("language_code", languageCode);
+        formData.append("passage_text", text);
+        formData.append("session_id", String(sessionId));
+        formData.append("reference_passage_id", String(reference_passage_id));
+
 
         const evaluation = await fetch(`${API_URL}/evaluate`, {
             method: "POST",
