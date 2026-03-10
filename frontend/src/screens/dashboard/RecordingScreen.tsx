@@ -20,12 +20,12 @@ import {
     RecordingPresets,
     setAudioModeAsync,
     useAudioRecorderState,
-    useAudioPlayer
+   // useAudioPlayer
 } from 'expo-audio';
 import { Audio } from 'expo-av';
 
 // progress bar 
-import { AnimatedCircularProgress } from 'react-native-circular-progress';
+//import { AnimatedCircularProgress } from 'react-native-circular-progress';
 import { BlurView } from 'expo-blur';
 
 
@@ -202,7 +202,9 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
 
             const formRes = await fetch(`${API_URL}/record/upload_user_audio`, {
                 method: "POST",
-                headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`},
+                headers: {
+                     Authorization: 'Bearer ${token}',
+                },
                 body: form,
             });
 
