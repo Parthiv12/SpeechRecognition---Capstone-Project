@@ -3,11 +3,12 @@
 // Shows a session summary + per-passage breakdown
 // This screen may be popped when returning to Dashboard, so UI state is cached by sessionId
 
-import React, { useMemo, useState } from "react";
-import { View, Text, Pressable, ScrollView } from "react-native";
+import React, { useMemo, useRef, useState } from "react";
+import { Alert, View, Text, Pressable, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons"; // Added by Angelo
+import { Audio } from "expo-av";
 
 import { loadSessionUI, saveSessionUI } from "../../state/sessionUIStore";
 
@@ -30,6 +31,65 @@ export default function SessionDetailsScreen({ route }: Props) {
   const initialUI = loadSessionUI(session.id);
   const [expandedById, setExpandedById] = useState<Record<number, boolean>>(initialUI.expandedById);
   const [showTextById, setShowTextById] = useState<Record<number, boolean>>(initialUI.showTextById);
+  const [playingAttemptId, setPlayingAttemptId] = useState<number | null>(null);
+  const soundRef = useRef<Audio.Sound | null>(null);
+
+  const stopPlayback = React.useCallback(async () => {
+    if (soundRef.current) {
+      try {
+        await soundRef.current.stopAsync();
+      } catch {}
+      try {
+        await soundRef.current.unloadAsync();
+      } catch {}
+      soundRef.current = null;
+    }
+    setPlayingAttemptId(null);
+  }, []);
+
+  React.useEffect(() => {
+    return () => {
+      void stopPlayback();
+    };
+  }, [stopPlayback]);
+
+  const toggleAttemptAudio = React.useCallback(
+    async (passage: PassageAttempt) => {
+      const audioUri = passage.userAudioUrl;
+      if (!audioUri) {
+        Alert.alert("No recording", "No saved recording found for this attempt.");
+        return;
+      }
+
+      if (playingAttemptId === passage.id) {
+        await stopPlayback();
+        return;
+      }
+
+      await stopPlayback();
+
+      try {
+        const { sound } = await Audio.Sound.createAsync(
+          { uri: audioUri },
+          { shouldPlay: true }
+        );
+
+        soundRef.current = sound;
+        setPlayingAttemptId(passage.id);
+
+        sound.setOnPlaybackStatusUpdate((status) => {
+          if (status.isLoaded && status.didJustFinish) {
+            void stopPlayback();
+          }
+        });
+      } catch (err) {
+        console.log("Attempt audio playback failed:", err);
+        Alert.alert("Playback failed", "Could not play this recording.");
+        await stopPlayback();
+      }
+    },
+    [playingAttemptId, stopPlayback]
+  );
 
   // When user comes back from dashboard, reload cached UI
   useFocusEffect(
@@ -122,6 +182,7 @@ export default function SessionDetailsScreen({ route }: Props) {
                 passage={p}
                 index={idx + 1}
                 isExpanded={expanded}
+                isPlaying={playingAttemptId === p.id}
                 showText={showText}
                 onToggleExpanded={() => {
                   const nextExpanded = { ...expandedById, [p.id]: !expanded };
@@ -136,6 +197,9 @@ export default function SessionDetailsScreen({ route }: Props) {
                 onToggleShowText={() => {
                   const nextShowText = { ...showTextById, [p.id]: !showText };
                   commitUI({ expandedById: { ...expandedById }, showTextById: nextShowText });
+                }}
+                onToggleAudio={() => {
+                  void toggleAttemptAudio(p);
                 }}
               />
             );
@@ -188,18 +252,22 @@ function PassageCard({
   passage,
   index,
   isExpanded,
+  isPlaying,
   showText,
   onToggleExpanded,
   onToggleShowText,
+  onToggleAudio,
 }: {
   styles: ReturnType<typeof makeSessionDetailsStyles>;
   t: Theme;
   passage: PassageAttempt;
   index: number;
   isExpanded: boolean;
+  isPlaying: boolean;
   showText: boolean;
   onToggleExpanded: () => void;
   onToggleShowText: () => void;
+  onToggleAudio: () => void;
 }) {
   return (
     <View style={styles.passageCard}>
@@ -249,6 +317,12 @@ function PassageCard({
             <BreakBox styles={styles} label="Added" value={passage.added} tone="add" />
             <BreakBox styles={styles} label="Timing" value={passage.timing} tone="time" />
           </View>
+
+          {passage.userAudioUrl ? (
+            <Pressable onPress={onToggleAudio} style={styles.toggle}>
+              <Text style={styles.toggleText}>{isPlaying ? "▮▮ Pause Attempt Audio" : "▶ Play Attempt Audio"}</Text>
+            </Pressable>
+          ) : null}
 
           <Pressable onPress={onToggleShowText} style={styles.toggle}>
             <Text style={styles.toggleText}>{showText ? "▼ Hide Passage Text" : "ᐅ Show Passage Text"}</Text>

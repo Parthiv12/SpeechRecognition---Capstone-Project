@@ -16,6 +16,7 @@ export type PassageAttempt = {
   skipped: number;
   added: number;
   timing: number;
+  userAudioUrl?: string;
 
   tokens?: { word: string; status: WordStatus }[];
 };
