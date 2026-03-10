@@ -16,6 +16,7 @@ import { useTheme } from "../../theme/useTheme";
 
 //imports added by sarah
 import * as DocumentPicker from "expo-document-picker";
+import * as ImagePicker from "expo-image-picker";
 import * as SecureStore from "expo-secure-store";
 import { ACCESS_TOKEN } from "../../constants";
 import { api } from "../../api";
@@ -23,6 +24,12 @@ import { api } from "../../api";
 type UploadCustomScreenProps = NativeStackScreenProps<AuthStackParams, "UploadCustom">;
 //type added by sarah
 type PickedAudio = {
+  uri: string;
+  name: string;
+  type: string;
+};
+
+type PickedImage = {
   uri: string;
   name: string;
   type: string;
@@ -47,6 +54,8 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
   const [passageText, setPassageText] = useState("");
   const [audioFile, setAudioFile] = useState<PickedAudio | null>(null); //sarah- made audio file into object
   const [isLoading, setIsLoading] = useState(false);
+  const [isOcrLoading, setIsOcrLoading] = useState(false);
+  const [ocrNotice, setOcrNotice] = useState<string | null>(null);
 
   // Added by Angelo: real backend job status for upload/preprocess/alignment flow
   const [jobStatus, setJobStatus] = useState<UploadJobStatus | null>(null);
@@ -148,6 +157,120 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
   // Added by Angelo: lets user remove the currently selected audio so only one can exist at a time
   const handleRemoveAudio = () => {
     setAudioFile(null);
+  };
+
+  const isAllowedImage = (name?: string | null, mimeType?: string | null) => {
+    const lowerName = (name ?? "").toLowerCase();
+    const lowerMime = (mimeType ?? "").toLowerCase();
+    return (
+      lowerName.endsWith(".jpg") ||
+      lowerName.endsWith(".jpeg") ||
+      lowerName.endsWith(".png") ||
+      lowerMime === "image/jpeg" ||
+      lowerMime === "image/png"
+    );
+  };
+
+  const runOcrImport = async (image: PickedImage) => {
+    setIsOcrLoading(true);
+    setOcrNotice(null);
+    try {
+      const form = new FormData();
+      form.append("image", {
+        uri: image.uri,
+        name: image.name,
+        type: image.type,
+      } as any);
+
+      const res = await api.post("/ocr", form, {
+        headers: {
+          "Content-Type": "multipart/form-data",
+        },
+        timeout: 60000,
+      });
+
+      const extracted = String(res.data?.text ?? "")
+        .replace(/\s+/g, " ")
+        .trim();
+
+      if (!extracted) {
+        Alert.alert("Couldn't read image", "Try clearer image.");
+        return;
+      }
+
+      const limited = extracted.slice(0, PASSG_MAX_CHARS);
+      setPassageText(limited);
+      setOcrNotice("OCR imported — please review before submit.");
+
+      if (extracted.length > PASSG_MAX_CHARS) {
+        Alert.alert("OCR imported", "Extracted text was trimmed to 500 characters.");
+      }
+    } catch (err: any) {
+      console.log("OCR import failed:", err?.response?.data ?? err);
+      Alert.alert("Couldn't read image", "Try clearer image.");
+    } finally {
+      setIsOcrLoading(false);
+    }
+  };
+
+  const importFromCamera = async () => {
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert("Permission needed", "Camera access is required to take a photo.");
+      return;
+    }
+
+    const res = await ImagePicker.launchCameraAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      quality: 1,
+    });
+
+    if (res.canceled) return;
+
+    const asset = res.assets[0];
+    await runOcrImport({
+      uri: asset.uri,
+      name: asset.fileName ?? `ocr-${Date.now()}.jpg`,
+      type: asset.mimeType ?? "image/jpeg",
+    });
+  };
+
+  const importFromFiles = async () => {
+    try {
+      const res = await DocumentPicker.getDocumentAsync({
+        type: ["image/jpeg", "image/png"],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+
+      if (res.canceled) return;
+
+      const file = res.assets[0];
+      const name = file.name || `ocr-${Date.now()}.jpg`;
+      const mimeType = file.mimeType || "image/jpeg";
+
+      if (!isAllowedImage(name, mimeType)) {
+        Alert.alert("Unsupported format", "Please choose a JPG or PNG image.");
+        return;
+      }
+
+      await runOcrImport({
+        uri: file.uri,
+        name,
+        type: mimeType,
+      });
+    } catch (e) {
+      Alert.alert("Error", "Could not pick an image file.");
+    }
+  };
+
+  const handleImportFromImage = () => {
+    Alert.alert("Import from Image", "Choose an image source", [
+      { text: "Camera", onPress: importFromCamera },
+      { text: "Files", onPress: importFromFiles },
+      { text: "Cancel", style: "cancel" },
+    ]);
   };
 
   const handleStartPractice = async () => {
@@ -275,6 +398,16 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
         {/* Passage Text */}
         <View style={styles.formGroup}>
           <Text style={styles.label}>Passage Text</Text>
+          <Pressable
+            style={[styles.importImageBtn, (isLoading || isOcrLoading) && styles.startBtnDisabled]}
+            onPress={handleImportFromImage}
+            disabled={isLoading || isOcrLoading}
+          >
+            <Text style={styles.importImageBtnText}>
+              {isOcrLoading ? "Reading image..." : "Import from Image"}
+            </Text>
+          </Pressable>
+          <Text style={styles.importImageSubtext}>Use camera or files (JPG/PNG) to auto-fill passage text.</Text>
           <TextInput
             style={[styles.input, styles.textarea]}
             placeholder="Enter or paste the passage text here..."
@@ -286,6 +419,7 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
             maxLength={PASSG_MAX_CHARS}
             editable={!isLoading}
           />
+          {!!ocrNotice && <Text style={styles.ocrNotice}>{ocrNotice}</Text>}
           <Text style={[styles.counterText, { color: textCountColor }]}>
             {passageText.length}/{PASSG_MAX_CHARS}
           </Text>
@@ -407,6 +541,30 @@ function makeStyles(t: any) {
       color: t.colors.text,
     },
     textarea: { height: 120, paddingTop: 10 },
+    importImageBtn: {
+      backgroundColor: t.colors.surface,
+      borderWidth: 1,
+      borderColor: t.colors.border,
+      borderRadius: 8,
+      paddingVertical: 10,
+      alignItems: "center",
+      marginBottom: 8,
+    },
+    importImageBtnText: {
+      fontSize: 14,
+      fontWeight: "600",
+      color: t.colors.primary,
+    },
+    importImageSubtext: {
+      fontSize: 12,
+      color: t.colors.textMuted,
+      marginBottom: 8,
+    },
+    ocrNotice: {
+      marginTop: 8,
+      fontSize: 12,
+      color: t.colors.primary,
+    },
 
     counterText: { alignSelf: "flex-end", marginTop: 6 },
 

@@ -2,10 +2,9 @@ from typing import Union
 from fastapi import FastAPI, HTTPException, status, Depends
 from fastapi.security import OAuth2PasswordBearer
 from backend.services.auth_service import *
-from backend.routers import auth, email, sessions, reference_passages, record, home
+from backend.routers import auth, email, sessions, reference_passages, record, home, ocr
 from backend.models.models import *
 from fastapi.middleware.cors import CORSMiddleware
-
 from fastapi.staticfiles import StaticFiles #added by Sarah
 import os
 
@@ -35,6 +34,8 @@ app.include_router(home.router, prefix='')
 app.include_router(record.router, prefix='/record')
 app.include_router(sessions.router, prefix='') #added sessions router -Sarah
 app.include_router(reference_passages.router) #added reference passages router -sarah
+
+app.include_router(ocr.router)
 
 #for uploaded reference audio -sarah
 os.makedirs("backend/uploads", exist_ok=True)
