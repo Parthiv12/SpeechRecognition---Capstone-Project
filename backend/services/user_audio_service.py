@@ -6,7 +6,7 @@ from backend.services.mfa_service import *
 from backend.db_connection.db import *
 import json
 from backend.services.gop_service import *
-
+from backend.services.final_scoring_service import *
 #Implemented by Ariq Chowdhury
 
 #Service class for preprocessing, aligning and gop service for user audio
@@ -105,7 +105,7 @@ class UserAudioService:
             print("MFA ERROR: ", e)
             raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Error running MFA")
 
-        print("alignment_json: ", alignment_json)
+        
         #for phoneme_sequence field in db based off of MFA output
         
         conn = get_conn()
@@ -168,8 +168,9 @@ class UserAudioService:
                 attempt_alignment_id = cursor.fetchone()[0]
                 print("attempt alignment id: ", attempt_alignment_id)
                 
-                return self.__gop(alignment_json, processed_abs_path, attempt_id, attempt_alignment_id)
-                
+                self.__gop(alignment_json, processed_abs_path, attempt_id, attempt_alignment_id)
+                final_score = FinalScoringService(attempt_id).score_attempt()
+                return final_score
         except Exception as e:
             print("ERROR IN DB INSERTION IN USER AUDIO SERVICE: ", e)
             raise

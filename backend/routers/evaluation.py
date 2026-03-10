@@ -28,12 +28,11 @@ async def evaluate(
     ):
     try:
         service = UserAudioService(audio=audio, language=language_code, passage_text=passage_text, reference_passage_id=reference_passage_id, session_id=session_id)
-        attempt_id = await service.preprocessAndAlign()
+        final_score = await service.preprocessAndAlign()
         #Attempt id used to update score 
-        return {"attempt_id": attempt_id} 
+        return {"final_score": final_score } 
         # update_score = AttemptService(attempt_id)
     except HTTPException as http_error:
         print("HTTPException: ", http_error)
         raise http_error
-    
-    
+

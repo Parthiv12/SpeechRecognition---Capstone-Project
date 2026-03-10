@@ -325,7 +325,13 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
     const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null); 
     const [isFinished, setIsFinished] = useState(false);
 
-
+    const [amtMispronounced, setAmtMispronounced] = useState(0);
+    const [correctWordAmt, setCorrectWordAmt] = useState(0);
+    const [timingWordAmt, setTimingWordAmt] = useState(0);
+    const [skippedWordAmt, setSkippedWordAmt] = useState(0);
+    const [addedWordAmt, setAddedWordAmt] = useState(0);
+    const [totalWords, setTotalWords] = useState(0);
+    const [attemptScore, setAttemptScore] = useState(0);
 
     const words = text.split(" ");
     type wordStatus = "pending" | "active" | "correct" | "partial" | "incorrect";
@@ -400,8 +406,17 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         setDoneEvaluation(true);
     
         const data = await evaluation.json();
-        console.log("error data: ", data.attempt_id);
-        setAttemptid(data.attempt_id);
+        console.log("error data: ", data.final_score);
+
+        setAttemptid(data.final_score.attempt_id);
+        setCorrectWordAmt(data.final_score.correct_words);
+        setTimingWordAmt(data.final_score.timing_words);
+        setSkippedWordAmt(data.final_score.skipped_words);
+        setAddedWordAmt(data.final_score.added_words);
+        setAmtMispronounced(data.final_score.mispronounced_words);
+        setAttemptScore(Math.floor(data.final_score.overall_accuracy));
+        setTotalWords(data.final_score.total_words);
+
         
         return;
 
@@ -414,8 +429,8 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         if (recording) {
             setRecording(false);
             stopAssess();
+            
             await audioRecorder.stop();
-
             // Vosk
             // LiveAudioStream.stop();
 
@@ -423,10 +438,12 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
             console.log("Stop recording");
             const uri = audioRecorder.uri;
             if (!uri) return;
+
             setAudioModeAsync({
                 playsInSilentMode: true,
-                allowsRecording: false
+                allowsRecording: false,
             });
+
             setUserAudioUri(uri);
             const valid = await loadAudio(uri);
             if (!valid) {
@@ -438,6 +455,11 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
             await errorEvaluation(uri);
             setCurrentWord(null);
         } else {
+            // setAudioModeAsync({
+            //     playsInSilentMode: true,
+            //     allowsRecording: true,
+            //     shouldRouteThroughEarpiece: false,
+            // });
             await audioRecorder.prepareToRecordAsync();
             setRecording(true);
             audioRecorder.record();
@@ -468,6 +490,11 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
     // loads user audio
     const loadAudio = async (uri: string): Promise<boolean> => {
         console.log("Inside load audio");
+        setAudioModeAsync({
+            playsInSilentMode: true,
+            allowsRecording: false,
+            shouldRouteThroughEarpiece: false,
+        });
         const { sound: newSound } = await Audio.Sound.createAsync(
             { uri },
             { shouldPlay: false }
@@ -706,8 +733,8 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                             <>
                             {/* User Score */}
                             <View style={styles.resultBody}>
-                                <Text style={styles.resultHead}>66%</Text>
-                                <Text style={styles.resultText}>20 out of 30 words correct</Text>
+                                <Text style={styles.resultHead}>{attemptScore}%</Text>
+                                <Text style={styles.resultText}>{correctWordAmt} out of {totalWords} words correct</Text>
                             </View>
                             {/* Error Breakdown */}
                             <View style={styles.errorBreakdown}>
@@ -715,22 +742,22 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                                 <View style={styles.grid}>
                                     <View style={[styles.stats, styles.correct]}>
                                         <Text style={styles.label}>Correct</Text>
-                                        <Text style={styles.valueCorrect}>20</Text>
+                                        <Text style={styles.valueCorrect}>{correctWordAmt}</Text>
                                     </View>
                                 
                                     <View style={[styles.stats, styles.mispronounced]}>
                                         <Text style={styles.label}>Mispronounced</Text>
-                                        <Text style={styles.valueRed}>7</Text>
+                                        <Text style={styles.valueRed}>{amtMispronounced}</Text>
                                     </View>
 
                                     <View style={[styles.stats, styles.skipped]}>
                                         <Text style={styles.label}>Skipped</Text>
-                                        <Text style={styles.valueOrange}>2</Text>
+                                        <Text style={styles.valueOrange}>{skippedWordAmt}</Text>
                                     </View>
 
                                     <View style={[styles.stats, styles.timing]}>
                                         <Text style={styles.label}>Timing</Text>
-                                        <Text style={styles.valueYellow}>1</Text>
+                                        <Text style={styles.valueYellow}>{timingWordAmt}</Text>
                                     </View>
                                 </View>
                             </View>
