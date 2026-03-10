@@ -28,8 +28,9 @@ async def evaluate(
     ):
 
     service = UserAudioService(audio=audio, language=language_code, passage_text=passage_text, reference_passage_id=reference_passage_id, session_id=session_id)
-    await service.preprocessAndAlign()
-    
-    
+    #await service.preprocessAndAlign()
+    result = await service.preprocessAndAlign() #added -sarah
+    return result #added -sarah
+
     #return word evaluation in this
     return {"message": "success in evaluation"}
