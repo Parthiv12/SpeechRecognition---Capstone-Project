@@ -7,8 +7,15 @@ from backend.security import *
 from fastapi import APIRouter, UploadFile, File, Form
 from backend.services.audio_preprocess_service import *
 from backend.services.user_audio_service import *
+from backend.services.attempt_service import *
+
+#Implemented by Ariq Chowdhury
 
 router = APIRouter()
+
+#Preprocesses user audio with FFMpeg
+#Aligns user audio with passage text
+#Sends user audio to gop service for scoring
 
 @router.post("/evaluate")
 async def evaluate(
@@ -28,4 +35,5 @@ async def evaluate(
     except HTTPException as http_error:
         print("HTTPException: ", http_error)
         raise http_error
+    
     
