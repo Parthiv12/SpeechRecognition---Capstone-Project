@@ -32,6 +32,7 @@ class Login(BaseModel):
 
 #Required fields to get a users saved information, such as session details, personal info, etc
 class GetUser(BaseModel):
+    id: int
     name: str
     email: str
 

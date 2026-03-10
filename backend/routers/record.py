@@ -4,7 +4,7 @@ from backend.routers.home import *
 from backend.models.models import *
 from backend.main import *
 from backend.security import *
-from fastapi import HTTPException, status, APIRouter, WebSocket, UploadFile, File
+from fastapi import HTTPException, status, APIRouter, WebSocket, UploadFile, File, Request
 from fastapi.responses import HTMLResponse
 import uuid
 import os
@@ -39,21 +39,22 @@ async def audio_stream(ws: WebSocket):
         print("Websocket disconnected")
         
 @router.post("/insert_attempt")
-def insert_attempt(attempt: InsertAttempt, _: str = Depends(get_current_user)):
-    service = AttemptService(attempt)
+def insert_attempt(attempt: InsertAttempt, current_user: GetUser = Depends(get_current_user)):
+    service = AttemptService(attempt, current_user.id)
     attemptid = service.insert_attempt()
     print("inside route this is being returned: ", attemptid)
     return attemptid
 
 @router.post("/upload_user_audio")
-async def upload_user_audio(file: UploadFile = File(...)):
+async def upload_user_audio(request: Request, file: UploadFile = File(...)):
     filename = f"{uuid.uuid4()}.m4a"
     path = os.path.join("backend/user_audio_upload", filename)
     content = await file.read()
     with open(path, "wb") as f:
         f.write(content)
+    base_url = str(request.base_url).rstrip("/")
     return {
-        "audio_url": f"http://localhost:8000/user_audio/upload/{filename}"
+        "audio_url": f"{base_url}/user_audio_upload/{filename}"
     }
     
     

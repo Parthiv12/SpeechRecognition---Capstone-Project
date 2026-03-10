@@ -1,7 +1,7 @@
 //Entire page is implemented by Ariq Chowdhury
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, Pressable, Animated, Modal, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from "react-native-safe-area-context";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { AuthStackParams } from '../../navigation/types';
@@ -19,9 +19,12 @@ import {
     AudioModule,
     RecordingPresets,
     setAudioModeAsync,
-    useAudioRecorderState
+    useAudioRecorderState,
+    useAudioPlayer
 } from 'expo-audio';
 import { Audio } from 'expo-av';
+
+// progress bar 
 
 
 
@@ -40,7 +43,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
     const { 
         title = "Testing title param", 
         text = "Testing passage text param", 
-        reference_audio_uri = "Testing audio uri",
+        reference_audio_uri = "",
         reference_passage_id = 0,
         durationMs = 0, 
         dateLabel = "", 
@@ -48,11 +51,11 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         avgScorePercent = 0,
         score = [],
         sessionId = 0,
-        languageCode = "EN",
-        passageAccuracy
+        languageCode = "EN"
     } = route.params!;
 
-    // Update parameter logic 
+    const [doneEvaluation, setDoneEvaluation] = useState(false);
+
 
     //Session detail info needed
     const [avgScore, setAvgScore] = useState(0);
@@ -67,6 +70,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
     const [totalDuration, setDurationTotal] = useState(
         route.params?.durationMs ?? 0
     );
+    const [uploadedAudioUrl, setUploadedAudioUrl] = useState<string | null>(null);
 
     //Avg score calculation
     useEffect(() => {
@@ -187,30 +191,10 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                 console.log("token issue: ");
             }
 
-            const form = new FormData();
-
-            form.append("file", {
-                uri: userAudioUri,
-                name: "recording.m4a",
-                type: "audio/m4a",
-            } as any);
-
-            const formRes = await fetch(`${API_URL}/record/upload_user_audio`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`},
-                body: form,
-            });
-
-            if (!formRes.ok) {
-                if (formRes.status === 400) {
-                    console.log("status 400");
-                }
-                const errText = await formRes.text();
-                throw new Error(errText || "audio save failed");
+            const audioUrl = uploadedAudioUrl;
+            if (!audioUrl) {
+                throw new Error("Audio was not uploaded before attempt save");
             }
-
-            const uriData = await formRes.json();
-            const audioUrl = uriData.audio_url;
 
             const res = await fetch(`${API_URL}/record/insert_attempt`, {
               method: "POST",
@@ -241,13 +225,15 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
           }
     }
 
-
+    const [spokenC, setSpokenC] = useState(0);
+    let spokenIndex = 0;
     const socketRef = useRef<WebSocket | null>(null);
     useEffect(() => {
         console.log("Title: ", title);
         console.log("Text: ", text);
         console.log("reference uri: ", reference_audio_uri);
         console.log("durationms: ", durationMs);
+        console.log("reference_passage_id: ", reference_passage_id);
         console.log("Date: ", dateLabel);
         console.log("Passage c: ", passageCount);
         console.log("avgScore: ", avgScorePercent);
@@ -279,6 +265,41 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                 console.log("WebSocket closed");
             };
 
+            socket.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                if (data.result) {
+                    console.log("Result captured: ", data.result);
+
+                } else if (data.partial) {
+                    const partial = data.partial;
+                    // console.log("VOSK:  ", partial);
+                    const split_words = partial.split(" ");
+                    console.log("Split words: ", split_words);
+                    
+                    console.log("last split: ", split_words[split_words.length - 1]);
+                    if (split_words[split_words.length - 1] == words[spokenIndex] || split_words[split_words.length - 1] == "for") {
+                        console.log("Word match");
+                        console.log("Spoken index: ", spokenIndex);
+                        setWordStatus((prev) => {
+                            const copy = [...prev];
+                            console.log("COPY: ", copy);
+                            console.log("WORD: ", words[spokenIndex]);
+                            copy[spokenIndex] = "active";
+                            console.log("copy 0 : ", copy[spokenIndex]);
+                            return copy;
+
+                        });
+                        spokenIndex++;
+                    }
+                       
+                    
+
+                }
+                
+                
+                
+            };
+
             socketRef.current = socket;
 
             LiveAudioStream.init({
@@ -289,33 +310,27 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                 audioSource: 6          
             });
     
-            LiveAudioStream.on("data", (data) => {
-                const buffer = Buffer.from(data, "base64");
-            
-                if (
-                  socketRef.current &&
-                  socketRef.current.readyState === WebSocket.OPEN
-                ) {
-                  socketRef.current.send(buffer);
-                }
-              });
-            
-            return () => {
-                LiveAudioStream.stop();
-                socket.close();
-            };
         };
         wsConnect();
         
-        // const sendData = LiveAudioStream.on("data", (data) => {
-        //     const buffer = Buffer.from(data, "base64");
-        //     const view = new Int16Array(buffer.buffer);
-        //     console.log("First sample:", view[0]);
-        // });
-
-        // return () => {
-        //     LiveAudioStream.stop();
-        // };
+        LiveAudioStream.on("data", (data) => {
+            const buffer = Buffer.from(data, "base64");
+        
+            if (
+              socketRef.current &&
+              socketRef.current.readyState === WebSocket.OPEN
+            ) {
+              socketRef.current.send(buffer);
+            }
+        });
+        return () => {
+            
+            if (socketRef.current) {
+                socketRef.current.close();
+            }
+            socketRef.current = null;
+        };
+        
     }, []);
 
     const t = useTheme();
@@ -386,6 +401,51 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         return "correct";
     }
 
+    const uploadRecordedAudio = async (uri: string) => {
+        const formData = new FormData();
+
+        if (!API_URL) {
+            throw new Error("API URL not configured, double check your frontend/.env");
+        }
+        const token = await SecureStore.getItemAsync(ACCESS_TOKEN);
+        if (!token) {
+            console.log("token issue: ");
+        }
+        console.log("inside audio upload");
+        
+
+        formData.append("file", {
+            uri: uri,
+            type: "audio/m4a",
+            name: "user_recording.m4a",
+        } as any);
+
+        const uploadRes = await fetch(`${API_URL}/record/upload_user_audio`, {
+            method: "POST",
+            body: formData, 
+            headers: {
+                Authorization: `Bearer ${token}`
+            }
+        });
+        
+
+        if (!uploadRes.ok) {
+            if (uploadRes.status === 400) {
+                console.log("status 400 in upload");
+            }
+            const errText = await uploadRes.text();
+            throw new Error(errText || "audio upload failed");
+        }
+
+        const data = await uploadRes.json();
+        setUploadedAudioUrl(data.audio_url);
+        setDoneEvaluation(true);
+        console.log("upload data: ", data);
+        return;
+
+    }
+    
+
     
     // Lets user record their attempt
     const handleRecord = async () => {
@@ -393,7 +453,11 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
             setRecording(false);
             stopAssess();
             await audioRecorder.stop();
-            LiveAudioStream.stop();
+
+            // Vosk
+            // LiveAudioStream.stop();
+
+
             console.log("Stop recording");
             const uri = audioRecorder.uri;
             if (!uri) return;
@@ -402,16 +466,29 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                 allowsRecording: false
             });
             setUserAudioUri(uri);
-            await loadAudio(uri);
+            const valid = await loadAudio(uri);
+            if (!valid) {
+                alert("Recording too short");
+                return;
+            }
             setIsFinished(true);
+            setDoneEvaluation(false);
+            try {
+                await uploadRecordedAudio(uri);
+            } catch (err) {
+                setDoneEvaluation(true);
+                Alert.alert("Upload Failed", "We couldn't upload your recording. Please try recording again.");
+                throw err;
+            }
             setCurrentWord(null);
         } else {
             await audioRecorder.prepareToRecordAsync();
             setRecording(true);
             audioRecorder.record();
-            LiveAudioStream.start();
-            console.log("Start recording");
-            assessWords();
+            //For vosk word highlighting
+
+            // LiveAudioStream.start();
+            // assessWords();
         }
     };
 
@@ -432,7 +509,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         })();
     }, []);
 
-    const loadAudio = async (uri: string) => {
+    const loadAudio = async (uri: string): Promise<boolean> => {
         console.log("Inside load audio");
         const { sound: newSound } = await Audio.Sound.createAsync(
             { uri },
@@ -444,15 +521,41 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         if (status.isLoaded && status.durationMillis) {
             const duration = status.durationMillis;
 
-            setDuration(status.durationMillis);
-            setMinutes(Math.floor(status.durationMillis / 60000));
-            var seconds = ((status.durationMillis % 60000) / 1000).toFixed(0);
-            if (seconds.length < 10) {
-                setSeconds("0" + seconds);
+            const minutes = Math.floor(duration / 60000); 
+            const seconds = Math.floor((duration % 60000) / 1000); 
+            setMinutes(minutes); 
+            setSeconds(seconds < 10 ? "0" + seconds : seconds.toString());
+
+            if (status.durationMillis < 3000) {
+                console.log("recording duration before error: ", status.durationMillis);
+                setAudioModeAsync({
+                    playsInSilentMode: true,
+                    allowsRecording: true,
+                    shouldRouteThroughEarpiece: false,
+                });
+                stopAssess();
+                setSound(null);
+                setWaveFill(0);
+                setDuration(0);
+                setUserAudioUri(null);
+                setMinutes(0);
+                setSeconds(null);
+                setDisplayMinutes(0);
+                setDisplaySeconds(0);
+                setRecording(false);
+                setCurrentWord(null);
+                setWordStatus(words.map(() => "pending" as wordStatus));
+                setIsPlaying(false);
+                setIsPlayingUser(false);
+                setState(initialScreen);
+                setIsFinished(false);
+                return false;
             }
             setDurationTotal(prev => prev + duration);
             console.log("real duration: ", status.durationMillis);
+            return true;
         }
+        return false;
         
     }
 
@@ -520,8 +623,22 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
 
     // Plays reference audio
     const handlePlayAudio = async () => {
-        if (isPlaying) return;
+        if (isPlaying || !reference_audio_uri) return;
         setIsPlaying(true);
+        
+        const uri =  `${API_URL}${reference_audio_uri}`
+        const { sound } = await Audio.Sound.createAsync({ uri: uri });
+        const status = await sound.getStatusAsync();
+        
+        
+        sound.setOnPlaybackStatusUpdate((status) => {
+            if (status.isLoaded && status.didJustFinish) {
+                setIsPlaying(false);
+            }
+        });
+        await sound.playAsync();
+        
+
     }
 
     // Termination of assessing words
@@ -533,37 +650,37 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
     }
 
     // Function to assess each word read by user
-    const assessWords = () => {
-        setCurrentWord(0);
-        let index = 0;
-        setWordStatus((prev) => {
-            const copy = [...prev];
-            copy[0] = "active";
-            return copy;
-        });
-        intervalRef.current = setInterval(() => {
-            setWordStatus((prev) => {
-                const copy = [...prev];
+    // const assessWords = () => {
+    //     setCurrentWord(0);
+    //     let index = 0;
+    //     setWordStatus((prev) => {
+    //         const copy = [...prev];
+    //         copy[0] = "active";
+    //         return copy;
+    //     });
+    //     intervalRef.current = setInterval(() => {
+    //         setWordStatus((prev) => {
+    //             const copy = [...prev];
             
-            if (index >= 0) {
-                copy[index] = randStatus();
-            }
-            index += 1;
-            setCurrentWord(index);
+    //         if (index >= 0) {
+    //             copy[index] = randStatus();
+    //         }
+    //         index += 1;
+    //         setCurrentWord(index);
 
-            if (index < copy.length) {
-                copy[index] = "active";
-            } else {
-                stopAssess();
-            }
+    //         if (index < copy.length) {
+    //             copy[index] = "active";
+    //         } else {
+    //             stopAssess();
+    //         }
 
-            return copy;
-        });
-            if (index >= words.length - 1) {
-                stopAssess();
-            }
-        }, 400);
-    };
+    //         return copy;
+    //     });
+    //         if (index >= words.length - 1) {
+    //             stopAssess();
+    //         }
+    //     }, 400);
+    // };
 
     // Screen state when this screen is first loaded in
     const initialScreen = {
@@ -586,6 +703,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         setWaveFill(0);
         setDuration(0);
         setUserAudioUri(null);
+        setUploadedAudioUrl(null);
         setMinutes(0);
         setSeconds(null);
         setDisplayMinutes(0);
@@ -625,7 +743,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                                 </Text>
                             ))}
                         </View>
-                        {isFinished && (
+                        {isFinished && doneEvaluation && (
                             <>
                             {/* User Score */}
                             <View style={styles.resultBody}>
@@ -657,6 +775,17 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                                     </View>
                                 </View>
                             </View>
+                            </>)}
+                            { isFinished && !doneEvaluation && (
+                            <>
+                            <Modal transparent animationType="fade">
+                                <View style={[styles.overlay, styles.overlayDim]}>
+                                    <View style={styles.evaluationView}>
+                                        <ActivityIndicator size="large" color={t.colors.primary} />
+                                        <Text style={{marginTop: 15, fontSize: 16}}>Evaluating...</Text>
+                                    </View>
+                                </View>
+                            </Modal>
                             </>)}
                         </ScrollView>
                     </View>
@@ -730,7 +859,8 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
             {!isFinished && (
                 <View style={[styles.footer, {paddingTop: insets.bottom}]}>
                     {/* Reference Audio Button */}
-                    <Pressable
+                    {!isPlaying && (
+                       <Pressable
                     style={styles.backButton}
                     onPress={handlePlayAudio}
                     disabled={isPlaying}
@@ -738,7 +868,20 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                         <Text style={styles.playAudio}>
                             ▶  Play Reference Audio
                         </Text>
-                    </Pressable>
+                    </Pressable> 
+                    )}
+                    { isPlaying && (
+                           <Pressable
+                           style={[styles.backButton, { width: 360}]}
+                           onPress={handlePlayAudio}
+                           disabled={isPlaying}
+                           >
+                               <Text style={styles.playAudio}>
+                                    Playing Reference Audio
+                               </Text>
+                           </Pressable>
+                    )}
+                    
                     {/* 2 state button, either a user has the option to record or stop recording */}
                     <Pressable
                     style={recording ? styles.stopRecordAudio : styles.recordAudio}
@@ -765,6 +908,22 @@ function makeStyles(t: Theme) {
           backgroundColor: t.colors.surface2,
           justifyContent: "flex-start",
           padding: 16
+      },
+      overlay: {
+        flex: 1,
+        justifyContent: "center",
+        alignItems: "center"
+      },
+            overlayDim: {
+                backgroundColor: "rgba(0,0,0,0.30)",
+            },
+      evaluationView: {
+        backgroundColor: "white",
+        alignItems: "center",
+        padding: 40,
+        borderRadius: 12,
+        paddingVertical: 30,
+        marginTop: 5
       },
       scroll: {
           flex: 1
@@ -1046,22 +1205,6 @@ function makeStyles(t: Theme) {
           fontSize: 16,
           color: t.colors.textMuted,
           fontWeight: "600",
-      },
-      headerTitle: {
-          flex: 1,
-          fontSize: 18,
-          fontWeight: "700",
-          color: t.colors.text,
-          marginLeft: 12,
-      },
-      accuracyDisplay: {
-          fontSize: 16,
-          fontWeight: "700",
-          color: t.colors.primary,
-          paddingHorizontal: 12,
-          paddingVertical: 6,
-          backgroundColor: t.colors.surface2,
-          borderRadius: 8,
       },
 
   });

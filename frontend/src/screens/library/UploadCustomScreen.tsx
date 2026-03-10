@@ -333,7 +333,7 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
           onPress={handleStartPractice}
           disabled={isLoading}
         >
-          <Text style={styles.startBtnText}>{isLoading ? "Processing..." : "Start Practice"}</Text>
+          <Text style={styles.startBtnText}>{isLoading ? "Processing..." : "Submit Passage"}</Text>
         </Pressable>
       </ScrollView>
 
