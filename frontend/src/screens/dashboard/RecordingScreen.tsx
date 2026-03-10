@@ -783,8 +783,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                 </SafeAreaView>
                     {isFinished && (
                     <>
-                        {/* footerAudioRow styling implemented by Angleo */}
-                        <View style={[styles.footerAudioRow, {paddingTop: insets.bottom, paddingBottom: 10}]}>
+                       <View style={[styles.footerRow1, {paddingTop: insets.bottom}]}>
                             {/* Trash can icon, lets user delete attempt and restart passage */}
                             <Pressable
                             style={styles.deleteAudio}
@@ -793,10 +792,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                                 <MaterialIcons name='delete' size={16} color={t.colors.danger} />
                             </Pressable>
                            {/* Static  audio waveform, shows user audio */}
-
-                           {/* audioCard and audioCardTop styling implemented by Angelo */}
-                           <View style={styles.audioCard}>
-                            <View style={styles.audioCardTop}>
+                            <View style={styles.waveForm}>
                                 {!isPlayingUser && (
                                     <Pressable 
                                         style={styles.playButton}
@@ -813,31 +809,20 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                                         <MaterialIcons name="pause" size={28} color="#fff" />
                                     </Pressable>
                                 )}
-                                <View style={styles.audioMeta}>
-                                    <Text style={styles.audioLabel}>Your Recording</Text>
-                                    <View style={styles.waveContainer}>
-                                        {[8,14,10,18,6,16,12,9,20,7,15,11,13,6,17,8,14,10,18,6,16,12,9,20,7,15,11,13,6,17,20,7,15,11,13,6,17].map((h, i, arr) => {
-                                            const threshold = (i + 1) / arr.length;
-                                            
-                                            return (
-                                                <View key={i} style={[styles.waveBar, { height: h }, {backgroundColor: waveFill >= threshold ? "#065cdc": "#507fc4"}]} />
-                                            );
-                                        })}
+                                <View style={styles.waveContainer}>
+                                    {[8,14,10,18,6,16,12,9,20,7,15,11,13,6,17,8,14,10,18,6,16,12,9,20,7,15,11,13,6,17,20,7,15,11,13,6,17].map((h, i, arr) => {
+                                        const threshold = (i + 1) / arr.length;
                                         
-                                    </View>
+                                        return (
+                                            <View key={i} style={[styles.waveBar, { height: h }, {backgroundColor: waveFill >= threshold ? "#065cdc": "#507fc4"}]} />
+                                        );
+                                    })}
+                                    
                                 </View>
                             </View>
-                            {/* Angelo */}
-                            <View style={styles.audioBottomRow}>
-                                <Text style={styles.audioHint}>{isPlayingUser ? "Playing preview..." : "Tap play to preview"}</Text>
-                                <Text style={styles.audioTime}>{displayMinutes}:{displaySeconds.toString().padStart(2, "0")} / {minutes}:{seconds}</Text>
-                            {/* ^^^^ */}
-                            </View>
-                          </View>
+                            <Text style={styles.audioTime}>{displayMinutes}:{displaySeconds.toString().padStart(2, "0")} / {minutes}:{seconds}</Text>
                         </View>
-                                    
-                        {/* footerButtonsRow style by Angelo */}
-                        <View style={[styles.footerButtonsRow, {paddingTop: insets.bottom + 10}]}>
+                        <View style={[styles.footerRow, {paddingTop: insets.bottom}]}>
                             {/* Allows user to try a different passage, attempt stored in db */}
                             {/* Call backend to save attempt info if either of these buttons are clicked */}
                                 <Pressable
@@ -857,6 +842,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                                         End Session
                                     </Text>
                                 </Pressable>
+                            
                         </View>
                 </>)}
             
@@ -920,25 +906,27 @@ function makeStyles(t: Theme) {
         borderWidth: 1,
         borderColor: t.colors.border,
         borderRadius: 16,
-        paddingHorizontal: 14,
-        paddingVertical: 12,
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        marginBottom: -10
       },
       audioCardTop: {
         flexDirection: "row",
         alignItems: "center",
+        width: "100%"
       },
       audioMeta: {
         flex: 1,
-        marginLeft: 12,
+        
       },
       audioLabel: {
         fontSize: 13,
         fontWeight: "700",
         color: t.colors.textMuted,
-        marginBottom: 8,
+       
       },
       audioBottomRow: {
-        marginTop: 10,
+        marginTop: -28,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
@@ -1006,23 +994,27 @@ function makeStyles(t: Theme) {
           flex: 1,                 
           flexDirection: "row",
           alignItems: "center",
-          paddingVertical: 12,
-          paddingHorizontal: 14,
-          borderRadius: 14,
+          paddingVertical: 10,
+          paddingHorizontal: 10,
+          paddingRight: 10,
+          marginRight: 10,
+          paddingLeft: 6,
+          borderRadius: 12,
           backgroundColor: t.colors.surface,
           borderWidth: 1,
           borderColor: t.colors.border,
+          height: 48
       },
       audioTime: {
           marginTop: 50,
-          marginRight: 230,
+          marginRight: 220,
           fontSize: 10,
           color: t.colors.primary
       },
       playButton: {
           width: 34,
           height: 34,
-          borderRadius: 17,
+          borderRadius: 22,
           backgroundColor: t.colors.primary,
           justifyContent: "center",
           alignItems: "center",
@@ -1031,7 +1023,7 @@ function makeStyles(t: Theme) {
           flexDirection: "row",
           alignItems: "flex-end",
           flex: 1,
-          marginLeft: 12,
+          marginLeft: 18,
       },
 
       waveBar: {
