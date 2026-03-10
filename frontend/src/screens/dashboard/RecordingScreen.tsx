@@ -259,6 +259,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         console.log("reference_passage_id: ", reference_passage_id);
         console.log("Date: ", dateLabel);
         console.log("Passage c: ", passageCount);
+        console.log("Passage text:", text)
         console.log("avgScore: ", avgScorePercent);
         console.log("Score: ", score);
         console.log("session id: ", sessionId);
@@ -442,7 +443,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
             type: "audio/m4a",
             name: "user_recording.m4a",
         } as any);
-
+        
         formData.append("language_code", languageCode);
         formData.append("passage_text", text);
         formData.append("session_id", String(sessionId));
@@ -453,7 +454,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
             method: "POST",
             body: formData, 
             headers: {
-                "Content-Type": "multipart/form-data", Authorization: `Bearer ${token}`
+                Authorization: `Bearer ${token}`
             }
         });
         
@@ -497,6 +498,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
             await loadAudio(uri);
             setIsFinished(true);
             setDoneEvaluation(false);
+            console.log(languageCode, text, reference_passage_id, sessionId, uri);
             await errorEvaluation(uri);
             setCurrentWord(null);
         } else {
@@ -618,7 +620,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         if (isPlaying || !reference_audio_uri) return;
         setIsPlaying(true);
         
-        const uri =  `${API_URL}/uploads/reference_audio/${reference_audio_uri}`
+        const uri =  `${API_URL}${reference_audio_uri}`
         const { sound } = await Audio.Sound.createAsync({ uri: uri });
         const status = await sound.getStatusAsync();
         
