@@ -128,7 +128,7 @@ export default function SessionDetailsScreen({ route }: Props) {
               <PassageCard
                 styles={styles}
                 t={t}
-                key={p.id}
+                key={`${p.id}-${idx}`}
                 passage={p}
                 index={idx + 1}
                 isExpanded={expanded}
