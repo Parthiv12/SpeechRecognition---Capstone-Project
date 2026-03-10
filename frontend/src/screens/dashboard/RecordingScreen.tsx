@@ -367,11 +367,18 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
     });
 
     if (!evaluation.ok) {
-      if (evaluation.status === 400) {
-        console.log("status 400 in error evaluation");
-      }
-      const errText = await evaluation.text();
-      throw new Error(errText || "insertion fail");
+        let message = "Evaluation failed.";
+
+        try {
+            const errJson = await evaluation.json();
+            message = errJson?.detail || message;
+        } catch {
+            const errText = await evaluation.text();
+            if (errText) message = errText;
+        }
+
+        Alert.alert("Recording Error", message);
+        return;
     }
 
     setDoneEvaluation(true);
@@ -402,7 +409,10 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
 
       const valid = await loadAudio(uri);
       if (!valid) {
-        Alert.alert("Recording too short", "Please record at least one second.");
+        Alert.alert(
+            "Recording Too Short",
+            "Please record a little longer and try again."
+        );
         return;
       }
 
