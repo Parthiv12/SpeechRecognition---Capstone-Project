@@ -20,15 +20,12 @@ import {
     RecordingPresets,
     setAudioModeAsync,
     useAudioRecorderState,
-   // useAudioPlayer
+    useAudioPlayer
 } from 'expo-audio';
 import { Audio } from 'expo-av';
 
 // progress bar 
 import { BlurView } from 'expo-blur';
-
-
-
 import type { Theme } from "../../theme/theme";
 import { useTheme } from "../../theme/useTheme";
 
@@ -40,7 +37,9 @@ type NavigationProp = NativeStackScreenProps<
 
 export default function RecordingScreen({navigation, route}: NavigationProp) {
 
+    // Url to connect to backend
     const API_URL = process.env.EXPO_PUBLIC_API_URL;
+    // parameters getting passed around from library to recording page to session details
     const { 
         title = "Testing title param", 
         text = "Testing passage text param", 
@@ -56,6 +55,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         passageAccuracy
     } = route.params!;
 
+    // use state for finished user pronounication evaluation
     const [doneEvaluation, setDoneEvaluation] = useState(false);
 
 
@@ -64,11 +64,21 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
     const [passageAttemptList, setPassageAttemptList] = useState<PassageAttempt[]>(
         route.params?.passageAttemptList ?? []
     );
+    const [attemptid, setAttemptid] = useState(0);
     
+    // ensures there are no duplicates in passage summaries
+    useEffect(() => {
+        if (route.params?.passageAttemptList) {
+            setPassageAttemptList(route.params.passageAttemptList);
+        }
+    }, [route.params?.passageAttemptList]);
+    
+    //score
     const [latestScore, setLatestScore] = useState<number[]>(
         route.params?.score ?? []
     );
     
+    //total duration of session
     const [totalDuration, setDurationTotal] = useState(
         route.params?.durationMs ?? 0
     );
@@ -85,17 +95,13 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         
         setAvgScore(average);
     }, [latestScore]);
-    
-
     const lastScore = latestScore.at(-1) ?? 0;
 
-    // Try another passage
+
+    // Try another passage (navigate to library)
     const handleTryAnother = async () => {
-        
-        const attemptId = await attemptToDb();
-        console.log("attempt id try another: ", attemptId);
         const attempt: PassageAttempt = {
-          id: attemptId,
+          id: attemptid,
           title,
           languageTag: languageCode,
           scorePercent: lastScore,
@@ -120,10 +126,10 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         });
     };
 
+    // Navigates to session details screen
     const handleEndSession = async () => {
-        const attemptId = await attemptToDb();
         const attempt: PassageAttempt = {
-            id: attemptId,
+            id: attemptid,
             title,
             languageTag: languageCode,
             scorePercent: lastScore,
@@ -146,7 +152,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
             passagesCount: finalPassages.length,
             avgScorePercent: avgScore,
             languageTags: [languageCode],
-            passages: finalPassages,
+            passages: finalPassages
         };
 
         
@@ -154,6 +160,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         navigation.navigate("SessionDetails", { session });
     };
 
+    // Asks user if they want to save their attempt if they decide to press go back on this screen.
     const handleGoBack = () => {
         if (duration > 0) {
             Alert.alert(
@@ -182,73 +189,8 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         }
     }
 
-    const attemptToDb = async () => {
-        try {
-            if (!API_URL) {
-              throw new Error("API URL not configured, double check your frontend/.env");
-            }
-            const token = await SecureStore.getItemAsync(ACCESS_TOKEN);
-            if (!token) {
-                console.log("token issue: ");
-            }
 
-            const form = new FormData();
-
-            form.append("file", {
-                uri: userAudioUri,
-                name: "recording.m4a",
-                type: "audio/m4a",
-            } as any);
-
-            const formRes = await fetch(`${API_URL}/record/upload_user_audio`, {
-                method: "POST",
-                headers: {
-                Authorization: `Bearer ${token}`,
-            },
-            body: form,
-            });
-
-            if (!formRes.ok) {
-                if (formRes.status === 400) {
-                    console.log("status 400");
-                }
-                const errText = await formRes.text();
-                throw new Error(errText || "audio save failed");
-            }
-
-            const uriData = await formRes.json();
-            const audioUrl = uriData.audio_url;
-
-            const res = await fetch(`${API_URL}/record/insert_attempt`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`},
-              body: JSON.stringify({
-                session_id: sessionId,
-                reference_passage_id: reference_passage_id,
-                score: lastScore,
-                user_audio_url: audioUrl
-              }),
-            });
-        
-            if (!res.ok) {
-                if (res.status === 422) {
-                    console.log("status 422");
-                }
-                const errText = await res.text();
-                throw new Error(errText || "insertion fail");
-            }
-        
-        
-            const data = await res.json();
-            console.log("attempt_id: ", data);
-            return data;
-          } catch (err) {
-            console.log("inserting attempt into db error: ", err);
-            throw err;
-          }
-    }
-
-    const [spokenC, setSpokenC] = useState(0);
+    // vosk live word highlighting (prototype 3)
     let spokenIndex = 0;
     const socketRef = useRef<WebSocket | null>(null);
     useEffect(() => {
@@ -259,7 +201,6 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         console.log("reference_passage_id: ", reference_passage_id);
         console.log("Date: ", dateLabel);
         console.log("Passage c: ", passageCount);
-        console.log("Passage text:", text)
         console.log("avgScore: ", avgScorePercent);
         console.log("Score: ", score);
         console.log("session id: ", sessionId);
@@ -386,9 +327,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
 
 
 
-    // const text = "Four score and seven years ago our fathers brought forth on this continent, a new nation, conceived in Liberty, and dedicated to the proposition that all men are created equal..."; 
     const words = text.split(" ");
-
     type wordStatus = "pending" | "active" | "correct" | "partial" | "incorrect";
     const [wordStatus, setWordStatus] = useState<wordStatus[]>(
         words.map(() => "pending")
@@ -417,14 +356,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         );
     };
    
-   // For first prototype, assigns random error to each word read by user
-    const randStatus = (): wordStatus => {
-        const random = Math.random();
-        if (random < 0.25) return "incorrect";
-        if (random < 0.55) return "partial";
-        return "correct";
-    }
-
+    // evaluates user pronounciation
     const errorEvaluation = async (uri: string) => {
         const formData = new FormData();
 
@@ -443,18 +375,17 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
             type: "audio/m4a",
             name: "user_recording.m4a",
         } as any);
-        
+
         formData.append("language_code", languageCode);
         formData.append("passage_text", text);
         formData.append("session_id", String(sessionId));
         formData.append("reference_passage_id", String(reference_passage_id));
 
-
         const evaluation = await fetch(`${API_URL}/evaluate`, {
             method: "POST",
             body: formData, 
             headers: {
-                Authorization: `Bearer ${token}`
+                "Content-Type": "multipart/form-data", Authorization: `Bearer ${token}`
             }
         });
         
@@ -469,7 +400,9 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         setDoneEvaluation(true);
     
         const data = await evaluation.json();
-        console.log("error data: ", data);
+        console.log("error data: ", data.attempt_id);
+        setAttemptid(data.attempt_id);
+        
         return;
 
     }
@@ -495,10 +428,13 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                 allowsRecording: false
             });
             setUserAudioUri(uri);
-            await loadAudio(uri);
+            const valid = await loadAudio(uri);
+            if (!valid) {
+                alert("Recording too short");
+                return;
+            }
             setIsFinished(true);
             setDoneEvaluation(false);
-            console.log(languageCode, text, reference_passage_id, sessionId, uri);
             await errorEvaluation(uri);
             setCurrentWord(null);
         } else {
@@ -513,7 +449,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
     };
 
 
-
+    //request recording permission
     useEffect(() => {
         (async () => {
             const status = await AudioModule.requestRecordingPermissionsAsync();
@@ -529,7 +465,8 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         })();
     }, []);
 
-    const loadAudio = async (uri: string) => {
+    // loads user audio
+    const loadAudio = async (uri: string): Promise<boolean> => {
         console.log("Inside load audio");
         const { sound: newSound } = await Audio.Sound.createAsync(
             { uri },
@@ -541,18 +478,45 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         if (status.isLoaded && status.durationMillis) {
             const duration = status.durationMillis;
 
-            setDuration(status.durationMillis);
-            setMinutes(Math.floor(status.durationMillis / 60000));
-            var seconds = ((status.durationMillis % 60000) / 1000).toFixed(0);
-            if (seconds.length < 10) {
-                setSeconds("0" + seconds);
+            const minutes = Math.floor(duration / 60000); 
+            const seconds = Math.floor((duration % 60000) / 1000); 
+            setMinutes(minutes); 
+            setSeconds(seconds < 10 ? "0" + seconds : seconds.toString());
+
+            if (status.durationMillis < 1000) {
+                console.log("recording duration before error: ", status.durationMillis);
+                setAudioModeAsync({
+                    playsInSilentMode: true,
+                    allowsRecording: true,
+                    shouldRouteThroughEarpiece: false,
+                });
+                stopAssess();
+                setSound(null);
+                setWaveFill(0);
+                setDuration(0);
+                setUserAudioUri(null);
+                setMinutes(0);
+                setSeconds(null);
+                setDisplayMinutes(0);
+                setDisplaySeconds(0);
+                setRecording(false);
+                setCurrentWord(null);
+                setWordStatus(words.map(() => "pending" as wordStatus));
+                setIsPlaying(false);
+                setIsPlayingUser(false);
+                setState(initialScreen);
+                setIsFinished(false);
+                return false;
             }
             setDurationTotal(prev => prev + duration);
             console.log("real duration: ", status.durationMillis);
+            return true;
         }
+        return false;
         
     }
 
+    //plays user audio
     const playUserAudio = async () => {
         
         setIsPlayingUser(true);
@@ -601,12 +565,14 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         
     }
 
+    // stops playback timer when listening to user audio
     const stopTimer = () => {
         if (intervalRef.current) {
             clearInterval(intervalRef.current);
             intervalRef.current = null;
         }
     }
+    // allows user to pause user audio playback
     const pauseUserAudio = async () => {
         if (isPlayingUser) {
             await sound?.pauseAsync();
