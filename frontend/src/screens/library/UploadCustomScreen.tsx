@@ -89,12 +89,8 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
         if (nextStatus.status === "completed") {
           stopPolling();
           setIsLoading(false);
-          Alert.alert("Success", "Custom passage uploaded!", [
-            {
-              text: "OK",
-              onPress: () => navigation.goBack(),
-            },
-          ]);
+          Alert.alert("Success", "Custom passage uploaded! Starting practice...");
+          // no nav for now, add nav to recording screen and load contents dynamically later
         }
 
         if (nextStatus.status === "failed") {
