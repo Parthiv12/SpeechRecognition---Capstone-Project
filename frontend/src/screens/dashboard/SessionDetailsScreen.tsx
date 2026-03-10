@@ -4,7 +4,7 @@
 // This screen may be popped when returning to Dashboard, so UI state is cached by sessionId
 
 import React, { useMemo, useState } from "react";
-import { View, Text, Pressable, ScrollView } from "react-native";
+import { View, Text, Pressable, ScrollView, BackHandler } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
@@ -44,6 +44,14 @@ export default function SessionDetailsScreen({ route, navigation }: Props) {
     [session.passages]
   );
 
+  // Added by Angelo: single helper so every back action from Session Details goes to Dashboard
+  const goToDashboard = React.useCallback(() => {
+    navigation.reset({
+      index: 0,
+      routes: [{ name: "Dashboard" }],
+    });
+  }, [navigation]);
+
   const initialUI = loadSessionUI(session.id);
   const [expandedById, setExpandedById] = useState<Record<number, boolean>>(
     initialUI.expandedById
@@ -60,6 +68,19 @@ export default function SessionDetailsScreen({ route, navigation }: Props) {
     }, [session.id])
   );
 
+  // Added by Angelo: Android hardware back should also always return to Dashboard
+  useFocusEffect(
+    React.useCallback(() => {
+      const onBackPress = () => {
+        goToDashboard();
+        return true;
+      };
+
+      const sub = BackHandler.addEventListener("hardwareBackPress", onBackPress);
+      return () => sub.remove();
+    }, [goToDashboard])
+  );
+
   const commitUI = (next: UIState) => {
     setExpandedById(next.expandedById);
     setShowTextById(next.showTextById);
@@ -70,8 +91,9 @@ export default function SessionDetailsScreen({ route, navigation }: Props) {
     return session.passages.reduce((sum, p) => sum + (p.wordsTotal ?? 0), 0);
   }, [session.passages]);
 
+  // Added by Angelo: replace Session Details with Library so user does not come back here with Back
   const handlePracticeAnother = () => {
-    navigation.navigate("Library", {
+    navigation.replace("Library", {
       sessionId: session.id,
       sessionDateLabel: session.dateLabel,
       languageCode: sessionLanguage,
