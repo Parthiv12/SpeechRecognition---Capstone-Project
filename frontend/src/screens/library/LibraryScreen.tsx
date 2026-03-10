@@ -1,4 +1,5 @@
-import React, { useCallback, useMemo, useState } from "react";
+// LibraryScreen.tsx
+import React, { useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -6,39 +7,25 @@ import {
   FlatList,
   StyleSheet,
   TextInput,
-  Alert,
 } from "react-native";
-import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AuthStackParams } from "../../navigation/types";
 import { PassageAttempt } from "../../navigation/types";
 import { useTheme } from "../../theme/useTheme";
-import { api } from "../../api";
 
 type LibraryScreenProps = NativeStackScreenProps<AuthStackParams, "Library">;
 
 type Passage = {
-  id: number;
+  id: string;
   title: string;
   languageCode: string;
   reference_passage_id: number;
   difficulty: "easy" | "challenging";
   excerpt: string;
-  reference_audio_uri?: string;
   fullText?: string;
-  accuracy?: number; // Only set if there are attempts for this passage
 };
 
 type DifficultyFilter = "all" | "easy" | "challenging";
-
-type LibraryPassageApi = {
-  reference_passage_id: number;
-  title: string;
-  passage_text: string;
-  language_code: string;
-  source: string;
-  audio_url?: string | null;
-};
 
 const difficultyStyleMap = {
   easy: "difficultyEasy",
@@ -51,8 +38,6 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
 
   const [searchQuery, setSearchQuery] = useState("");
   const [difficultyFilter, setDifficultyFilter] = useState<DifficultyFilter>("all");
-  const [passagesFromApi, setPassagesFromApi] = useState<LibraryPassageApi[]>([]);
-  const [isLoadingPassages, setIsLoadingPassages] = useState(false);
 
   const {
     sessionDateLabel = "",
@@ -70,46 +55,22 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
 
   const selectedLanguage = languageCode;
 
-  const loadLibraryPassages = useCallback(async () => {
-    setIsLoadingPassages(true);
-    try {
-      const res = await api.get("/reference_passages", {
-        params: { session_id: sessionId },
-      });
-      setPassagesFromApi(res.data?.passages ?? []);
-    } catch (err) {
-      console.log("Failed to fetch library passages:", err);
-      Alert.alert("Could not load passages", "Please try again.");
-    } finally {
-      setIsLoadingPassages(false);
-    }
-  }, [sessionId]);
-
-  useFocusEffect(
-    useCallback(() => {
-      loadLibraryPassages();
-    }, [loadLibraryPassages])
-  );
-
   const navigateToRecord = (item: Passage) => {
     navigation.navigate("RecordingScreen", {
       title: item.title,
-      text: item.fullText || item.excerpt,
+      text: item.excerpt,
       sessionId,
       durationMs,
       dateLabel: sessionDateLabel,
-      reference_audio_uri: item.reference_audio_uri ?? "",
+      reference_audio_uri: "",
       passageAttemptList,
       languageCode,
       score,
       avgScorePercent,
       passageCount: passageCount + 1,
       reference_passage_id: item.reference_passage_id,
-      passageAccuracy: item.accuracy,
     });
   };
-
-  const EASY_THRESHOLD = 80;
 
   const basePassages = useMemo(
     () => [
@@ -120,12 +81,67 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
         reference_passage_id: 2,
         excerpt:
           "Four score and seven years ago our fathers brought forth on this continent, a new nation, conceived in Liberty, and dedicated to the proposition that all men are created equal...",
-        fullText:
-          "Four score and seven years ago our fathers brought forth on this continent, a new nation, conceived in Liberty, and dedicated to the proposition that all men are created equal. Now we are engaged in a great civil war, testing whether that nation, or any nation so conceived and so dedicated, can long endure. We are met on a great battle-field of that war. We have come to dedicate a portion of that field, as a final resting place for those who here gave their lives that that nation might live. It is altogether fitting and proper that we should do this.",
+      },
+      {
+        id: "p2",
+        title: "El Quijote (fragmento)",
+        languageCode: "ES",
+        reference_passage_id: 2,
+        excerpt:
+          "En un lugar de la Mancha de cuyo nombre no quiero acordarme, no ha mucho tiempo que vivía un hidalgo de los de lanza en astillero, adarga antigua, rocín flaco y galgo corredor...",
+      },
+      {
+        id: "p3",
+        title: "Le Petit Prince",
+        languageCode: "FR",
+        reference_passage_id: 2,
+        excerpt:
+          "Lorsque j'avais six ans, j'ai vu, une fois, une magnifique image, dans un livre sur la Forêt Vierge qui s'appelait 'Histoires Vécues'...",
+      },
+      {
+        id: "p4",
+        title: "论语选段",
+        languageCode: "ZH",
+        reference_passage_id: 2,
+        excerpt:
+          "子曰：学而时习之，不亦说乎？有朋自远方来，不亦乐乎？人不知而不愠，不亦君子乎？",
+      },
+      {
+        id: "p5",
+        title: "Die Verwandlung",
+        languageCode: "DE",
+        reference_passage_id: 2,
+        excerpt:
+          "Als Gregor Samsa eines Morgens aus unruhigen Träumen erwachte, fand er sich in seinem Bett zu einem ungeheuren Ungeziefer verwandelt...",
+      },
+      {
+        id: "p6",
+        title: "Haiku by Matsuo Basho",
+        languageCode: "JA",
+        reference_passage_id: 2,
+        excerpt: "古池や蛙飛び込む水の音",
+      },
+      {
+        id: "p7",
+        title: "قصيدة للمتنبي",
+        languageCode: "AR",
+        reference_passage_id: 2,
+        excerpt:
+          "الخيل والليل والبيداء تعرفني والسيف والرمح والقرطاس والقلم",
+      },
+      {
+        id: "p8",
+        title: "I Have a Dream (excerpt)",
+        languageCode: "EN",
+        reference_passage_id: 2,
+        excerpt:
+          "I have a dream that one day this nation will rise up and live out the true meaning of its creed: 'We hold these truths to be self-evident, that all men are created equal.'",
       },
     ],
     []
   );
+
+  const EASY_THRESHOLD = 80;
 
   const allPassages: Passage[] = useMemo(() => {
     const attemptsByTitle = passageAttemptList.reduce<Record<string, number[]>>(
@@ -139,37 +155,21 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
       {}
     );
 
-    return passagesFromApi.map((passage) => {
+    return basePassages.map((passage) => {
       const scoresForPassage = attemptsByTitle[passage.title] ?? [];
-      const hasAttempts = scoresForPassage.length > 0;
-      
-      let difficulty: "easy" | "challenging";
-      let accuracy: number | undefined;
-      
-      if (hasAttempts) {
-        const performanceScore = 
-          scoresForPassage.reduce((sum, value) => sum + value, 0) / scoresForPassage.length;
-        accuracy = Math.round(performanceScore);
-        difficulty = performanceScore >= EASY_THRESHOLD ? "easy" : "challenging";
-      } else {
-        // Default new passages to "challenging"
-        difficulty = "challenging";
-        accuracy = undefined;
-      }
+      const performanceScore =
+        scoresForPassage.length > 0
+          ? scoresForPassage.reduce((sum, value) => sum + value, 0) /
+            scoresForPassage.length
+          : avgScorePercent;
 
       return {
-        id: passage.reference_passage_id,
-        title: passage.title,
-        languageCode: (passage.language_code || "").toUpperCase(),
-        reference_passage_id: passage.reference_passage_id,
-        excerpt: passage.passage_text,
-        fullText: passage.passage_text,
-        reference_audio_uri: passage.audio_url || "",
-        difficulty,
-        accuracy,
+        ...passage,
+        difficulty:
+          performanceScore >= EASY_THRESHOLD ? "easy" : "challenging",
       };
     });
-  }, [avgScorePercent, passageAttemptList, passagesFromApi]);
+  }, [avgScorePercent, basePassages, passageAttemptList]);
 
   const filteredPassages = useMemo(() => {
     let list = allPassages;
@@ -266,16 +266,14 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
 
       <FlatList
         data={filteredPassages}
-        keyExtractor={(item) => String(item.id)}
+        keyExtractor={(item) => item.id}
         renderItem={renderPassage}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
         ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyText}>
-              {isLoadingPassages ? "Loading passages..." : "No passages found"}
-            </Text>
+            <Text style={styles.emptyText}>No passages found</Text>
           </View>
         }
       />
