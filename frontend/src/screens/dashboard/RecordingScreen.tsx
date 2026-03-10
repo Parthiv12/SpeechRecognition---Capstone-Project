@@ -1,19 +1,17 @@
 //Entire page is implemented by Ariq Chowdhury
+// Angelo cleanup: playback/footer area styling + some small request/layout fixes
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, ScrollView, StyleSheet, Pressable, Animated, Modal, ActivityIndicator } from 'react-native';
-import { SafeAreaView } from "react-native-safe-area-context";
+import { View, Text, ScrollView, StyleSheet, Pressable, Animated, Modal, ActivityIndicator, Alert } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { AuthStackParams } from '../../navigation/types';
+import { AuthStackParams, PracticeSession } from '../../navigation/types';
 import { MaterialIcons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { PracticeSession } from '../../navigation/types';
 import LiveAudioStream from 'react-native-live-audio-stream';
 import type { PassageAttempt } from '../../navigation/types';
 import * as SecureStore from "expo-secure-store";
 import { ACCESS_TOKEN } from "../../constants";
 import { Buffer } from "buffer";
-import { Alert } from 'react-native';
 import {
     useAudioRecorder,
     AudioModule,
@@ -52,8 +50,14 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         score = [],
         sessionId = 0,
         languageCode = "EN",
-        passageAccuracy
     } = route.params!;
+    const [amtMispronounced, setAmtMispronounced] = useState(0);
+    const [correctWordAmt, setCorrectWordAmt] = useState(0);
+    const [timingWordAmt, setTimingWordAmt] = useState(0);
+    const [skippedWordAmt, setSkippedWordAmt] = useState(0);
+    const [addedWordAmt, setAddedWordAmt] = useState(0);
+    const [totalWords, setTotalWords] = useState(0);
+    const [attemptScore, setAttemptScore] = useState(0);
 
     // use state for finished user pronounication evaluation
     const [doneEvaluation, setDoneEvaluation] = useState(false);
@@ -104,14 +108,14 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
           id: attemptid,
           title,
           languageTag: languageCode,
-          scorePercent: lastScore,
-          accuracyPercent: 75,
-          wordsMatched: 20,
-          wordsTotal: 30,
-          mispronounced: 5,
-          skipped: 3,
-          added: 2,
-          timing: 0,
+          scorePercent: attemptScore,
+          accuracyPercent: attemptScore,
+          wordsMatched: correctWordAmt,
+          wordsTotal: totalWords,
+          mispronounced: amtMispronounced,
+          skipped: skippedWordAmt,
+          added: addedWordAmt,
+          timing: timingWordAmt,
         };
 
         navigation.navigate("Library", {
@@ -132,14 +136,14 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
             id: attemptid,
             title,
             languageTag: languageCode,
-            scorePercent: lastScore,
-            accuracyPercent: 75,
-            wordsMatched: 20,
-            wordsTotal: 30,
-            mispronounced: 5,
-            skipped: 3,
-            added: 2,
-            timing: 0,
+            scorePercent: attemptScore,
+            accuracyPercent: attemptScore,
+            wordsMatched: correctWordAmt,
+            wordsTotal: totalWords,
+            mispronounced: amtMispronounced,
+            skipped: skippedWordAmt,
+            added: addedWordAmt,
+            timing: timingWordAmt,
             tokens: []
           };
         
@@ -325,13 +329,6 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
     const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null); 
     const [isFinished, setIsFinished] = useState(false);
 
-    const [amtMispronounced, setAmtMispronounced] = useState(0);
-    const [correctWordAmt, setCorrectWordAmt] = useState(0);
-    const [timingWordAmt, setTimingWordAmt] = useState(0);
-    const [skippedWordAmt, setSkippedWordAmt] = useState(0);
-    const [addedWordAmt, setAddedWordAmt] = useState(0);
-    const [totalWords, setTotalWords] = useState(0);
-    const [attemptScore, setAttemptScore] = useState(0);
 
     const words = text.split(" ");
     type wordStatus = "pending" | "active" | "correct" | "partial" | "incorrect";
@@ -395,14 +392,21 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
             }
         });
         
-
+        // Edited by Angelo
         if (!evaluation.ok) {
-            if (evaluation.status === 400) {
-                console.log("status 400 in error evaluation");
+            let message = "Evaluation failed.";
+            try {
+                const errJson = await evaluation.json();
+                message = errJson?.detail || message;
+            } catch {
+                const errText = await evaluation.text();
+                if (errText) message = errText;
             }
-            const errText = await evaluation.text();
-            throw new Error(errText || "insertion fail");
+            Alert.alert("Recording Error", message);
+            
         }
+        // ^^
+
         setDoneEvaluation(true);
     
         const data = await evaluation.json();
@@ -779,7 +783,8 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                 </SafeAreaView>
                     {isFinished && (
                     <>
-                        <View style={[styles.footerRow1, {paddingTop: insets.bottom}]}>
+                        {/* footerAudioRow styling implemented by Angleo */}
+                        <View style={[styles.footerAudioRow, {paddingTop: insets.bottom, paddingBottom: 10}]}>
                             {/* Trash can icon, lets user delete attempt and restart passage */}
                             <Pressable
                             style={styles.deleteAudio}
@@ -788,7 +793,10 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                                 <MaterialIcons name='delete' size={16} color={t.colors.danger} />
                             </Pressable>
                            {/* Static  audio waveform, shows user audio */}
-                            <View style={styles.waveForm}>
+
+                           {/* audioCard and audioCardTop styling implemented by Angelo */}
+                           <View style={styles.audioCard}>
+                            <View style={styles.audioCardTop}>
                                 {!isPlayingUser && (
                                     <Pressable 
                                         style={styles.playButton}
@@ -805,20 +813,31 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                                         <MaterialIcons name="pause" size={28} color="#fff" />
                                     </Pressable>
                                 )}
-                                <View style={styles.waveContainer}>
-                                    {[8,14,10,18,6,16,12,9,20,7,15,11,13,6,17,8,14,10,18,6,16,12,9,20,7,15,11,13,6,17,20,7,15,11,13,6,17].map((h, i, arr) => {
-                                        const threshold = (i + 1) / arr.length;
+                                <View style={styles.audioMeta}>
+                                    <Text style={styles.audioLabel}>Your Recording</Text>
+                                    <View style={styles.waveContainer}>
+                                        {[8,14,10,18,6,16,12,9,20,7,15,11,13,6,17,8,14,10,18,6,16,12,9,20,7,15,11,13,6,17,20,7,15,11,13,6,17].map((h, i, arr) => {
+                                            const threshold = (i + 1) / arr.length;
+                                            
+                                            return (
+                                                <View key={i} style={[styles.waveBar, { height: h }, {backgroundColor: waveFill >= threshold ? "#065cdc": "#507fc4"}]} />
+                                            );
+                                        })}
                                         
-                                        return (
-                                            <View key={i} style={[styles.waveBar, { height: h }, {backgroundColor: waveFill >= threshold ? "#065cdc": "#507fc4"}]} />
-                                        );
-                                    })}
-                                    
+                                    </View>
                                 </View>
                             </View>
-                            <Text style={styles.audioTime}>{displayMinutes}:{displaySeconds.toString().padStart(2, "0")} / {minutes}:{seconds}</Text>
+                            {/* Angelo */}
+                            <View style={styles.audioBottomRow}>
+                                <Text style={styles.audioHint}>{isPlayingUser ? "Playing preview..." : "Tap play to preview"}</Text>
+                                <Text style={styles.audioTime}>{displayMinutes}:{displaySeconds.toString().padStart(2, "0")} / {minutes}:{seconds}</Text>
+                            {/* ^^^^ */}
+                            </View>
+                          </View>
                         </View>
-                        <View style={[styles.footerRow, {paddingTop: insets.bottom}]}>
+                                    
+                        {/* footerButtonsRow style by Angelo */}
+                        <View style={[styles.footerButtonsRow, {paddingTop: insets.bottom + 10}]}>
                             {/* Allows user to try a different passage, attempt stored in db */}
                             {/* Call backend to save attempt info if either of these buttons are clicked */}
                                 <Pressable
@@ -838,7 +857,6 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                                         End Session
                                     </Text>
                                 </Pressable>
-                            
                         </View>
                 </>)}
             
@@ -895,6 +913,55 @@ function makeStyles(t: Theme) {
           backgroundColor: t.colors.surface2,
           justifyContent: "flex-start",
           padding: 16
+      },
+      audioCard: {
+        flex: 1,
+        backgroundColor: t.colors.surface,
+        borderWidth: 1,
+        borderColor: t.colors.border,
+        borderRadius: 16,
+        paddingHorizontal: 14,
+        paddingVertical: 12,
+      },
+      audioCardTop: {
+        flexDirection: "row",
+        alignItems: "center",
+      },
+      audioMeta: {
+        flex: 1,
+        marginLeft: 12,
+      },
+      audioLabel: {
+        fontSize: 13,
+        fontWeight: "700",
+        color: t.colors.textMuted,
+        marginBottom: 8,
+      },
+      audioBottomRow: {
+        marginTop: 10,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+      },
+      audioHint: {
+        fontSize: 12,
+        color: t.colors.textMuted,
+        fontWeight: "600",
+      },
+      footerButtonsRow: {
+        flexDirection: "row",
+        gap: 12,
+        paddingHorizontal: 12,
+        paddingTop: 8,
+        backgroundColor: t.colors.surface,
+      },
+      footerAudioRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        paddingHorizontal: 12,
+        backgroundColor: t.colors.surface,
+        borderTopWidth: 1,
+        borderTopColor: t.colors.border,
       },
       overlay: {
         flex: 1,

@@ -21,8 +21,6 @@ class FinalScoringService:
 
     #for the timing deviation
     #attempt audio duration/reference audio duration
-    # TIMING_TOO_SHORT_RATIO = 0.70
-    # TIMING_TOO_LONG_RATIO = 1.35
     
     TIMING_TOO_SHORT_RATIO = 0.20
     TIMING_TOO_LONG_RATIO = 1.90
