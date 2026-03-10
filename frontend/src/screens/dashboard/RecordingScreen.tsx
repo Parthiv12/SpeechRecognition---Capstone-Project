@@ -25,6 +25,7 @@ import {
 import { Audio } from 'expo-av';
 
 // progress bar 
+import { AnimatedCircularProgress } from 'react-native-circular-progress';
 import { BlurView } from 'expo-blur';
 
 
@@ -64,6 +65,14 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
     const [passageAttemptList, setPassageAttemptList] = useState<PassageAttempt[]>(
         route.params?.passageAttemptList ?? []
     );
+    const [attemptid, setAttemptid] = useState(0);
+    const [attemptIds, setAttemptids] = useState<number[]>([]);
+
+    useEffect(() => {
+        if (route.params?.passageAttemptList) {
+            setPassageAttemptList(route.params.passageAttemptList);
+        }
+    }, [route.params?.passageAttemptList]);
     
     const [latestScore, setLatestScore] = useState<number[]>(
         route.params?.score ?? []
@@ -92,10 +101,9 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
     // Try another passage
     const handleTryAnother = async () => {
         
-        const attemptId = await attemptToDb();
-        console.log("attempt id try another: ", attemptId);
+        // const attemptId = await attemptToDb();
         const attempt: PassageAttempt = {
-          id: attemptId,
+          id: attemptid,
           title,
           languageTag: languageCode,
           scorePercent: lastScore,
@@ -121,9 +129,9 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
     };
 
     const handleEndSession = async () => {
-        const attemptId = await attemptToDb();
+        // const attemptId = await attemptToDb();
         const attempt: PassageAttempt = {
-            id: attemptId,
+            id: attemptid,
             title,
             languageTag: languageCode,
             scorePercent: lastScore,
@@ -146,7 +154,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
             passagesCount: finalPassages.length,
             avgScorePercent: avgScore,
             languageTags: [languageCode],
-            passages: finalPassages,
+            passages: finalPassages
         };
 
         
@@ -182,71 +190,69 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         }
     }
 
-    const attemptToDb = async () => {
-        try {
-            if (!API_URL) {
-              throw new Error("API URL not configured, double check your frontend/.env");
-            }
-            const token = await SecureStore.getItemAsync(ACCESS_TOKEN);
-            if (!token) {
-                console.log("token issue: ");
-            }
+    // const attemptToDb = async () => {
+    //     try {
+    //         if (!API_URL) {
+    //           throw new Error("API URL not configured, double check your frontend/.env");
+    //         }
+    //         const token = await SecureStore.getItemAsync(ACCESS_TOKEN);
+    //         if (!token) {
+    //             console.log("token issue: ");
+    //         }
 
-            const form = new FormData();
+    //         const form = new FormData();
 
-            form.append("file", {
-                uri: userAudioUri,
-                name: "recording.m4a",
-                type: "audio/m4a",
-            } as any);
+    //         form.append("file", {
+    //             uri: userAudioUri,
+    //             name: "recording.m4a",
+    //             type: "audio/m4a",
+    //         } as any);
 
-            const formRes = await fetch(`${API_URL}/record/upload_user_audio`, {
-                method: "POST",
-                headers: {
-                Authorization: `Bearer ${token}`,
-            },
-            body: form,
-            });
+    //         const formRes = await fetch(`${API_URL}/record/upload_user_audio`, {
+    //             method: "POST",
+    //             headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`},
+    //             body: form,
+    //         });
 
-            if (!formRes.ok) {
-                if (formRes.status === 400) {
-                    console.log("status 400");
-                }
-                const errText = await formRes.text();
-                throw new Error(errText || "audio save failed");
-            }
+    //         if (!formRes.ok) {
+    //             if (formRes.status === 400) {
+    //                 console.log("status 400");
+    //             }
+    //             const errText = await formRes.text();
+    //             throw new Error(errText || "audio save failed");
+    //         }
 
-            const uriData = await formRes.json();
-            const audioUrl = uriData.audio_url;
+    //         const uriData = await formRes.json();
+    //         const audioUrl = uriData.audio_url;
 
-            const res = await fetch(`${API_URL}/record/insert_attempt`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`},
-              body: JSON.stringify({
-                session_id: sessionId,
-                reference_passage_id: reference_passage_id,
-                score: lastScore,
-                user_audio_url: audioUrl
-              }),
-            });
+    //         const res = await fetch(`${API_URL}/record/insert_attempt`, {
+    //           method: "POST",
+    //           headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`},
+    //           body: JSON.stringify({
+    //             session_id: sessionId,
+    //             reference_passage_id: reference_passage_id,
+    //             score: lastScore,
+    //             user_audio_url: audioUrl
+    //           }),
+    //         });
         
-            if (!res.ok) {
-                if (res.status === 422) {
-                    console.log("status 422");
-                }
-                const errText = await res.text();
-                throw new Error(errText || "insertion fail");
-            }
+    //         if (!res.ok) {
+    //             if (res.status === 422) {
+    //                 console.log("status 422");
+    //             }
+    //             const errText = await res.text();
+    //             throw new Error(errText || "insertion fail");
+    //         }
         
         
-            const data = await res.json();
-            console.log("attempt_id: ", data);
-            return data;
-          } catch (err) {
-            console.log("inserting attempt into db error: ", err);
-            throw err;
-          }
-    }
+    //         const data = await res.json();
+    //         console.log("attempt_id: ", data);
+    //         return data;
+    //       } catch (err) {
+    //         console.log("inserting attempt into db error: ", err);
+    //         throw err;
+    //       }
+    // }
 
     const [spokenC, setSpokenC] = useState(0);
     let spokenIndex = 0;
@@ -259,7 +265,6 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         console.log("reference_passage_id: ", reference_passage_id);
         console.log("Date: ", dateLabel);
         console.log("Passage c: ", passageCount);
-        console.log("Passage text:", text)
         console.log("avgScore: ", avgScorePercent);
         console.log("Score: ", score);
         console.log("session id: ", sessionId);
@@ -443,18 +448,17 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
             type: "audio/m4a",
             name: "user_recording.m4a",
         } as any);
-        
+
         formData.append("language_code", languageCode);
         formData.append("passage_text", text);
         formData.append("session_id", String(sessionId));
         formData.append("reference_passage_id", String(reference_passage_id));
 
-
         const evaluation = await fetch(`${API_URL}/evaluate`, {
             method: "POST",
             body: formData, 
             headers: {
-                Authorization: `Bearer ${token}`
+                "Content-Type": "multipart/form-data", Authorization: `Bearer ${token}`
             }
         });
         
@@ -469,7 +473,9 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         setDoneEvaluation(true);
     
         const data = await evaluation.json();
-        console.log("error data: ", data);
+        console.log("error data: ", data.attempt_id);
+        setAttemptid(data.attempt_id);
+        setAttemptids(prev => [...prev, data.attempt_id])
         return;
 
     }
@@ -495,10 +501,13 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                 allowsRecording: false
             });
             setUserAudioUri(uri);
-            await loadAudio(uri);
+            const valid = await loadAudio(uri);
+            if (!valid) {
+                alert("Recording too short");
+                return;
+            }
             setIsFinished(true);
             setDoneEvaluation(false);
-            console.log(languageCode, text, reference_passage_id, sessionId, uri);
             await errorEvaluation(uri);
             setCurrentWord(null);
         } else {
@@ -529,7 +538,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         })();
     }, []);
 
-    const loadAudio = async (uri: string) => {
+    const loadAudio = async (uri: string): Promise<boolean> => {
         console.log("Inside load audio");
         const { sound: newSound } = await Audio.Sound.createAsync(
             { uri },
@@ -541,15 +550,41 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         if (status.isLoaded && status.durationMillis) {
             const duration = status.durationMillis;
 
-            setDuration(status.durationMillis);
-            setMinutes(Math.floor(status.durationMillis / 60000));
-            var seconds = ((status.durationMillis % 60000) / 1000).toFixed(0);
-            if (seconds.length < 10) {
-                setSeconds("0" + seconds);
+            const minutes = Math.floor(duration / 60000); 
+            const seconds = Math.floor((duration % 60000) / 1000); 
+            setMinutes(minutes); 
+            setSeconds(seconds < 10 ? "0" + seconds : seconds.toString());
+
+            if (status.durationMillis < 1000) {
+                console.log("recording duration before error: ", status.durationMillis);
+                setAudioModeAsync({
+                    playsInSilentMode: true,
+                    allowsRecording: true,
+                    shouldRouteThroughEarpiece: false,
+                });
+                stopAssess();
+                setSound(null);
+                setWaveFill(0);
+                setDuration(0);
+                setUserAudioUri(null);
+                setMinutes(0);
+                setSeconds(null);
+                setDisplayMinutes(0);
+                setDisplaySeconds(0);
+                setRecording(false);
+                setCurrentWord(null);
+                setWordStatus(words.map(() => "pending" as wordStatus));
+                setIsPlaying(false);
+                setIsPlayingUser(false);
+                setState(initialScreen);
+                setIsFinished(false);
+                return false;
             }
             setDurationTotal(prev => prev + duration);
             console.log("real duration: ", status.durationMillis);
+            return true;
         }
+        return false;
         
     }
 

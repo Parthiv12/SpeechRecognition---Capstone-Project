@@ -266,7 +266,7 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
               ]}
             >
               <Ionicons name="create-outline" size={14} color={t.colors.primary} />
-              <Text style={[styles.actionText, { color: t.colors.primary }]}>Edit</Text>
+              <Text style={[styles.actionText, { color: t.colors.primary }]}>Edit Title</Text>
             </Pressable>
 
             <Pressable
