@@ -7,13 +7,18 @@ import React, { useMemo, useState } from "react";
 import { View, Text, Pressable, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "@react-navigation/native";
-import { Ionicons } from "@expo/vector-icons"; // Added by Angelo
+import { Ionicons } from "@expo/vector-icons";
 
 import { loadSessionUI, saveSessionUI } from "../../state/sessionUIStore";
 
 // Navigation types
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import type { AuthStackParams, PassageAttempt, WordStatus, UIState } from "../../navigation/types";
+import type {
+  AuthStackParams,
+  PassageAttempt,
+  WordStatus,
+  UIState,
+} from "../../navigation/types";
 
 import type { Theme } from "../../theme/theme";
 import { useTheme } from "../../theme/useTheme";
@@ -21,22 +26,32 @@ import { makeSessionDetailsStyles } from "../../styles/sessionDetailsStyles";
 
 type Props = NativeStackScreenProps<AuthStackParams, "SessionDetails">;
 
-export default function SessionDetailsScreen({ route }: Props) {
+export default function SessionDetailsScreen({ route, navigation }: Props) {
   const t = useTheme();
   const styles = useMemo(() => makeSessionDetailsStyles(t), [t]);
   const { session } = route.params;
+
   const totalSec = session.durationMin / 1000;
   const durationMin = Math.floor(totalSec / 60);
   const durationSec = Math.floor(totalSec % 60);
-
   const useMin = durationMin > 0;
 
-  // For restoring UI state if it's available
-  const initialUI = loadSessionUI(session.id);
-  const [expandedById, setExpandedById] = useState<Record<number, boolean>>(initialUI.expandedById);
-  const [showTextById, setShowTextById] = useState<Record<number, boolean>>(initialUI.showTextById);
+  const sessionLanguage =
+    session.languageTags?.[0] ?? session.passages?.[0]?.languageTag ?? "EN";
 
-  // When user comes back from dashboard, reload cached UI
+  const sessionScores = useMemo(
+    () => session.passages.map((p) => p.scorePercent ?? 0),
+    [session.passages]
+  );
+
+  const initialUI = loadSessionUI(session.id);
+  const [expandedById, setExpandedById] = useState<Record<number, boolean>>(
+    initialUI.expandedById
+  );
+  const [showTextById, setShowTextById] = useState<Record<number, boolean>>(
+    initialUI.showTextById
+  );
+
   useFocusEffect(
     React.useCallback(() => {
       const cached = loadSessionUI(session.id);
@@ -45,21 +60,30 @@ export default function SessionDetailsScreen({ route }: Props) {
     }, [session.id])
   );
 
-  // Save UI state to session cache so it persists when leaving/re-entering the screen
   const commitUI = (next: UIState) => {
     setExpandedById(next.expandedById);
     setShowTextById(next.showTextById);
     saveSessionUI(session.id, next);
   };
 
-  // Don't calculate on every render, only when session.passages changes
   const totalWords = useMemo(() => {
     return session.passages.reduce((sum, p) => sum + (p.wordsTotal ?? 0), 0);
   }, [session.passages]);
 
+  const handlePracticeAnother = () => {
+    navigation.navigate("Library", {
+      sessionId: session.id,
+      sessionDateLabel: session.dateLabel,
+      languageCode: sessionLanguage,
+      durationMs: session.durationMin,
+      passageCount: session.passagesCount,
+      avgScorePercent: session.avgScorePercent,
+      score: sessionScores,
+      passages: session.passages,
+    });
+  };
+
   return (
-    // SafeAreaView keeps content clear of notches / home indicator.
-    // I am excluding "top" because this screen has its own header spacing
     <SafeAreaView style={styles.safe} edges={["left", "right", "bottom"]}>
       <ScrollView
         style={styles.container}
@@ -67,7 +91,6 @@ export default function SessionDetailsScreen({ route }: Props) {
         showsVerticalScrollIndicator={false}
         contentInsetAdjustmentBehavior="never"
       >
-        {/* Top card with session summary stats */}
         <View style={styles.topCard}>
           <View style={styles.topHeaderRow}>
             <View style={{ flex: 1 }}>
@@ -75,8 +98,6 @@ export default function SessionDetailsScreen({ route }: Props) {
               <Text style={styles.topDate}>{session.dateLabel}</Text>
             </View>
 
-            {/* Right side, average score for this session */}
-            {/* Added by Angelo: score pill so it looks clean on the new dark topCard */}
             <View style={{ alignItems: "flex-end" }}>
               <View
                 style={{
@@ -96,28 +117,66 @@ export default function SessionDetailsScreen({ route }: Props) {
             </View>
           </View>
 
-          {/* Row of mini stats below the header */}
           <View style={styles.topStatsRow}>
-            <MiniStat t={t} styles={styles} iconName="book-outline" label="Passages" value={String(session.passagesCount)} />
-            { useMin && (
-              <MiniStat t={t} styles={styles} iconName="time-outline" label="Duration" value={`${durationMin} min ${durationSec} sec`} />
+            <MiniStat
+              t={t}
+              styles={styles}
+              iconName="book-outline"
+              label="Passages"
+              value={String(session.passagesCount)}
+            />
+            {useMin ? (
+              <MiniStat
+                t={t}
+                styles={styles}
+                iconName="time-outline"
+                label="Duration"
+                value={`${durationMin} min ${durationSec} sec`}
+              />
+            ) : (
+              <MiniStat
+                t={t}
+                styles={styles}
+                iconName="time-outline"
+                label="Duration"
+                value={`${durationSec} sec`}
+              />
             )}
-            { !useMin && (
-              <MiniStat t={t} styles={styles} iconName="time-outline" label="Duration" value={`${durationSec} sec`} />
-            )}
-            <MiniStat t={t} styles={styles} iconName="stats-chart-outline" label="Words" value={String(totalWords)} />
+            <MiniStat
+              t={t}
+              styles={styles}
+              iconName="stats-chart-outline"
+              label="Words"
+              value={String(totalWords)}
+            />
           </View>
         </View>
 
-        {/* Section header for passages attempted */}
+        <View style={{ marginTop: 14, marginBottom: 6 }}>
+          <Pressable
+            onPress={handlePracticeAnother}
+            style={{
+              backgroundColor: t.colors.primary,
+              borderRadius: 14,
+              paddingVertical: 14,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Text style={{ color: "#fff", fontWeight: "800", fontSize: 16 }}>
+              Practice Another Passage
+            </Text>
+          </Pressable>
+        </View>
+
         <Text style={styles.section}>Passages Attempted</Text>
 
-        {/* If no passages attempted, show empty state. Otherwise, show a card for each passage */}
         {session.passages.length === 0 ? (
           <View style={styles.emptyBox}>
             <Text style={styles.emptyTitle}>No passage attempts yet</Text>
             <Text style={styles.emptyText}>
-              Once you practice a passage, it will show up here with your score and error breakdown.
+              Once you practice a passage, it will show up here with your score
+              and error breakdown.
             </Text>
           </View>
         ) : (
@@ -134,18 +193,29 @@ export default function SessionDetailsScreen({ route }: Props) {
                 isExpanded={expanded}
                 showText={showText}
                 onToggleExpanded={() => {
-                  const nextExpanded = { ...expandedById, [p.id]: !expanded };
+                  const nextExpanded = {
+                    ...expandedById,
+                    [p.id]: !expanded,
+                  };
 
-                  // if collapsing, also hide passage text
                   const nextShowText = expanded
                     ? { ...showTextById, [p.id]: false }
                     : { ...showTextById };
 
-                  commitUI({ expandedById: nextExpanded, showTextById: nextShowText });
+                  commitUI({
+                    expandedById: nextExpanded,
+                    showTextById: nextShowText,
+                  });
                 }}
                 onToggleShowText={() => {
-                  const nextShowText = { ...showTextById, [p.id]: !showText };
-                  commitUI({ expandedById: { ...expandedById }, showTextById: nextShowText });
+                  const nextShowText = {
+                    ...showTextById,
+                    [p.id]: !showText,
+                  };
+                  commitUI({
+                    expandedById: { ...expandedById },
+                    showTextById: nextShowText,
+                  });
                 }}
               />
             );
@@ -156,12 +226,6 @@ export default function SessionDetailsScreen({ route }: Props) {
   );
 }
 
-/**
- *
- * MiniStat for a small reusable tile in the top blue card
- * Makes it easier to resuse the same pattern when adding more stats later
- *
- */
 function MiniStat({
   styles,
   t,
@@ -171,7 +235,7 @@ function MiniStat({
 }: {
   styles: ReturnType<typeof makeSessionDetailsStyles>;
   t: Theme;
-  iconName: React.ComponentProps<typeof Ionicons>["name"]; // Added by Angelo
+  iconName: React.ComponentProps<typeof Ionicons>["name"];
   label: string;
   value: string;
 }) {
@@ -186,12 +250,6 @@ function MiniStat({
   );
 }
 
-/**
- *
- * PassageCard for each passage attempted in the session, showing score,
- * accuracy, error breakdown, and passage text with word-level feedback
- *
- */
 function PassageCard({
   styles,
   t,
@@ -213,7 +271,6 @@ function PassageCard({
 }) {
   return (
     <View style={styles.passageCard}>
-      {/* ALWAYS VISIBLE HEADER */}
       <View style={styles.passageHeader}>
         <View style={{ flex: 1 }}>
           <View style={styles.passageTitleRow}>
@@ -234,16 +291,20 @@ function PassageCard({
         </View>
       </View>
 
-      {/* TOGGLE FOR PASSAGE DETAILS */}
       <Pressable onPress={onToggleExpanded} style={styles.toggle}>
-        <Text style={styles.toggleText}>{isExpanded ? "▼ Hide Details" : "ᐅ Show Details"}</Text>
+        <Text style={styles.toggleText}>
+          {isExpanded ? "▼ Hide Details" : "ᐅ Show Details"}
+        </Text>
       </Pressable>
 
-      {/* COLLAPSIBLE DETAILS */}
       {isExpanded ? (
         <View style={{ marginTop: 8 }}>
           <View style={styles.row2}>
-            <StatBox styles={styles} label="Accuracy" value={`${passage.accuracyPercent}%`} />
+            <StatBox
+              styles={styles}
+              label="Accuracy"
+              value={`${passage.accuracyPercent}%`}
+            />
             <StatBox
               styles={styles}
               label="Words"
@@ -254,21 +315,46 @@ function PassageCard({
 
           <Text style={styles.breakdownTitle}>Error Breakdown</Text>
           <View style={styles.breakdownRow}>
-            <BreakBox styles={styles} label="Mispronounced" value={passage.mispronounced} tone="mis" />
-            <BreakBox styles={styles} label="Skipped" value={passage.skipped} tone="skip" />
-            <BreakBox styles={styles} label="Added" value={passage.added} tone="add" />
-            <BreakBox styles={styles} label="Timing" value={passage.timing} tone="time" />
+            <BreakBox
+              styles={styles}
+              label="Mispronounced"
+              value={passage.mispronounced}
+              tone="mis"
+            />
+            <BreakBox
+              styles={styles}
+              label="Skipped"
+              value={passage.skipped}
+              tone="skip"
+            />
+            <BreakBox
+              styles={styles}
+              label="Added"
+              value={passage.added}
+              tone="add"
+            />
+            <BreakBox
+              styles={styles}
+              label="Timing"
+              value={passage.timing}
+              tone="time"
+            />
           </View>
 
           <Pressable onPress={onToggleShowText} style={styles.toggle}>
-            <Text style={styles.toggleText}>{showText ? "▼ Hide Passage Text" : "ᐅ Show Passage Text"}</Text>
+            <Text style={styles.toggleText}>
+              {showText ? "▼ Hide Passage Text" : "ᐅ Show Passage Text"}
+            </Text>
           </Pressable>
 
           {showText && passage.tokens?.length ? (
             <View style={{ marginTop: 10 }}>
               <View style={styles.tokensWrap}>
                 {passage.tokens.map((tok, i) => (
-                  <View key={`${tok.word}-${i}`} style={[styles.tokenChip, tokenBg(t, tok.status)]}>
+                  <View
+                    key={`${tok.word}-${i}`}
+                    style={[styles.tokenChip, tokenBg(t, tok.status)]}
+                  >
                     <Text style={styles.tokenText}>{tok.word}</Text>
                   </View>
                 ))}
@@ -281,10 +367,6 @@ function PassageCard({
   );
 }
 
-/**
- * StatBox for the accuracy and words stats in each passage card,
- * to create a reusable pattern for consistent styling
- */
 function StatBox({
   styles,
   label,
@@ -299,16 +381,26 @@ function StatBox({
   const isCorrect = tone === "correct";
   return (
     <View style={[styles.statBox, isCorrect ? styles.statBoxCorrect : null]}>
-      <Text style={[styles.statBoxLabel, isCorrect ? styles.statLabelCorrect : null]}>{label}</Text>
-      <Text style={[styles.statBoxValue, isCorrect ? styles.statValueCorrect : null]}>{value}</Text>
+      <Text
+        style={[
+          styles.statBoxLabel,
+          isCorrect ? styles.statLabelCorrect : null,
+        ]}
+      >
+        {label}
+      </Text>
+      <Text
+        style={[
+          styles.statBoxValue,
+          isCorrect ? styles.statValueCorrect : null,
+        ]}
+      >
+        {value}
+      </Text>
     </View>
   );
 }
 
-/**
- * BreakBox for the error breakdown boxes in each passage card,
- * showing the count of each error type with a colored background based on the error tone
- */
 function BreakBox({
   styles,
   label,
@@ -321,16 +413,22 @@ function BreakBox({
   tone: "mis" | "skip" | "add" | "time";
 }) {
   const toneStyle =
-    tone === "mis" ? styles.toneMis :
-    tone === "skip" ? styles.toneSkip :
-    tone === "add" ? styles.toneAdd :
-    styles.toneTime;
+    tone === "mis"
+      ? styles.toneMis
+      : tone === "skip"
+      ? styles.toneSkip
+      : tone === "add"
+      ? styles.toneAdd
+      : styles.toneTime;
 
   const numStyle =
-    tone === "mis" ? styles.numMis :
-    tone === "skip" ? styles.numSkip :
-    tone === "add" ? styles.numAdd :
-    styles.numTime;
+    tone === "mis"
+      ? styles.numMis
+      : tone === "skip"
+      ? styles.numSkip
+      : tone === "add"
+      ? styles.numAdd
+      : styles.numTime;
 
   return (
     <View style={[styles.breakBox, toneStyle]}>
@@ -340,19 +438,12 @@ function BreakBox({
   );
 }
 
-/**
- * scoreColor() helper function to determine the color of the passage score based on thresholds
- * Green for 90% and above, blue for 75-89%, orange for below 75%
- */
 function scoreColor(score: number, t: Theme) {
   if (score >= 90) return { color: t.colors.success };
   if (score >= 75) return { color: t.colors.primary };
   return { color: t.colors.warning };
 }
 
-/**
- * tokenBg() helper function to determine the background color of passage tokens based on their status
- */
 function tokenBg(t: Theme, status: WordStatus) {
   switch (status) {
     case "correct":
