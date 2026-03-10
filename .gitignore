@@ -59,6 +59,8 @@ database_access.txt
 db_testing.py
 ngrok_use.txt
 db_updates.txt
+kaldi/
+backend/vosk_model
 
 #backend uploads folder (audio file uploads)
 backend/uploads/
@@ -69,4 +71,3 @@ backend/backend/uploads/
 .idea/ 
 *.iml
 
-kaldi/
