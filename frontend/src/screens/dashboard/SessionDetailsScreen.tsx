@@ -25,6 +25,11 @@ export default function SessionDetailsScreen({ route }: Props) {
   const t = useTheme();
   const styles = useMemo(() => makeSessionDetailsStyles(t), [t]);
   const { session } = route.params;
+  const totalSec = session.durationMin / 1000;
+  const durationMin = Math.floor(totalSec / 60);
+  const durationSec = Math.floor(totalSec % 60);
+
+  const useMin = durationMin > 0;
 
   // For restoring UI state if it's available
   const initialUI = loadSessionUI(session.id);
@@ -94,7 +99,12 @@ export default function SessionDetailsScreen({ route }: Props) {
           {/* Row of mini stats below the header */}
           <View style={styles.topStatsRow}>
             <MiniStat t={t} styles={styles} iconName="book-outline" label="Passages" value={String(session.passagesCount)} />
-            <MiniStat t={t} styles={styles} iconName="time-outline" label="Duration" value={`${session.durationMin} min`} />
+            { useMin && (
+              <MiniStat t={t} styles={styles} iconName="time-outline" label="Duration" value={`${durationMin} min ${durationSec} sec`} />
+            )}
+            { !useMin && (
+              <MiniStat t={t} styles={styles} iconName="time-outline" label="Duration" value={`${durationSec} sec`} />
+            )}
             <MiniStat t={t} styles={styles} iconName="stats-chart-outline" label="Words" value={String(totalWords)} />
           </View>
         </View>
