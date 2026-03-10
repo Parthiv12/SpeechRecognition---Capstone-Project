@@ -485,11 +485,11 @@ class FinalScoringService:
             or duration_ratio >= self.MISPRONUNCIATION_EXTREME_LONG_RATIO
         )
 
-        # timing-only case
+        #timing-only case
         timing_too_short = duration_ratio < self.TIMING_TOO_SHORT_RATIO
         timing_too_long = duration_ratio > self.TIMING_TOO_LONG_RATIO
 
-        # main mispronunciation decision
+        #main mispronunciation decision
         mispronounced = False
 
         if phoneme_mismatch:
@@ -497,13 +497,12 @@ class FinalScoringService:
         elif strong_gop_issue:
             mispronounced = True
         elif extreme_duration and gop_deviation >= (self.MISPRONUNCIATION_GOP_DELTA - 5):
-            # minor duration support, not the primary signal
             mispronounced = True
 
         if mispronounced:
             errors.append("mispronounced")
 
-            # store extra timing detail too, but status will still prioritize mispronounced
+            #store extra timing detail too, but status will still prioritize mispronounced
             if timing_too_short:
                 errors.append("timing_too_short")
             elif timing_too_long:
@@ -536,7 +535,7 @@ class FinalScoringService:
             return "timing"
         return "correct"
 
-    #Results
+    #results
     def _build_word_result(
         self,
         word: str,

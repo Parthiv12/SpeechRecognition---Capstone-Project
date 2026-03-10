@@ -6,7 +6,7 @@ from backend.services.mfa_service import *
 from backend.db_connection.db import *
 import json
 from backend.services.gop_service import *
-
+from backend.services.final_scoring_service import FinalScoringService #sarah
 
 class UserAudioService:
     def __init__(self, audio, language, passage_text, session_id, reference_passage_id):
@@ -162,12 +162,17 @@ class UserAudioService:
                         f"MFA-{self.language}",
                     )
                 )
-                conn.commit()
+                #conn.commit() put this after the cursor to avoid attempt_alignment id fetch fails -sarah
                 attempt_alignment_id = cursor.fetchone()[0]
+                conn.commit()
+
                 print("attempt alignment id: ", attempt_alignment_id)
                 
                 self.__gop(alignment_json, processed_abs_path, attempt_id, attempt_alignment_id)
-                
+
+                final_result = FinalScoringService(attempt_id).score_attempt() #added -sarah
+                return final_result  #added -sarah
+            
         except Exception as e:
             print("ERROR IN DB INSERTION IN USER AUDIO SERVICE: ", e)
             raise
