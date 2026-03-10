@@ -58,7 +58,7 @@ export default function PassageDetailScreen({
           // navigation.navigate("Practice", { passageId });
         }}
       >
-        <Text style={styles.startButtonText}>🎙️ Start Practice</Text>
+        <Text style={styles.startButtonText}> Start Practice</Text>
       </Pressable>
 
       <View style={{ height: 40 }} />

@@ -17,6 +17,7 @@ import { useTheme } from "../../theme/useTheme";
 //imports added by sarah
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
+import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import * as SecureStore from "expo-secure-store";
 import { ACCESS_TOKEN } from "../../constants";
 import { api } from "../../api";
@@ -56,6 +57,8 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
   const [isLoading, setIsLoading] = useState(false);
   const [isOcrLoading, setIsOcrLoading] = useState(false);
   const [ocrNotice, setOcrNotice] = useState<string | null>(null);
+  const [lastOcrImage, setLastOcrImage] = useState<PickedImage | null>(null);
+  const [lastOcrMode, setLastOcrMode] = useState<"replace" | "append" | null>(null);
 
   // Added by Angelo: real backend job status for upload/preprocess/alignment flow
   const [jobStatus, setJobStatus] = useState<UploadJobStatus | null>(null);
@@ -63,6 +66,7 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
 
   const PASSG_MAX_CHARS = 500;
   const TITLE_MAX_CHARS = 40;
+  const OCR_TIP = "Try clearer image. Tip: crop tightly and use high-contrast text.";
 
   const sessionId = route.params?.sessionId; //sarah
 
@@ -166,20 +170,58 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
       lowerName.endsWith(".jpg") ||
       lowerName.endsWith(".jpeg") ||
       lowerName.endsWith(".png") ||
+      lowerName.endsWith(".heic") ||
+      lowerName.endsWith(".heif") ||
       lowerMime === "image/jpeg" ||
-      lowerMime === "image/png"
+      lowerMime === "image/png" ||
+      lowerMime === "image/heic" ||
+      lowerMime === "image/heif"
     );
   };
 
-  const runOcrImport = async (image: PickedImage) => {
+  const normalizeImageForOcr = async (image: PickedImage): Promise<PickedImage> => {
+    const lowerName = (image.name ?? "").toLowerCase();
+    const lowerMime = (image.type ?? "").toLowerCase();
+    const isHeif =
+      lowerName.endsWith(".heic") ||
+      lowerName.endsWith(".heif") ||
+      lowerMime === "image/heic" ||
+      lowerMime === "image/heif";
+
+    if (!isHeif) {
+      return image;
+    }
+
+    setOcrNotice("Converted HEIC/HEIF image to JPG for OCR.");
+
+    const converted = await manipulateAsync(
+      image.uri,
+      [],
+      { compress: 1, format: SaveFormat.JPEG }
+    );
+
+    const normalizedName = image.name.replace(/\.[^.]+$/, ".jpg");
+
+    return {
+      uri: converted.uri,
+      name: normalizedName,
+      type: "image/jpeg",
+    };
+  };
+
+  const runOcrImport = async (image: PickedImage, mode: "replace" | "append") => {
     setIsOcrLoading(true);
     setOcrNotice(null);
+    setLastOcrMode(mode);
     try {
+      const normalizedImage = await normalizeImageForOcr(image);
+      setLastOcrImage(normalizedImage);
+
       const form = new FormData();
       form.append("image", {
-        uri: image.uri,
-        name: image.name,
-        type: image.type,
+        uri: normalizedImage.uri,
+        name: normalizedImage.name,
+        type: normalizedImage.type,
       } as any);
 
       const res = await api.post("/ocr", form, {
@@ -194,26 +236,45 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
         .trim();
 
       if (!extracted) {
-        Alert.alert("Couldn't read image", "Try clearer image.");
+        Alert.alert("Couldn’t extract text", OCR_TIP, [
+          { text: "Try another image", style: "default" },
+          { text: "Close", style: "cancel" },
+        ]);
         return;
       }
 
-      const limited = extracted.slice(0, PASSG_MAX_CHARS);
-      setPassageText(limited);
-      setOcrNotice("OCR imported — please review before submit.");
+      let wasTrimmed = false;
+      setPassageText((prev) => {
+        const nextRaw =
+          mode === "append"
+            ? `${prev ? `${prev} ` : ""}${extracted}`.trim()
+            : extracted;
+        const limited = nextRaw.slice(0, PASSG_MAX_CHARS);
+        wasTrimmed = nextRaw.length > PASSG_MAX_CHARS;
+        return limited;
+      });
 
-      if (extracted.length > PASSG_MAX_CHARS) {
-        Alert.alert("OCR imported", "Extracted text was trimmed to 500 characters.");
+      setOcrNotice(
+        mode === "append"
+          ? "Added image text to your existing passage. Please review before submitting."
+          : "Replaced your passage text from image. Please review before submitting."
+      );
+
+      if (wasTrimmed) {
+        Alert.alert("OCR imported", "Text was trimmed to 500 characters.");
       }
     } catch (err: any) {
       console.log("OCR import failed:", err?.response?.data ?? err);
-      Alert.alert("Couldn't read image", "Try clearer image.");
+      Alert.alert("Couldn’t extract text", OCR_TIP, [
+        { text: "Try another image", style: "default" },
+        { text: "Close", style: "cancel" },
+      ]);
     } finally {
       setIsOcrLoading(false);
     }
   };
 
-  const importFromCamera = async () => {
+  const importFromCamera = async (mode: "replace" | "append") => {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) {
       Alert.alert("Permission needed", "Camera access is required to take a photo.");
@@ -233,13 +294,13 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
       uri: asset.uri,
       name: asset.fileName ?? `ocr-${Date.now()}.jpg`,
       type: asset.mimeType ?? "image/jpeg",
-    });
+    }, mode);
   };
 
-  const importFromFiles = async () => {
+  const importFromFiles = async (mode: "replace" | "append") => {
     try {
       const res = await DocumentPicker.getDocumentAsync({
-        type: ["image/jpeg", "image/png"],
+        type: ["image/jpeg", "image/png", "image/heic", "image/heif"],
         copyToCacheDirectory: true,
         multiple: false,
       });
@@ -251,7 +312,7 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
       const mimeType = file.mimeType || "image/jpeg";
 
       if (!isAllowedImage(name, mimeType)) {
-        Alert.alert("Unsupported format", "Please choose a JPG or PNG image.");
+        Alert.alert("Unsupported format", "Please choose a JPG, PNG, HEIC, or HEIF image.");
         return;
       }
 
@@ -259,18 +320,49 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
         uri: file.uri,
         name,
         type: mimeType,
-      });
+      }, mode);
     } catch (e) {
       Alert.alert("Error", "Could not pick an image file.");
     }
   };
 
-  const handleImportFromImage = () => {
-    Alert.alert("Import from Image", "Choose an image source", [
-      { text: "Camera", onPress: importFromCamera },
-      { text: "Files", onPress: importFromFiles },
+  const chooseModeAndImport = (source: "camera" | "files") => {
+    Alert.alert("Apply extracted text", "How should we use the text from your image?", [
+      {
+        text: "Replace current text",
+        onPress: () => {
+          if (source === "camera") {
+            void importFromCamera("replace");
+          } else {
+            void importFromFiles("replace");
+          }
+        },
+      },
+      {
+        text: "Append to current text",
+        onPress: () => {
+          if (source === "camera") {
+            void importFromCamera("append");
+          } else {
+            void importFromFiles("append");
+          }
+        },
+      },
       { text: "Cancel", style: "cancel" },
     ]);
+  };
+
+  const handleImportFromImage = () => {
+    Alert.alert("Import from image", "Pick where the image comes from", [
+      { text: "Camera", onPress: () => chooseModeAndImport("camera") },
+      { text: "Files", onPress: () => chooseModeAndImport("files") },
+      { text: "Cancel", style: "cancel" },
+    ]);
+  };
+
+  const handleRetryOcr = async () => {
+    if (!lastOcrImage || !lastOcrMode) return;
+    await runOcrImport(lastOcrImage, lastOcrMode);
   };
 
   const handleStartPractice = async () => {
@@ -362,6 +454,20 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
   const textCountColor =
     passageText.length > PASSG_MAX_CHARS ? t.colors.danger : t.colors.textMuted;
 
+  const handleClearPassageText = () => {
+    Alert.alert("Clear passage text?", "This will remove the current passage text.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Clear",
+        style: "destructive",
+        onPress: () => {
+          setPassageText("");
+          setOcrNotice(null);
+        },
+      },
+    ]);
+  };
+
   return (
     <View style={styles.container}>
       {/* Tab buttons */}
@@ -404,10 +510,19 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
             disabled={isLoading || isOcrLoading}
           >
             <Text style={styles.importImageBtnText}>
-              {isOcrLoading ? "Reading image..." : "Import from Image"}
+              {isOcrLoading ? "Reading text from image..." : "Import from Image"}
             </Text>
           </Pressable>
-          <Text style={styles.importImageSubtext}>Use camera or files (JPG/PNG) to auto-fill passage text.</Text>
+          <Text style={styles.importImageSubtext}>Use camera or files (JPG, PNG, HEIC, HEIF) to auto-fill passage text.</Text>
+          {!!lastOcrImage && (
+            <Pressable
+              style={[styles.retryOcrBtn, (isLoading || isOcrLoading) && styles.startBtnDisabled]}
+              onPress={handleRetryOcr}
+              disabled={isLoading || isOcrLoading}
+            >
+              <Text style={styles.retryOcrBtnText}>Try Again</Text>
+            </Pressable>
+          )}
           <TextInput
             style={[styles.input, styles.textarea]}
             placeholder="Enter or paste the passage text here..."
@@ -419,6 +534,13 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
             maxLength={PASSG_MAX_CHARS}
             editable={!isLoading}
           />
+          <Pressable
+            style={[styles.clearTextBtn, (isLoading || isOcrLoading) && styles.startBtnDisabled]}
+            onPress={handleClearPassageText}
+            disabled={isLoading || isOcrLoading}
+          >
+            <Text style={styles.clearTextBtnText}>Clear Text</Text>
+          </Pressable>
           {!!ocrNotice && <Text style={styles.ocrNotice}>{ocrNotice}</Text>}
           <Text style={[styles.counterText, { color: textCountColor }]}>
             {passageText.length}/{PASSG_MAX_CHARS}
@@ -442,7 +564,7 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
             <View style={styles.selectedFileCard}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.selectedFileTitle}>Selected Audio</Text>
-                <Text style={styles.fileName}>📁 {audioFile.name}</Text>
+                <Text style={styles.fileName}> {audioFile.name}</Text>
                 <Text style={styles.selectedFileSubtext}>Only one audio file can be uploaded.</Text>
               </View>
 
@@ -559,6 +681,36 @@ function makeStyles(t: any) {
       fontSize: 12,
       color: t.colors.textMuted,
       marginBottom: 8,
+    },
+    retryOcrBtn: {
+      alignSelf: "flex-start",
+      borderWidth: 1,
+      borderColor: t.colors.border,
+      borderRadius: 8,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      backgroundColor: t.colors.surface,
+      marginBottom: 8,
+    },
+    retryOcrBtnText: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: t.colors.primary,
+    },
+    clearTextBtn: {
+      alignSelf: "flex-end",
+      marginTop: 8,
+      borderWidth: 1,
+      borderColor: t.colors.border,
+      borderRadius: 8,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      backgroundColor: t.colors.surface,
+    },
+    clearTextBtnText: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: t.colors.textMuted,
     },
     ocrNotice: {
       marginTop: 8,
