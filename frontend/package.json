@@ -35,6 +35,10 @@
     "react-native-live-audio-stream": "github:27161433/react-native-live-audio-stream",
     "react-native-safe-area-context": "~5.6.0",
     "react-native-screens": "~4.16.0",
+<<<<<<< HEAD
+=======
+    "react-native-svg": "15.12.1",
+>>>>>>> origin/frontend-test
     "react-native-web": "^0.21.0"
   },
   "devDependencies": {
