@@ -64,7 +64,6 @@ class UserAudioService:
 
         return attempt_id
 
-    #Preprocessing (FFMPeg) and Aligning (MFA)
     async def __preprocess(self):
         started_total = time.time()
 

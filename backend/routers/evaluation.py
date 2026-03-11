@@ -6,7 +6,8 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from backend.security import get_current_user
 from backend.services.user_audio_service import UserAudioService
 
-router = APIRouter()
+from backend.security import get_current_user
+from backend.services.user_audio_service import UserAudioService
 
 #Implemented by Ariq Chowdhury
 # Sarah added the original evaluate route and service structure.
