@@ -12,14 +12,15 @@ if (!API_URL) {
 
 export const api = axios.create({
   baseURL: API_URL,
-  headers: { "Content-Type": "application/json" },
 });
 
 api.interceptors.request.use(async (config) => {
   const token = await getToken(ACCESS_TOKEN);
+
   if (token) {
     config.headers = config.headers ?? {};
     config.headers.Authorization = `Bearer ${token}`;
   }
+
   return config;
 });

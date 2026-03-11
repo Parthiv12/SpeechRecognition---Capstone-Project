@@ -1,39 +1,47 @@
-from backend.services.auth_service import *
-from backend.services.attempt_service import *
-from backend.routers.home import *
-from backend.models.models import *
-from backend.main import *
-from backend.security import *
-from fastapi import APIRouter, UploadFile, File, Form
-from backend.services.audio_preprocess_service import *
-from backend.services.user_audio_service import *
-from backend.services.attempt_service import *
+import time
+import traceback
 
-#Implemented by Ariq Chowdhury
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+
+from backend.security import get_current_user
+from backend.services.user_audio_service import UserAudioService
 
 router = APIRouter()
 
-#Preprocesses user audio with FFMpeg
-#Aligns user audio with passage text
-#Sends user audio to gop service for scoring
-
+# Sarah added the original evaluate route and service structure.
+# Added by Angelo: import cleanup, timing/debug prints, exception handling,
+# and final_score response handling.
 @router.post("/evaluate")
 async def evaluate(
-    audio: UploadFile = File(...), 
+    audio: UploadFile = File(...),
     _: str = Depends(get_current_user),
     language_code: str = Form(...),
-    passage_text: str = Form(...),
+    passage_text: str = Form(""),
     reference_passage_id: str = Form(...),
-    session_id: str = Form(...)
-    ):
+    session_id: str = Form(...),
+):
+    started = time.time()
+    print("ENTERED /evaluate route")
+
     try:
-        service = UserAudioService(audio=audio, language=language_code, passage_text=passage_text, reference_passage_id=reference_passage_id, session_id=session_id)
-        final_score = await service.preprocessAndAlign()  
-        #Attempt id used to update score 
-        return {"final_score": final_score }  
-        #result = await service.preprocessAndAlign() #added -sarah
-        #return result 
-        # update_score = AttemptService(attempt_id)
+        service = UserAudioService(
+            audio=audio,
+            language=language_code,
+            passage_text=passage_text,
+            reference_passage_id=reference_passage_id,
+            session_id=session_id,
+        )
+        final_score = await service.preprocessAndAlign()
+        print(f"/evaluate finished in {time.time() - started:.2f}s")
+        return {"final_score": final_score}
+
     except HTTPException as http_error:
-        print("HTTPException: ", http_error)
+        print("HTTPException in /evaluate:", http_error.detail)
+        print(f"/evaluate failed in {time.time() - started:.2f}s")
         raise http_error
+
+    except Exception as e:
+        print("UNHANDLED /evaluate ERROR:", repr(e))
+        traceback.print_exc()
+        print(f"/evaluate crashed in {time.time() - started:.2f}s")
+        raise HTTPException(status_code=500, detail="Unhandled evaluation error")
