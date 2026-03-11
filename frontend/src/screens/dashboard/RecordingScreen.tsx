@@ -184,38 +184,16 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       tokens: attemptTokens,
     };
 
-    // Navigates to session details screen
-    const handleEndSession = async () => {
-        const attempt: PassageAttempt = {
-            id: attemptid,
-            title,
-            languageTag: languageCode,
-            scorePercent: attemptScore,
-            accuracyPercent: attemptScore,
-            wordsMatched: correctWordAmt,
-            wordsTotal: totalWords,
-            mispronounced: amtMispronounced,
-            skipped: skippedWordAmt,
-            added: addedWordAmt,
-            timing: timingWordAmt,
-            tokens: []
-          };
-        
-        const finalPassages = [...passageAttemptList, attempt];
-        
-        const session: PracticeSession = {
-            id: sessionId,
-            dateLabel,
-            durationMin: totalDuration,
-            passagesCount: finalPassages.length,
-            avgScorePercent: avgScore,
-            languageTags: [languageCode],
-            passages: finalPassages
-        };
+    const finalPassages = [...passageAttemptList, attempt];
 
-        
-        
-        navigation.navigate("SessionDetails", { session });
+    const session: PracticeSession = {
+      id: sessionId,
+      dateLabel,
+      durationMin: totalDuration,
+      passagesCount: finalPassages.length,
+      avgScorePercent: avgScore,
+      languageTags: [languageCode],
+      passages: finalPassages,
     };
 
     navigation.navigate("SessionDetails", { session });
@@ -572,10 +550,8 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
     sound.setOnPlaybackStatusUpdate((status) => {
       if (status.isLoaded && status.didJustFinish) {
         setIsPlaying(false);
-        setIsPlayingUser(false);
-        setState(initialScreen);
-        setIsFinished(false);
-    };
+      }
+    });
 
     await sound.playAsync();
   };
