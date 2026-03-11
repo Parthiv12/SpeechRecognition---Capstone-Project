@@ -1,115 +1,132 @@
-from fastapi import HTTPException, status
-import os
-import uuid
-from backend.services.audio_preprocess_service import *
-from backend.services.mfa_service import *
-from backend.db_connection.db import *
+from __future__ import annotations
+
 import json
-from backend.services.gop_service import *
-from backend.services.final_scoring_service import * 
+import os
+import time
+import uuid
+from typing import Any, Dict, Optional
+
+from fastapi import HTTPException, status
+
+from backend.db_connection.db import get_conn, release_conn
+from backend.services.audio_preprocess_service import AudioPreprocessService
+from backend.services.final_scoring_service import FinalScoringService
+from backend.services.gop_service import GOPService
+from backend.services.mfa_service import MFAService
+from backend.services.transcription_service import TranscriptionService
 #Implemented by Ariq Chowdhury
 
 #Service class for preprocessing, aligning and gop service for user audio
 class UserAudioService:
     def __init__(self, audio, language, passage_text, session_id, reference_passage_id):
         self.__audio = audio
-        self.__session_id = session_id
-        self.__reference_passage_id = reference_passage_id
+        self.__session_id = int(session_id)
+        self.__reference_passage_id = int(reference_passage_id)
         self.ALLOWED_EXTENSIONS = {"wav", "mp3", "m4a", "aac"}
-        self.MAX_BYTES = 10 * 1024 * 1024 
+        self.MAX_BYTES = 10 * 1024 * 1024
         self.language = language
-        self.passage_text = passage_text
-    
-    #Calls private functions
-    def preprocessAndAlign(self):
-        return self.__preprocess()
-    
-    #GOP (Scoring)
-    def __gop(self, alignment_json, processed_abs_path, attempt_id, attempt_alignment_id):
+        self.passage_text = passage_text or ""
+
+    async def preprocessAndAlign(self):
+        return await self.__preprocess()
+
+    def __gop(self, conn, alignment_json, processed_abs_path, attempt_id, attempt_alignment_id):
         gop = GOPService(language_code=self.language)
         gop_result = gop.extract_gop_features(
             audio_wav_path=processed_abs_path,
             alignment_json=alignment_json,
         )
-        conn = get_conn()
-        try: 
-            with conn.cursor() as cursor:
-                cursor.execute(
-                    """
-                    INSERT INTO attempt_gop
-                    (attempt_id, attempt_alignment_id, gop_scores_jsonb, feature_matrix_jsonb, kaldi_model_used)
-                    VALUES (%s, %s, %s::jsonb, %s::jsonb, %s)
-                    ON CONFLICT (attempt_id)
-                    DO UPDATE SET
-                        attempt_alignment_id = EXCLUDED.attempt_alignment_id,
-                        gop_scores_jsonb = EXCLUDED.gop_scores_jsonb,
-                        feature_matrix_jsonb = EXCLUDED.feature_matrix_jsonb,
-                        kaldi_model_used = EXCLUDED.kaldi_model_used,
-                        created_at = CURRENT_TIMESTAMP;
-                    """,
-                    (
-                        attempt_id,
-                        attempt_alignment_id,
-                        json_dumps(gop_result["gop_scores"]),
-                        json_dumps(gop_result["feature_matrix"]),
-                        gop_result["kaldi_model_used"],
-                    )
-                        )
-                conn.commit()
-                return attempt_id
-        except Exception as e:
-            print("ERROR IN GOP SERVICE: ", e)
-        finally: 
-            release_conn(conn)
-    
+
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                INSERT INTO attempt_gop
+                (attempt_id, attempt_alignment_id, gop_scores_jsonb, feature_matrix_jsonb, kaldi_model_used)
+                VALUES (%s, %s, %s::jsonb, %s::jsonb, %s)
+                ON CONFLICT (attempt_id)
+                DO UPDATE SET
+                    attempt_alignment_id = EXCLUDED.attempt_alignment_id,
+                    gop_scores_jsonb = EXCLUDED.gop_scores_jsonb,
+                    feature_matrix_jsonb = EXCLUDED.feature_matrix_jsonb,
+                    kaldi_model_used = EXCLUDED.kaldi_model_used,
+                    created_at = CURRENT_TIMESTAMP;
+                """,
+                (
+                    attempt_id,
+                    attempt_alignment_id,
+                    json_dumps(gop_result["gop_scores"]),
+                    json_dumps(gop_result["feature_matrix"]),
+                    gop_result["kaldi_model_used"],
+                ),
+            )
+
+        return attempt_id
+
     #Preprocessing (FFMPeg) and Aligning (MFA)
     async def __preprocess(self):
-        ext = self.__audio.filename.split(".")[-1].lower()
+        started_total = time.time()
+
+        filename = self.__audio.filename or ""
+        ext = filename.split(".")[-1].lower()
         if ext not in self.ALLOWED_EXTENSIONS:
             raise HTTPException(status_code=400, detail="Invalid audio format (WAV, MP3, M4A, AAC)")
-        
+
         content = await self.__audio.read()
         if len(content) > self.MAX_BYTES:
-            raise HTTPException(status_code=400, detail="Audio file too large (max 10MB)")    
-        
+            raise HTTPException(status_code=400, detail="Audio file too large (max 10MB)")
+
         tmp_dir = os.path.join("backend", "user_audio_upload", "tmp")
         os.makedirs(tmp_dir, exist_ok=True)
 
         tmp_name = f"{uuid.uuid4().hex}.{ext}"
         tmp_abs_path = os.path.join(tmp_dir, tmp_name)
-
         with open(tmp_abs_path, "wb") as f:
             f.write(content)
 
         uploads_dir = os.path.join("backend", "user_audio_upload")
         os.makedirs(uploads_dir, exist_ok=True)
 
-        out_base = uuid.uuid4().hex 
-        pre = AudioPreprocessService() 
-        processed_abs_path, vad = pre.preprocess_reference_audio( 
+        out_base = uuid.uuid4().hex
+        pre = AudioPreprocessService()
+
+        t0 = time.time()
+        processed_abs_path, _vad = pre.preprocess_reference_audio(
             input_path=tmp_abs_path,
             output_dir=uploads_dir,
             output_basename=out_base,
         )
+        print(f"TIMING preprocess_reference_audio: {time.time() - t0:.2f}s")
+
         processed_filename = os.path.basename(processed_abs_path)
         processed_audio_url = f"/user_audio_upload/{processed_filename}"
-        print(" processed audio url: ", processed_audio_url)
+        print("processed audio url: ", processed_audio_url)
 
-        mfa = MFAService(language_code=self.language)
-        try:
-            alignment_json = mfa.run_alignment( 
-                audio_wav_path=processed_abs_path,
-                transcript_text=self.passage_text,
-            )
-        except Exception as e:
-            print("MFA ERROR: ", e)
-            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Error running MFA")
-
-        
-        #for phoneme_sequence field in db based off of MFA output
-        
         conn = get_conn()
-        try: 
+        try:
+            t0 = time.time()
+            expected_text = self._load_expected_passage_text(conn)
+            print(f"TIMING load_expected_text: {time.time() - t0:.2f}s")
+
+            t0 = time.time()
+            transcript_payload = self._run_transcription_best_effort(processed_abs_path)
+            print(f"TIMING transcription: {time.time() - t0:.2f}s")
+
+            mfa = MFAService(language_code=self.language)
+            try:
+                t0 = time.time()
+                alignment_json = mfa.run_alignment(
+                    audio_wav_path=processed_abs_path,
+                    transcript_text=expected_text,
+                )
+                print(f"TIMING MFA alignment: {time.time() - t0:.2f}s")
+            except Exception as e:
+                print("MFA ERROR: ", e)
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail="Error running MFA",
+                )
+
+            t0 = time.time()
             with conn.cursor() as cursor:
                 cursor.execute(
                     """
@@ -122,12 +139,20 @@ class UserAudioService:
                     ))
                     RETURNING id;
                     """,
-                    (self.__session_id, self.__reference_passage_id, processed_filename, self.__session_id),
+                    (
+                        self.__session_id,
+                        self.__reference_passage_id,
+                        processed_filename,
+                        self.__session_id,
+                    ),
                 )
-                conn.commit()
                 attempt_id = cursor.fetchone()[0]
                 print("ATTEMPT ID: ", attempt_id)
-                
+            print(f"TIMING insert_attempt: {time.time() - t0:.2f}s")
+
+            # #Insert audio
+            # audio_id = cursor.fetchone()[0]
+
             phones_tier = next(
                 (
                     t
@@ -143,43 +168,93 @@ class UserAudioService:
                     (it.get("label") or "").strip()
                     for it in phones_tier.get("intervals", [])
                     if (it.get("label") or "").strip()
-                    ) or None
-                
+                ) or None
+
                 #fail if there are no phones
                 if not phoneme_sequence:
                     raise HTTPException(status_code=400, detail="MFA output missing phones")
 
+            t0 = time.time()
             with conn.cursor() as cursor:
                 cursor.execute(
                     """
                     INSERT INTO attempt_alignment
                     (attempt_id, phoneme_sequence, alignment_timestamps, model_used)
                     VALUES (%s, %s, %s::jsonb, %s)
-                    RETURNING id; 
-                    """, 
+                    RETURNING id;
+                    """,
                     (
                         attempt_id,
                         phoneme_sequence,
                         json_dumps(alignment_json),
                         f"MFA-{self.language}",
-                    )
+                    ),
                 )
                 attempt_alignment_id = cursor.fetchone()[0]
                 conn.commit()
                 print("attempt alignment id: ", attempt_alignment_id)
-                print(alignment_json)
-                self.__gop(alignment_json, processed_abs_path, attempt_id, attempt_alignment_id)
-                final_score = FinalScoringService(attempt_id).score_attempt()
-                #final_result = FinalScoringService(attempt_id).score_attempt()
-                return final_score
+            print(f"TIMING insert_attempt_alignment: {time.time() - t0:.2f}s")
+
+            t0 = time.time()
+            self.__gop(conn, alignment_json, processed_abs_path, attempt_id, attempt_alignment_id)
+            print(f"TIMING GOP extraction: {time.time() - t0:.2f}s")
+
+            t0 = time.time()
+            final_score = FinalScoringService(
+                attempt_id=attempt_id,
+                transcript_payload=transcript_payload,
+                expected_passage_text=expected_text,
+                conn=conn,
+            ).score_attempt()
+            print(f"TIMING final_scoring: {time.time() - t0:.2f}s")
+
+            conn.commit()
+            print(f"TIMING TOTAL evaluate pipeline: {time.time() - started_total:.2f}s")
+            return final_score
+
         except Exception as e:
-            print("ERROR IN DB INSERTION IN USER AUDIO SERVICE: ", e)
+            conn.rollback()
+            print("ERROR IN USER AUDIO SERVICE: ", e)
             raise
         finally:
             release_conn(conn)
-            os.remove(tmp_abs_path)
-        
-        
+            if os.path.exists(tmp_abs_path):
+                os.remove(tmp_abs_path)
+
+    def _load_expected_passage_text(self, conn) -> str:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT passage_text
+                FROM reference_passages
+                WHERE id = %s
+                """,
+                (self.__reference_passage_id,),
+            )
+            row = cursor.fetchone()
+
+        if row and (row[0] or "").strip():
+            return row[0].strip()
+
+        if (self.passage_text or "").strip():
+            return self.passage_text.strip()
+
+        raise HTTPException(status_code=404, detail="Reference passage text not found.")
+
+    def _run_transcription_best_effort(self, processed_abs_path: str) -> Optional[Dict[str, Any]]:
+        try:
+            service = TranscriptionService(language_code=self.language)
+            payload = service.transcribe(processed_abs_path)
+            if not payload.get("words") and not payload.get("text"):
+                return None
+            return payload
+        except HTTPException as exc:
+            print("Transcription skipped:", exc.detail)
+            return None
+        except Exception as exc:
+            print("Transcription skipped due to unexpected error:", exc)
+            return None
+
+
 def json_dumps(obj) -> str:
-    import json
     return json.dumps(obj, ensure_ascii=False)
