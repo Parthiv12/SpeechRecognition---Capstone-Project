@@ -4,16 +4,7 @@
 // Fixed: preserve prior passages across Library <-> RecordingScreen <-> SessionDetails
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import {
-  View,
-  Text,
-  ScrollView,
-  StyleSheet,
-  Pressable,
-  Modal,
-  ActivityIndicator,
-  Alert,
-} from "react-native";
+import { View, Text, ScrollView, StyleSheet, Pressable, Animated, Modal, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { AuthStackParams, PracticeSession } from "../../navigation/types";
@@ -27,19 +18,14 @@ import {
 } from "expo-audio";
 import { Audio } from "expo-av";
 import * as FileSystem from "expo-file-system/legacy";
-
+import { getToken } from "../../utils/tokenStorage";
 import { BlurView } from "expo-blur";
+import { API_URL } from "../../api";
+import { ACCESS_TOKEN } from "../../constants";
 import type { Theme } from "../../theme/theme";
 import { useTheme } from "../../theme/useTheme";
 
-import { API_URL } from "../../api";
-import { ACCESS_TOKEN } from "../../constants";
-import { getToken } from "../../utils/tokenStorage";
-
-type NavigationProp = NativeStackScreenProps<
-  AuthStackParams,
-  "RecordingScreen"
->;
+type NavigationProp = NativeStackScreenProps<AuthStackParams, "RecordingScreen">;
 
 type AttemptToken = {
   word: string;
@@ -61,6 +47,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
     languageCode = "EN",
   } = route.params!;
 
+    // use state for finished user pronounication evaluation
   const initialPassages =
     route.params?.passages ?? route.params?.passageAttemptList ?? [];
 
@@ -84,15 +71,16 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       route.params?.passages ?? route.params?.passageAttemptList ?? [];
     setPassageAttemptList(nextPassages);
   }, [route.params?.passages, route.params?.passageAttemptList]);
-
+    //score
   const [latestScore, setLatestScore] = useState<number[]>(
     route.params?.score ?? []
   );
-
+    //total duration of session
   const [totalDuration, setDurationTotal] = useState(
     route.params?.durationMs ?? 0
   );
 
+ //Avg score calculation
   useEffect(() => {
     if (latestScore.length === 0) {
       setAvgScore(0);
@@ -117,7 +105,6 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
     console.log("session id: ", sessionId);
     console.log("lang code: ", languageCode);
     console.log("Passage attempt: ", passageAttemptList);
-    console.log("API_URL: ", API_URL);
 
     if (!API_URL) {
       throw new Error("API URL not configured, double check your frontend/.env");
@@ -127,20 +114,19 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
   const t = useTheme();
   const styles = useMemo(() => makeStyles(t), [t]);
 
-  const [sound, setSound] = useState<Audio.Sound | null>(null);
-  const [duration, setDuration] = useState(0);
-  const [minutes, setMinutes] = useState(0);
-  const [seconds, setSeconds] = useState<string | null>(null);
-  const [isPlayingUser, setIsPlayingUser] = useState(false);
-  const [displaySeconds, setDisplaySeconds] = useState(0);
-  const [displayMinutes, setDisplayMinutes] = useState(0);
-  const [waveFill, setWaveFill] = useState(0);
+    const [sound, setSound] = useState<Audio.Sound | null>(null);
+    const [duration, setDuration] = useState(0);
+    const [minutes, setMinutes] = useState(0);
+    const [seconds, setSeconds] = useState<string | null>(null);
+    const [isPlayingUser, setIsPlayingUser] = useState(false);
+    const [displaySeconds, setDisplaySeconds] = useState(0);
+    const [displayMinutes, setDisplayMinutes] = useState(0);
+    const [waveFill, setWaveFill] = useState(0);
+
 
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [userAudioUri, setUserAudioUri] = useState<string | null>(null);
-
   const insets = useSafeAreaInsets();
-
   const [recording, setRecording] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentWord, setCurrentWord] = useState<number | null>(null);
@@ -212,7 +198,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
 
     navigation.navigate("SessionDetails", { session });
   };
-
+//Alert when user tries to delete their attempt
   const deleteAudioAlert = () => {
     Alert.alert(
       "Delete Recording",
@@ -233,7 +219,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       { cancelable: true }
     );
   };
-
+  // evaluates user pronounciation
   const errorEvaluation = async (uri: string) => {
     if (!API_URL) {
       Alert.alert("Config Error", "API URL is missing.");
@@ -344,7 +330,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       return false;
     }
   };
-
+  // Lets user record their attempt
   const handleRecord = async () => {
     if (recording) {
       console.log("1. stopping recording...");
@@ -394,12 +380,14 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
     }
   };
 
-  useEffect(() => {
-    (async () => {
-      const status = await AudioModule.requestRecordingPermissionsAsync();
-      if (!status.granted) {
-        Alert.alert("Permission to access microphone was denied");
-      }
+
+    //request recording permission
+    useEffect(() => {
+        (async () => {
+            const status = await AudioModule.requestRecordingPermissionsAsync();
+            if (!status.granted) {
+                Alert.alert("Permission to access microphone was denied");
+            }
 
       await setAudioModeAsync({
         playsInSilentMode: true,
@@ -409,6 +397,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
     })();
   }, []);
 
+  // loads user audio
   const loadAudio = async (uri: string): Promise<boolean> => {
     console.log("Inside load audio");
 
@@ -484,7 +473,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
 
     return false;
   };
-
+  //plays user audio
   const playUserAudio = async () => {
     setIsPlayingUser(true);
     const status = await sound?.getStatusAsync();
@@ -534,14 +523,15 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       setIsPlayingUser(true);
     }
   };
-
+  // stops playback timer when listening to user audio
   const stopTimer = () => {
     if (intervalRef.current) {
       clearInterval(intervalRef.current);
       intervalRef.current = null;
     }
-  };
+  };    
 
+  // allows user to pause user audio playback
   const pauseUserAudio = async () => {
     if (isPlayingUser) {
       await sound?.pauseAsync();
@@ -550,6 +540,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
     }
   };
 
+  // Plays reference audio
   const handlePlayAudio = async () => {
     if (isPlaying || !reference_audio_uri) return;
     setIsPlaying(true);
@@ -565,27 +556,31 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
     await sound.playAsync();
   };
 
-  const stopAssess = () => {
-    if (intervalRef.current) {
-      clearInterval(intervalRef.current);
-      intervalRef.current = null;
+    // Termination of assessing words
+    const stopAssess = () => {
+        if (intervalRef.current) {
+            clearInterval(intervalRef.current);
+            intervalRef.current = null;
+        }
     }
-  };
 
-  const initialScreen = {
-    recording: false,
-    audioUri: null,
-    transcript: "",
-    score: null,
-  };
-  const [state, setState] = useState(initialScreen);
+    // Screen state when this screen is first loaded in
+    const initialScreen = {
+        recording: false,
+        audioUri: null,
+        transcript: "",
+        score: null,
+    };
+    const [state, setState] = useState(initialScreen);
 
+  // Refresh function, activated when a user deletes their attempt
   const refresh = async () => {
     await setAudioModeAsync({
       playsInSilentMode: true,
       allowsRecording: true,
       shouldRouteThroughEarpiece: false,
     });
+
     stopAssess();
     setSound(null);
     setWaveFill(0);
@@ -623,6 +618,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
               contentContainerStyle={styles.scrollContent}
               showsVerticalScrollIndicator={false}
             >
+            {/* Error mapping for each word in passage as user reads it */}
               <View style={styles.passage}>
                 {words.map((word, i) => (
                   <Text
@@ -801,6 +797,8 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
   );
 }
 
+
+// Stlying
 function makeStyles(t: Theme) {
   return StyleSheet.create({
     container: {

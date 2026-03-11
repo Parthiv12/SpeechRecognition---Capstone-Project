@@ -105,7 +105,6 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
       avgScorePercent,
       passageCount: passageCount + 1,
       reference_passage_id: item.reference_passage_id,
-      passageAccuracy: item.accuracy,
     });
   };
 

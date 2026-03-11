@@ -243,6 +243,8 @@ class FinalScoringService:
         )
         if not words_tier:
             return []
+        
+        skip_labels = {"<eps>", "<unk>", "sil", "sp", "spn", "nsn"}
 
         words: List[Dict[str, Any]] = []
         word_index = 0
@@ -250,6 +252,9 @@ class FinalScoringService:
         for item in words_tier.get("intervals", []):
             label = (item.get("label") or "").strip()
             if not label or label.lower() == "<eps>":
+                continue
+
+            if label.lower() in skip_labels:
                 continue
 
             words.append(
