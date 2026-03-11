@@ -86,7 +86,6 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
     const [totalDuration, setDurationTotal] = useState(
         route.params?.durationMs ?? 0
     );
-    const [uploadedAudioUrl, setUploadedAudioUrl] = useState<string | null>(null);
 
     //Avg score calculation
     useEffect(() => {
@@ -371,10 +370,10 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         if (!token) {
             console.log("token issue: ");
         }
-        console.log("inside audio upload");
+        console.log("inside evaluation");
         
 
-        formData.append("file", {
+        formData.append("audio", {
             uri: uri,
             type: "audio/m4a",
             name: "user_recording.m4a",
@@ -695,7 +694,6 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         setWaveFill(0);
         setDuration(0);
         setUserAudioUri(null);
-        setUploadedAudioUrl(null);
         setMinutes(0);
         setSeconds(null);
         setDisplayMinutes(0);
@@ -771,12 +769,13 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                             { isFinished && !doneEvaluation && (
                             <>
                             <Modal transparent animationType="fade">
-                                <View style={[styles.overlay, styles.overlayDim]}>
+                                <BlurView intensity={40} style={styles.overlay}>
                                     <View style={styles.evaluationView}>
                                         <ActivityIndicator size="large" color={t.colors.primary} />
+                                    
                                         <Text style={{marginTop: 15, fontSize: 16}}>Evaluating...</Text>
-                                    </View>
-                                </View>
+                                    </View>  
+                                </BlurView>
                             </Modal>
                             </>)}
                         </ScrollView>
@@ -957,9 +956,6 @@ function makeStyles(t: Theme) {
         justifyContent: "center",
         alignItems: "center"
       },
-            overlayDim: {
-                backgroundColor: "rgba(0,0,0,0.30)",
-            },
       evaluationView: {
         backgroundColor: "white",
         alignItems: "center",
@@ -1252,6 +1248,22 @@ function makeStyles(t: Theme) {
           fontSize: 16,
           color: t.colors.textMuted,
           fontWeight: "600",
+      },
+      headerTitle: {
+          flex: 1,
+          fontSize: 18,
+          fontWeight: "700",
+          color: t.colors.text,
+          marginLeft: 12,
+      },
+      accuracyDisplay: {
+          fontSize: 16,
+          fontWeight: "700",
+          color: t.colors.primary,
+          paddingHorizontal: 12,
+          paddingVertical: 6,
+          backgroundColor: t.colors.surface2,
+          borderRadius: 8,
       },
 
   });

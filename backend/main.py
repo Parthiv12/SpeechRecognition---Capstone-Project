@@ -2,11 +2,13 @@ from typing import Union
 from fastapi import FastAPI, HTTPException, status, Depends
 from fastapi.security import OAuth2PasswordBearer
 from backend.services.auth_service import *
-from backend.routers import auth, email, sessions, reference_passages, record, home, ocr
+from backend.routers import auth, email, sessions, reference_passages, record, home, evaluation
 from backend.models.models import *
 from fastapi.middleware.cors import CORSMiddleware
+
 from fastapi.staticfiles import StaticFiles #added by Sarah
 import os
+from backend.seed_base_passages import seed_base_passages
 
 #Implemented by Ariq Chowdhury
 app = FastAPI()
@@ -27,15 +29,20 @@ app.add_middleware(
     allow_headers=['*']
 )
 
+#Seed base passages on startup
+@app.on_event("startup")
+def startup_event():
+    print("Running base passage seeding...")
+    seed_base_passages()
+
 #Routes 
 app.include_router(auth.router, prefix='/auth')
 app.include_router(email.router, prefix='')
 app.include_router(home.router, prefix='')
 app.include_router(record.router, prefix='/record')
+app.include_router(evaluation.router, prefix='')
 app.include_router(sessions.router, prefix='') #added sessions router -Sarah
 app.include_router(reference_passages.router) #added reference passages router -sarah
-
-app.include_router(ocr.router)
 
 #for uploaded reference audio -sarah
 os.makedirs("backend/uploads", exist_ok=True)

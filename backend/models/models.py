@@ -32,7 +32,6 @@ class Login(BaseModel):
 
 #Required fields to get a users saved information, such as session details, personal info, etc
 class GetUser(BaseModel):
-    id: int
     name: str
     email: str
 
@@ -55,6 +54,17 @@ class UploadCustomPassageResponse(BaseModel):
     reference_passage_id: int
     reference_audio_id: int
     audio_url: str
+
+class LibraryPassage(BaseModel):
+    reference_passage_id: int
+    title: str
+    passage_text: str
+    language_code: str
+    source: str
+    audio_url: Optional[str] = None
+
+class LibraryPassagesResponse(BaseModel):
+    passages: list[LibraryPassage]
     
 # Ariq
 # Required fields to insert an attempt into the database

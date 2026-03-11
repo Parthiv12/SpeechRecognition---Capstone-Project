@@ -5,12 +5,12 @@
 # -------------------------------------------------
 # Default fallback (Team Lead)
 # -------------------------------------------------
-* @sshishani01
+* @Parthiv12
 
 # -------------------------------------------------
-# Frontend(main staging branch)
+# Frontend
 # -------------------------------------------------
-/frontend/ @anxhk7 @Parthiv12 @sshishani01
+/frontend/ @anxhk7 @sshishani01 @Parthiv12
 
 # -------------------------------------------------
 # Backend
@@ -25,7 +25,7 @@
 # -------------------------------------------------
 # Infrastructure
 # -------------------------------------------------
-/infra/ @Parthiv12 @AriqGChowdhury @sshishani01
+/infra/ @Parthiv12 @AriqGChowdhury
 
 # -------------------------------------------------
 # Documentation

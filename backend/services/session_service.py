@@ -144,8 +144,7 @@ class SessionHistoryService:
                             a.id,
                             COALESCE(rp.title, 'Untitled Passage') AS title,
                             rp.language,
-                            COALESCE(a.score, 0) AS score_percent,
-                            a.user_audio_url
+                            COALESCE(a.score, 0) AS score_percent
                         FROM attempts a
                         JOIN reference_passages rp ON rp.id = a.reference_passage_id
                         WHERE a.session_id = %s
@@ -154,7 +153,7 @@ class SessionHistoryService:
                     attempt_rows = cursor.fetchall()
 
                     passages = []
-                    for a_id, title, language, score_percent, user_audio_url in attempt_rows:
+                    for a_id, title, language, score_percent in attempt_rows:
                         passages.append({
                             "id": a_id,
                             "title": title,
@@ -168,7 +167,6 @@ class SessionHistoryService:
                             "added": 0,
                             "timing": 0,
                             "tokens": [],
-                            "userAudioUrl": user_audio_url,
                         })
 
                     # Added by Angelo: Windows-safe date label formatting
