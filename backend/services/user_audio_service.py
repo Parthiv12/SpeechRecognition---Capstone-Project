@@ -6,8 +6,10 @@ from backend.services.mfa_service import *
 from backend.db_connection.db import *
 import json
 from backend.services.gop_service import *
-from backend.services.final_scoring_service import FinalScoringService #sarah
+from backend.services.final_scoring_service import * 
+#Implemented by Ariq Chowdhury
 
+#Service class for preprocessing, aligning and gop service for user audio
 class UserAudioService:
     def __init__(self, audio, language, passage_text, session_id, reference_passage_id):
         self.__audio = audio
@@ -18,9 +20,11 @@ class UserAudioService:
         self.language = language
         self.passage_text = passage_text
     
+    #Calls private functions
     def preprocessAndAlign(self):
         return self.__preprocess()
     
+    #GOP (Scoring)
     def __gop(self, alignment_json, processed_abs_path, attempt_id, attempt_alignment_id):
         gop = GOPService(language_code=self.language)
         gop_result = gop.extract_gop_features(
@@ -52,11 +56,13 @@ class UserAudioService:
                     )
                         )
                 conn.commit()
+                return attempt_id
         except Exception as e:
             print("ERROR IN GOP SERVICE: ", e)
         finally: 
             release_conn(conn)
     
+    #Preprocessing (FFMPeg) and Aligning (MFA)
     async def __preprocess(self):
         ext = self.__audio.filename.split(".")[-1].lower()
         if ext not in self.ALLOWED_EXTENSIONS:
@@ -99,7 +105,7 @@ class UserAudioService:
             print("MFA ERROR: ", e)
             raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Error running MFA")
 
-        print("alignment_json: ", alignment_json)
+        
         #for phoneme_sequence field in db based off of MFA output
         
         conn = get_conn()
@@ -121,11 +127,7 @@ class UserAudioService:
                 conn.commit()
                 attempt_id = cursor.fetchone()[0]
                 print("ATTEMPT ID: ", attempt_id)
-            # #Insert audio
-            # audio_id = cursor.fetchone()[0]
-        
-            
-            
+                
             phones_tier = next(
                 (
                     t
@@ -162,24 +164,20 @@ class UserAudioService:
                         f"MFA-{self.language}",
                     )
                 )
-                #conn.commit() put this after the cursor to avoid attempt_alignment id fetch fails -sarah
                 attempt_alignment_id = cursor.fetchone()[0]
                 conn.commit()
-
                 print("attempt alignment id: ", attempt_alignment_id)
-                
+                print(alignment_json)
                 self.__gop(alignment_json, processed_abs_path, attempt_id, attempt_alignment_id)
-
-                final_result = FinalScoringService(attempt_id).score_attempt() #added -sarah
-                return final_result  #added -sarah
-            
+                final_score = FinalScoringService(attempt_id).score_attempt()
+                #final_result = FinalScoringService(attempt_id).score_attempt()
+                return final_score
         except Exception as e:
             print("ERROR IN DB INSERTION IN USER AUDIO SERVICE: ", e)
             raise
         finally:
             release_conn(conn)
-
-        os.remove(tmp_abs_path)
+            os.remove(tmp_abs_path)
         
         
 def json_dumps(obj) -> str:
