@@ -4,7 +4,7 @@
 // Angelo Fixed: preserve prior passages across Library <-> RecordingScreen <-> SessionDetails
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, ScrollView, StyleSheet, Pressable, Animated, Modal, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, Pressable, Animated, Modal, ActivityIndicator, Alert, Platform } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { AuthStackParams, PracticeSession } from "../../navigation/types";
@@ -945,8 +945,8 @@ function makeStyles(t: Theme) {
       alignItems: "center",
       paddingVertical: 10,
       paddingHorizontal: 10,
-      paddingRight: 10,
-      marginRight: 10,
+      paddingRight: Platform.OS === "ios" ? 10 : 40,
+      marginRight: Platform.OS === "ios" ? 10 : 12, 
       paddingLeft: 6,
       borderRadius: 12,
       backgroundColor: t.colors.surface,
@@ -956,7 +956,7 @@ function makeStyles(t: Theme) {
     },
     audioTime: {
       marginTop: 50,
-      marginRight: 220,
+      marginRight: Platform.OS === "ios" ? 220 : 260,
       fontSize: 10,
       color: t.colors.primary,
     },
@@ -1180,7 +1180,7 @@ function makeStyles(t: Theme) {
       alignItems: "center",
       paddingLeft: 12,
       marginBottom: -20,
-      marginTop: -30,
+      marginTop: Platform.OS === "ios" ? -30 : -20,
     },
     footerRow: {
       flexDirection: "row",
