@@ -87,14 +87,31 @@ export default function AuthStack() {
     />
 
       {/* SessionDetails SHOULD show header */}
+
       <Stack.Screen
-        name="SessionDetails"
-        component={SessionDetailsScreen}
-        options={{
-          headerShown: true,
-          title: "Session Details",
-          headerBackTitle: "Back",
-        }}
+      name="SessionDetails"
+      component={SessionDetailsScreen}
+      options={({ navigation }) => ({
+        headerShown: true,
+        title: "Session Details",
+        headerBackVisible: false,
+        gestureEnabled: false,
+        headerLeft: () => (
+          <Pressable
+           onPress={() =>
+              navigation.reset({
+                index: 0,
+                routes: [{ name: "Dashboard" }],
+              })
+            }
+            style={{ paddingRight: 8 }}
+          >
+            <Text style={{ color: t.colors.text, fontSize: 16, fontWeight: "600" }}>
+              ←
+            </Text>
+          </Pressable>
+        ),
+      })}
       />
 
       {/* ProgressAnalytics SHOULD show header */}

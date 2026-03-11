@@ -5,7 +5,9 @@ from backend.models.models import *
 from fastapi import HTTPException, status
 from backend.services.email_service import *
 
+#Implemented by Ariq Chowdhury
 
+#Updates user score on a passage when a users audio has been evaluated by GOP scoring.
 class AttemptService:
     def __init__(self, attempt, user_id: int):
         self.__attempt = attempt
@@ -20,6 +22,7 @@ class AttemptService:
         try:
             with conn.cursor() as cursor:
                 cursor.execute(
+<<<<<<< HEAD
                     """INSERT INTO attempts (user_id, session_id, reference_passage_id, score, user_audio_url, attempt_number) 
                     VALUES (%s, %s, %s, %s, %s, 
                     (
@@ -32,9 +35,16 @@ class AttemptService:
                         self.__user_id,
                         self.__attempt.session_id, 
                         self.__attempt.reference_passage_id, 
+=======
+                    """UPDATE attempts
+                    SET score = %s,
+                    WHERE id = %s
+                    RETURNING id""",
+                    (
+                        
+>>>>>>> origin/frontend-test
                         self.__attempt.score, 
-                        self.__attempt.user_audio_url,
-                        self.__attempt.session_id
+                        self.__attempt.attempt_id
                     )
                 )
                 id = cursor.fetchone()[0]
