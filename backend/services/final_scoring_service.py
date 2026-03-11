@@ -16,12 +16,11 @@ class FinalScoringService:
     MISPRONUNCIATION_LOW_ATTEMPT_GOP = 75.0 #if the user's GOP score is lower than 75% we may mark it mispronoucned
 
     #if GOPs defer enough, extra measure to support something was mispronounced
-    MISPRONUNCIATION_EXTREME_SHORT_RATIO = 0.35
-    MISPRONUNCIATION_EXTREME_LONG_RATIO = 2.00
+    MISPRONUNCIATION_EXTREME_SHORT_RATIO = 0.45
+    MISPRONUNCIATION_EXTREME_LONG_RATIO = 1.90
 
     #for the timing deviation
     #attempt audio duration/reference audio duration
-    
     TIMING_TOO_SHORT_RATIO = 0.20
     TIMING_TOO_LONG_RATIO = 1.90
 

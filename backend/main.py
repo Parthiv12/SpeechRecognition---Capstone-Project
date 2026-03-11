@@ -2,7 +2,7 @@ from typing import Union
 from fastapi import FastAPI, HTTPException, status, Depends
 from fastapi.security import OAuth2PasswordBearer
 from backend.services.auth_service import *
-from backend.routers import auth, email, sessions, reference_passages, record, home
+from backend.routers import auth, email, sessions, reference_passages, record, home, evaluation, ocr
 from backend.models.models import *
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -33,6 +33,8 @@ app.include_router(auth.router, prefix='/auth')
 app.include_router(email.router, prefix='')
 app.include_router(home.router, prefix='')
 app.include_router(record.router, prefix='/record')
+app.include_router(evaluation.router, prefix='')
+app.include_router(ocr.router, prefix='')
 app.include_router(sessions.router, prefix='') #added sessions router -Sarah
 app.include_router(reference_passages.router) #added reference passages router -sarah
 

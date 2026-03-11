@@ -16,13 +16,26 @@ import { useTheme } from "../../theme/useTheme";
 
 //imports added by sarah
 import * as DocumentPicker from "expo-document-picker";
+import * as ImagePicker from "expo-image-picker";
+import * as ImageManipulator from "expo-image-manipulator";
 import * as SecureStore from "expo-secure-store";
 import { ACCESS_TOKEN } from "../../constants";
 import { api } from "../../api";
+import {
+  clearUploadCustomDraft,
+  loadUploadCustomDraft,
+  saveUploadCustomDraft,
+} from "../../state/uploadCustomDraftStore";
 
 type UploadCustomScreenProps = NativeStackScreenProps<AuthStackParams, "UploadCustom">;
 //type added by sarah
 type PickedAudio = {
+  uri: string;
+  name: string;
+  type: string;
+};
+
+type PickedImage = {
   uri: string;
   name: string;
   type: string;
@@ -47,6 +60,10 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
   const [passageText, setPassageText] = useState("");
   const [audioFile, setAudioFile] = useState<PickedAudio | null>(null); //sarah- made audio file into object
   const [isLoading, setIsLoading] = useState(false);
+  const [isOcrLoading, setIsOcrLoading] = useState(false);
+  const [lastOcrImage, setLastOcrImage] = useState<PickedImage | null>(null);
+  const [hasOcrImported, setHasOcrImported] = useState(false);
+  const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
 
   // Added by Angelo: real backend job status for upload/preprocess/alignment flow
   const [jobStatus, setJobStatus] = useState<UploadJobStatus | null>(null);
@@ -56,6 +73,34 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
   const TITLE_MAX_CHARS = 40;
 
   const sessionId = route.params?.sessionId; //sarah
+  const draftKey = sessionId ? String(sessionId) : "default";
+  const hasHydratedDraftRef = useRef(false);
+
+  useEffect(() => {
+    const draft = loadUploadCustomDraft(draftKey);
+    if (draft) {
+      setPassageTitle(draft.passageTitle);
+      setPassageText(draft.passageText);
+      setAudioFile(draft.audioFile);
+      setHasOcrImported(draft.hasOcrImported);
+      setLastOcrImage(draft.lastOcrImage);
+      setLastSavedAt(new Date());
+    }
+    hasHydratedDraftRef.current = true;
+  }, [draftKey]);
+
+  useEffect(() => {
+    if (!hasHydratedDraftRef.current) return;
+
+    saveUploadCustomDraft(draftKey, {
+      passageTitle,
+      passageText,
+      audioFile,
+      hasOcrImported,
+      lastOcrImage,
+    });
+    setLastSavedAt(new Date());
+  }, [draftKey, passageTitle, passageText, audioFile, hasOcrImported, lastOcrImage]);
 
   // Added by Angelo: stop polling if screen unmounts
   useEffect(() => {
@@ -89,15 +134,36 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
         if (nextStatus.status === "completed") {
           stopPolling();
           setIsLoading(false);
-          Alert.alert("Success", "Custom passage uploaded! Starting practice...");
-          // no nav for now, add nav to recording screen and load contents dynamically later
+          clearUploadCustomDraft(draftKey);
+          setLastSavedAt(null);
+          Alert.alert("Success", "Custom passage uploaded!", [
+            {
+              text: "OK",
+              onPress: () => navigation.goBack(),
+            },
+          ]);
         }
 
         if (nextStatus.status === "failed") {
           stopPolling();
           setIsLoading(false);
-          Alert.alert("Error", nextStatus.error_message || "Failed to upload passage");
+
+          const msg = nextStatus.error_message || "Failed to upload passage";
+
+          if (
+            msg.toLowerCase().includes("too short") ||
+            msg.toLowerCase().includes("no speech")
+          ) {
+            Alert.alert(
+              "Reference Audio Error",
+              "Your uploaded audio is too short or does not contain enough speech. Please upload a longer clip and try again."
+            );
+            return;
+          }
+
+          Alert.alert("Error", msg);
         }
+
       } catch (err) {
         console.log("Polling upload job failed:", err);
         stopPolling();
@@ -115,6 +181,211 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
       lower.endsWith(".m4a") ||
       lower.endsWith(".aac")
     );
+  };
+
+  const isAllowedImageName = (filename: string) => {
+    const lower = filename.toLowerCase();
+    return (
+      lower.endsWith(".jpg") ||
+      lower.endsWith(".jpeg") ||
+      lower.endsWith(".png") ||
+      lower.endsWith(".heic") ||
+      lower.endsWith(".heif")
+    );
+  };
+
+  const normalizeImageForOcr = async (file: PickedImage): Promise<PickedImage> => {
+    const lowerName = file.name.toLowerCase();
+    const lowerType = (file.type || "").toLowerCase();
+    const needsConvert =
+      lowerName.endsWith(".heic") ||
+      lowerName.endsWith(".heif") ||
+      lowerType.includes("heic") ||
+      lowerType.includes("heif");
+
+    if (!needsConvert) return file;
+
+    const converted = await ImageManipulator.manipulateAsync(
+      file.uri,
+      [],
+      {
+        compress: 1,
+        format: ImageManipulator.SaveFormat.JPEG,
+      }
+    );
+
+    const safeName = file.name.replace(/\.(heic|heif)$/i, ".jpg");
+
+    return {
+      uri: converted.uri,
+      name: safeName,
+      type: "image/jpeg",
+    };
+  };
+
+  const applyOcrText = (detectedText: string, mode: "replace" | "append") => {
+    const cleaned = detectedText.trim();
+    if (!cleaned) {
+      Alert.alert(
+        "No text found",
+        "The image was readable, but no clear text was detected. Try a sharper image with good lighting."
+      );
+      return;
+    }
+
+    if (mode === "replace" || !passageText.trim()) {
+      setPassageText(cleaned.slice(0, PASSG_MAX_CHARS));
+      setHasOcrImported(true);
+      return;
+    }
+
+    const existing = passageText.trim();
+    const divider = existing ? "\n\n" : "";
+    const available = PASSG_MAX_CHARS - existing.length - divider.length;
+
+    if (available <= 0) {
+      Alert.alert("Character limit reached", "Passage text is already at 500 characters.");
+      return;
+    }
+
+    const merged = `${existing}${divider}${cleaned.slice(0, available)}`;
+    setPassageText(merged);
+    setHasOcrImported(true);
+  };
+
+  const runOcrFromImage = async (image: PickedImage, mode: "replace" | "append") => {
+    setIsOcrLoading(true);
+
+    try {
+      const token = await SecureStore.getItemAsync(ACCESS_TOKEN);
+      if (!token) {
+        Alert.alert("Not logged in", "Please log in again.");
+        return;
+      }
+
+      const prepared = await normalizeImageForOcr(image);
+      setLastOcrImage(prepared);
+
+      const form = new FormData();
+      form.append(
+        "image",
+        { uri: prepared.uri, name: prepared.name, type: prepared.type } as any
+      );
+
+      const res = await api.post("/ocr", form, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "multipart/form-data",
+        },
+        timeout: 120000,
+      });
+
+      const extracted = String(res?.data?.text ?? "");
+      applyOcrText(extracted, mode);
+    } catch (err: any) {
+      const msg =
+        err?.response?.data?.detail ||
+        err?.response?.data?.message ||
+        "OCR failed. Try another image with clearer text.";
+      Alert.alert("OCR failed", String(msg));
+    } finally {
+      setIsOcrLoading(false);
+    }
+  };
+
+  const pickImageFromFiles = async (mode: "replace" | "append") => {
+    try {
+      const res = await DocumentPicker.getDocumentAsync({
+        type: ["image/*"],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+
+      if (res.canceled) return;
+
+      const file = res.assets[0];
+      const name = file.name || "ocr-image.jpg";
+
+      if (!isAllowedImageName(name)) {
+        Alert.alert("Wrong file type", "Please use JPG, JPEG, PNG, HEIC, or HEIF.");
+        return;
+      }
+
+      await runOcrFromImage({
+        uri: file.uri,
+        name,
+        type: file.mimeType || "image/jpeg",
+      }, mode);
+    } catch {
+      Alert.alert("Error", "Could not pick an image.");
+    }
+  };
+
+  const pickImageFromCamera = async (mode: "replace" | "append") => {
+    try {
+      const { status } = await ImagePicker.requestCameraPermissionsAsync();
+      if (status !== "granted") {
+        Alert.alert("Permission needed", "Camera permission is required to take a photo.");
+        return;
+      }
+
+      const result = await ImagePicker.launchCameraAsync({
+        allowsEditing: false,
+        quality: 1,
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      });
+
+      if (result.canceled || !result.assets.length) return;
+
+      const asset = result.assets[0];
+      const ext = asset.uri.toLowerCase().endsWith(".png") ? "png" : "jpg";
+      await runOcrFromImage({
+        uri: asset.uri,
+        name: `camera-ocr.${ext}`,
+        type: asset.mimeType || `image/${ext}`,
+      }, mode);
+    } catch {
+      Alert.alert("Error", "Could not open the camera.");
+    }
+  };
+
+  const chooseImageSource = (mode: "replace" | "append") => {
+    Alert.alert("Image source", "Choose where to import image from.", [
+      { text: "Camera", onPress: () => pickImageFromCamera(mode) },
+      { text: "Files", onPress: () => pickImageFromFiles(mode) },
+      { text: "Cancel", style: "cancel" },
+    ]);
+  };
+
+  const handleImportTextImage = () => {
+    Alert.alert("Import from image", "Choose OCR action.", [
+      { text: "Replace text", onPress: () => chooseImageSource("replace") },
+      { text: "Append text", onPress: () => chooseImageSource("append") },
+      { text: "Cancel", style: "cancel" },
+    ]);
+  };
+
+  const handleRetrySameImage = () => {
+    if (!lastOcrImage) {
+      Alert.alert("No previous image", "Import an image first to retry OCR.");
+      return;
+    }
+    runOcrFromImage(lastOcrImage, "replace");
+  };
+
+  const handleClearPassageText = () => {
+    if (!passageText.trim()) return;
+    Alert.alert("Clear passage text", "Remove all current passage text?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Clear",
+        style: "destructive",
+        onPress: () => {
+          setPassageText("");
+          setHasOcrImported(false);
+        },
+      },
+    ]);
   };
 
   const handleAudioUpload = async () => {
@@ -221,16 +492,27 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
       setJobStatus(initialJob);
       startPollingJob(initialJob.job_id, token);
     } catch (err: any) {
-      console.log("Starting upload custom passage job failed:", err?.response?.data ?? err);
+        console.log("Starting upload custom passage job failed:", err?.response?.data ?? err);
 
-      const msg =
-        err?.response?.data?.detail ||
-        err?.response?.data?.message ||
-        "Failed to upload passage";
+        const msg =
+          err?.response?.data?.detail ||
+          err?.response?.data?.message ||
+          "Failed to upload passage";
 
-      Alert.alert("Error", msg);
+        if (
+          String(msg).toLowerCase().includes("too short") ||
+          String(msg).toLowerCase().includes("no speech")
+        ) {
+          Alert.alert(
+            "Reference Audio Error",
+            "Your uploaded audio is too short or does not contain enough speech. Please upload a longer clip and try again."
+          );
+      } else {
+        Alert.alert("Error", msg);
+      }
+
       setIsLoading(false);
-    }
+      }
   };
 
   const titleCountColor =
@@ -275,6 +557,19 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
         {/* Passage Text */}
         <View style={styles.formGroup}>
           <Text style={styles.label}>Passage Text</Text>
+
+          <View style={styles.ocrActionsRow}>
+            <Pressable
+              style={[styles.ocrActionBtn, (isLoading || isOcrLoading) && styles.startBtnDisabled]}
+              onPress={handleImportTextImage}
+              disabled={isLoading || isOcrLoading}
+            >
+              <Text style={styles.ocrActionText}>{isOcrLoading ? "Running OCR..." : "Import from Image"}</Text>
+            </Pressable>
+          </View>
+
+          <Text style={styles.ocrHintText}>Use camera or files (JPG/JPEG/PNG/HEIC/HEIF) to auto-fill passage text.</Text>
+
           <TextInput
             style={[styles.input, styles.textarea]}
             placeholder="Enter or paste the passage text here..."
@@ -286,6 +581,38 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
             maxLength={PASSG_MAX_CHARS}
             editable={!isLoading}
           />
+
+          <View style={styles.textActionsRow}>
+            <Pressable
+              style={[
+                styles.retryTextBtn,
+                (!lastOcrImage || isLoading || isOcrLoading) && styles.startBtnDisabled,
+              ]}
+              onPress={handleRetrySameImage}
+              disabled={!lastOcrImage || isLoading || isOcrLoading}
+            >
+              <Text style={styles.retryTextBtnText}>Retry same image</Text>
+            </Pressable>
+
+            <Pressable
+              style={[styles.clearTextBtn, (isLoading || isOcrLoading) && styles.startBtnDisabled]}
+              onPress={handleClearPassageText}
+              disabled={isLoading || isOcrLoading}
+            >
+              <Text style={styles.clearTextBtnText}>Clear text</Text>
+            </Pressable>
+          </View>
+
+          {hasOcrImported ? (
+            <Text style={styles.ocrImportedText}>OCR imported — please review before submit.</Text>
+          ) : null}
+
+          {lastSavedAt ? (
+            <Text style={styles.savedText}>
+              Saved {lastSavedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+            </Text>
+          ) : null}
+
           <Text style={[styles.counterText, { color: textCountColor }]}>
             {passageText.length}/{PASSG_MAX_CHARS}
           </Text>
@@ -329,7 +656,7 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
           onPress={handleStartPractice}
           disabled={isLoading}
         >
-          <Text style={styles.startBtnText}>{isLoading ? "Processing..." : "Submit Passage"}</Text>
+          <Text style={styles.startBtnText}>{isLoading ? "Processing..." : "Start Practice"}</Text>
         </Pressable>
       </ScrollView>
 
@@ -407,6 +734,70 @@ function makeStyles(t: any) {
       color: t.colors.text,
     },
     textarea: { height: 120, paddingTop: 10 },
+
+    ocrActionsRow: { marginBottom: 8 },
+    ocrActionBtn: {
+      borderRadius: 8,
+      paddingVertical: 10,
+      alignItems: "center",
+      backgroundColor: t.colors.surface,
+      borderWidth: 1,
+      borderColor: t.colors.border,
+    },
+    ocrActionText: {
+      color: t.colors.primary,
+      fontSize: 13,
+      fontWeight: "600",
+      textAlign: "center",
+    },
+    textActionsRow: {
+      marginTop: 10,
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+    },
+    retryTextBtn: {
+      paddingVertical: 6,
+      paddingHorizontal: 10,
+      borderRadius: 8,
+      backgroundColor: t.colors.surface,
+      borderWidth: 1,
+      borderColor: t.colors.border,
+    },
+    retryTextBtnText: {
+      color: t.colors.textMuted,
+      fontSize: 12,
+      fontWeight: "600",
+    },
+    clearTextBtn: {
+      paddingVertical: 6,
+      paddingHorizontal: 10,
+      borderRadius: 8,
+      backgroundColor: t.colors.surface,
+      borderWidth: 1,
+      borderColor: t.colors.border,
+    },
+    clearTextBtnText: {
+      color: t.colors.textMuted,
+      fontSize: 12,
+      fontWeight: "600",
+    },
+    ocrHintText: {
+      marginTop: 8,
+      fontSize: 12,
+      color: t.colors.textMuted,
+    },
+    ocrImportedText: {
+      marginTop: 8,
+      fontSize: 12,
+      color: t.colors.primary,
+      fontWeight: "600",
+    },
+    savedText: {
+      marginTop: 6,
+      fontSize: 11,
+      color: t.colors.textMuted,
+    },
 
     counterText: { alignSelf: "flex-end", marginTop: 6 },
 

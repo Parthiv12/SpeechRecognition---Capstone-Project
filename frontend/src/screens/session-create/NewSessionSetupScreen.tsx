@@ -54,92 +54,90 @@ export default function NewSessionSetupScreen({ navigation }: Props) {
   //no longer immediately navigating to the library, reads access token and posts info to sessions table,
   //then navigates with returned session Id -sarah
   const onStart = async () => {
-    if (!canContinue || saving) return;
+  if (!canContinue || saving) return;
 
-    const trimmedName = sessionName.trim();
-    if (!trimmedName) return;
+  const trimmedName = sessionName.trim();
+  if (!trimmedName) return;
 
-    setSaving(true);
-    try {
-      const token = await SecureStore.getItemAsync(ACCESS_TOKEN);  
-      if (!token) {
-        Alert.alert("Not logged in", "Please log in again.");  
-        return;
-      }
-
-      // Check existing sessions using the history endpoint
-      const existingRes = await api.get("/sessions/history", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      const existingSessions = existingRes.data?.sessions ?? existingRes.data ?? [];
-      const duplicateExists = existingSessions.some(
-        (s: any) =>
-          (s.name ?? "").trim().toLowerCase() === trimmedName.toLowerCase()
-      );
-
-      if (duplicateExists) {
-        Alert.alert(
-          "Session name already exists",
-          "Please choose a different session name."
-        );
-        return;
-      }
-  
-        
-
-      const res = await api.post(
-        "/sessions",
-        {
-          name: trimmedName,
-          language_code: languageCode,
-        },
-        {
-          headers: { Authorization: `Bearer ${token}` },
-        }
-      );
-
-      const sessionId = res.data?.id;
-      if (!sessionId) {
-        Alert.alert("Error", "Session was created but no id was returned.");
-        return;
-      }
-
-      navigation.navigate("Library", {
-        sessionId,
-        sessionDateLabel: dateLabel,
-        sessionName: trimmedName,
-        languageCode,
-        durationMs: 0,
-        passageCount: 0,
-        avgScorePercent: 0,
-        score: [],
-        passages: [],
-      });
-    } catch (err: any) {
-      const status = err?.response?.status;
-      const detail = err?.response?.data?.detail;
-  
-      if (
-        status === 409 ||
-        status === 400 ||
-        String(detail).toLowerCase().includes("already exists") ||
-        String(detail).toLowerCase().includes("duplicate") ||
-        String(detail).toLowerCase().includes("unique")
-      ) {
-        Alert.alert(
-          "Session name already exists",
-          "Please choose a different session name."
-        );
-        return;
-      }
-  
-      console.log("Create session failed:", err?.response?.data ?? err);
-      Alert.alert("Could not start session", "Please try again.");
-    } finally {
-      setSaving(false);
+  setSaving(true);
+  try {
+    const token = await SecureStore.getItemAsync(ACCESS_TOKEN);
+    if (!token) {
+      Alert.alert("Not logged in", "Please log in again.");
+      return;
     }
-  };
+
+    // Check existing sessions using the history endpoint
+    const existingRes = await api.get("/sessions/history", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+
+    const existingSessions = existingRes.data?.sessions ?? existingRes.data ?? [];
+    const duplicateExists = existingSessions.some(
+      (s: any) =>
+        (s.name ?? "").trim().toLowerCase() === trimmedName.toLowerCase()
+    );
+
+    if (duplicateExists) {
+      Alert.alert(
+        "Session name already exists",
+        "Please choose a different session name."
+      );
+      return;
+    }
+
+    const res = await api.post(
+      "/sessions",
+      {
+        name: trimmedName,
+        language_code: languageCode,
+      },
+      {
+        headers: { Authorization: `Bearer ${token}` },
+      }
+    );
+
+    const sessionId = res.data?.id;
+    if (!sessionId) {
+      Alert.alert("Error", "Session was created but no id was returned.");
+      return;
+    }
+
+    navigation.navigate("Library", {
+      sessionId,
+      sessionDateLabel: dateLabel,
+      sessionName: trimmedName,
+      languageCode,
+      durationMs: 0,
+      passageCount: 0,
+      avgScorePercent: 0,
+      score: [],
+      passages: [],
+    });
+  } catch (err: any) {
+    const status = err?.response?.status;
+    const detail = err?.response?.data?.detail;
+
+    if (
+      status === 409 ||
+      status === 400 ||
+      String(detail).toLowerCase().includes("already exists") ||
+      String(detail).toLowerCase().includes("duplicate") ||
+      String(detail).toLowerCase().includes("unique")
+    ) {
+      Alert.alert(
+        "Session name already exists",
+        "Please choose a different session name."
+      );
+      return;
+    }
+
+    console.log("Create session failed:", err?.response?.data ?? err);
+    Alert.alert("Could not start session", "Please try again.");
+  } finally {
+    setSaving(false);
+  }
+};
 
   return (
     <View style={styles.screen}>

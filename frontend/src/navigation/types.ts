@@ -6,6 +6,7 @@ export type PassageAttempt = {
   id: number; //Changed from string to number - Ariq
   title: string;
   languageTag: string; // e.g. "EN" for English 
+
   scorePercent: number;
   accuracyPercent: number;
   wordsMatched: number;
@@ -55,6 +56,7 @@ export type AuthStackParams = {
     score: number[]
     languageCode: string;
     reference_passage_id: number;
+    passageAccuracy?: number; // Accuracy for this specific passage (if attempts exist)
   }
     
   Library: {
