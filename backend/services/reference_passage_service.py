@@ -89,19 +89,19 @@ class GetLibraryPassagesService:
                 )
                 rows = cursor.fetchall()
 
-                return LibraryPassagesResponse(
-                    passages=[
-                        LibraryPassage(
-                            reference_passage_id=row[0],
-                            title=row[1],
-                            passage_text=row[2],
-                            language_code=row[3],
-                            source=row[4],
-                            audio_url=row[5],
-                        )
+                return {
+                    "passages": [
+                        {
+                            "reference_passage_id": row[0],
+                            "title": row[1],
+                            "passage_text": row[2],
+                            "language_code": row[3],
+                            "source": row[4],
+                            "audio_url": row[5],
+                        }
                         for row in rows
                     ]
-                )
+                }
         except HTTPException:
             raise
         except Exception as e:
