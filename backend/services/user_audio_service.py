@@ -15,7 +15,7 @@ from backend.services.gop_service import GOPService
 from backend.services.mfa_service import MFAService
 from backend.services.transcription_service import TranscriptionService
 
-
+#Service class for preprocessing, aligning and gop service for user audio
 class UserAudioService:
     def __init__(self, audio, language, passage_text, session_id, reference_passage_id):
         self.__audio = audio
@@ -189,6 +189,7 @@ class UserAudioService:
                     ),
                 )
                 attempt_alignment_id = cursor.fetchone()[0]
+                conn.commit()
                 print("attempt alignment id: ", attempt_alignment_id)
             print(f"TIMING insert_attempt_alignment: {time.time() - t0:.2f}s")
 
