@@ -1,9 +1,9 @@
 #file by sarah
 #for running mfa and converting the text grid output to json 
+#edits by Angelo for Align-one and Aosk implementation
 from __future__ import annotations
 import os
 import json
-import shutil
 import subprocess
 import tempfile
 from typing import Any, Dict, List
@@ -13,13 +13,14 @@ from fastapi import HTTPException
 class MFAService:
     """
     Don't forget to install MFA, as well as:
-    -Install one dictionary and acoustic model per langnuage
-    -Configure the paths in the backend .env for each language 
+    - Install one dictionary and acoustic model per language
+    - Configure the paths in the backend .env for each language
     model and dictionary used
     """
+
     def __init__(self, language_code: str):
         self.language_code = (language_code or "").strip().upper()
-    
+
     #run mfa on preprocessed wav file and passage text
     def run_alignment(
         self,
@@ -30,47 +31,37 @@ class MFAService:
 
         #temp working directory
         with tempfile.TemporaryDirectory() as td:
-            corpus_dir = os.path.join(td, "corpus")
-            out_dir = os.path.join(td, "out")
-            os.makedirs(corpus_dir, exist_ok=True)
-            os.makedirs(out_dir, exist_ok=True)
+            txt_path = os.path.join(td, "utt.txt")
+            out_path = os.path.join(td, "utt.TextGrid")
 
-            #match base names because of MFA expectations
-            base = "utt"
-            wav_dst = os.path.join(corpus_dir, f"{base}.wav")
-            txt_dst = os.path.join(corpus_dir, f"{base}.txt")
-
-            #copy the processed reference audio into the temp working directory
-            shutil.copyfile(audio_wav_path, wav_dst)
-
-            #create txt file with passage text contents for MFA transcript
-            with open(txt_dst, "w", encoding="utf-8") as f:
+            with open(txt_path, "w", encoding="utf-8") as f:
                 f.write((transcript_text or "").strip() + "\n")
 
-            #run align
             mfa_exe = os.environ.get("MFA_EXE", "mfa")
 
+            # align_one is built for a single utterance and should be much faster
             cmd = [
                 mfa_exe,
-                "align",
-                corpus_dir,
+                "align_one",
+                audio_wav_path,
+                txt_path,
                 dict_path,
                 model_path,
-                out_dir,
+                out_path,
                 "--clean",
                 "--single_speaker",
+                "--num_jobs",
+                "1",
+                "--output_format",
+                "long_textgrid",
             ]
+
             self._run_cmd(cmd, "MFA alignment failed.")
 
-            #find text grid file 
-            tg_path = os.path.join(out_dir, f"{base}.TextGrid")
-            if not os.path.exists(tg_path):
-                candidates = [p for p in os.listdir(out_dir) if p.lower().endswith(".textgrid")]
-                if not candidates:
-                    raise HTTPException(status_code=400, detail="MFA didnt produce a TextGrid output.")
-                tg_path = os.path.join(out_dir, candidates[0])
-            #call for textgrid to json
-            return self._textgrid_to_json(tg_path)
+            if not os.path.exists(out_path):
+                raise HTTPException(status_code=400, detail="MFA didn't produce a TextGrid output.")
+
+            return self._textgrid_to_json(out_path)
 
     def _resolve_models(self) -> tuple[str, str]:
         #add more elif blocks for additional languages
@@ -81,8 +72,11 @@ class MFAService:
             dict_path = os.environ.get("MFA_ES_DICT")
             model_path = os.environ.get("MFA_ES_MODEL")
         else:
-            raise HTTPException(status_code=400, detail=f"No MFA model configured for language {self.language_code}")
-        #configuration validation
+            raise HTTPException(
+                status_code=400,
+                detail=f"No MFA model configured for language {self.language_code}",
+            )
+
         if not dict_path or not model_path:
             raise HTTPException(
                 status_code=500,
@@ -109,7 +103,7 @@ class MFAService:
         except Exception:
             raise HTTPException(status_code=500, detail=err_msg)
 
-
+    
     #for parsing textgrid output from MFA to json format
     def _textgrid_to_json(self, tg_path: str) -> Dict[str, Any]:
         #reads file, removes whitespace and stores as list of strings
@@ -132,15 +126,12 @@ class MFAService:
         while i < len(lines):
             ln = lines[i]
 
-            if ln.startswith('item [') and current_tier is not None:
+            if ln.startswith("item [") and current_tier is not None:
                 if intervals is not None:
                     current_tier["intervals"] = intervals
                 tiers.append(current_tier)
                 current_tier = None
                 intervals = None
-
-            if ln == "item []" or ln.startswith("item ["):
-                pass
 
             if ln.startswith("class ="):
                 cls = read_value("class", ln).lower()
@@ -156,7 +147,12 @@ class MFAService:
                 label = ""
 
                 j = i + 1
-                while j < len(lines) and lines[j] != "" and not lines[j].startswith("intervals [") and not lines[j].startswith("item ["):
+                while (
+                    j < len(lines)
+                    and lines[j] != ""
+                    and not lines[j].startswith("intervals [")
+                    and not lines[j].startswith("item [")
+                ):
                     if lines[j].startswith("xmin ="):
                         start = float(lines[j].split("=", 1)[1].strip())
                     elif lines[j].startswith("xmax ="):
@@ -164,8 +160,10 @@ class MFAService:
                     elif lines[j].startswith("text ="):
                         label = read_value("text", lines[j])
                     j += 1
+
                 if start is not None and end is not None:
                     intervals.append({"start": start, "end": end, "label": label})
+
                 i = j - 1
 
             i += 1
