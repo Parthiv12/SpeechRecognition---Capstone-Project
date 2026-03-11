@@ -87,7 +87,6 @@ export default function AuthStack() {
     />
 
       {/* SessionDetails SHOULD show header */}
-
       <Stack.Screen
       name="SessionDetails"
       component={SessionDetailsScreen}
@@ -112,7 +111,7 @@ export default function AuthStack() {
           </Pressable>
         ),
       })}
-      />
+    />
 
       {/* ProgressAnalytics SHOULD show header */}
       <Stack.Screen

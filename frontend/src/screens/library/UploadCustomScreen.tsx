@@ -109,8 +109,23 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
         if (nextStatus.status === "failed") {
           stopPolling();
           setIsLoading(false);
-          Alert.alert("Error", nextStatus.error_message || "Failed to upload passage");
+
+          const msg = nextStatus.error_message || "Failed to upload passage";
+
+          if (
+            msg.toLowerCase().includes("too short") ||
+            msg.toLowerCase().includes("no speech")
+          ) {
+            Alert.alert(
+              "Reference Audio Error",
+              "Your uploaded audio is too short or does not contain enough speech. Please upload a longer clip and try again."
+            );
+            return;
+          }
+
+          Alert.alert("Error", msg);
         }
+
       } catch (err) {
         console.log("Polling upload job failed:", err);
         stopPolling();
@@ -436,16 +451,27 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
       setJobStatus(initialJob);
       startPollingJob(initialJob.job_id, token);
     } catch (err: any) {
-      console.log("Starting upload custom passage job failed:", err?.response?.data ?? err);
+        console.log("Starting upload custom passage job failed:", err?.response?.data ?? err);
 
-      const msg =
-        err?.response?.data?.detail ||
-        err?.response?.data?.message ||
-        "Failed to upload passage";
+        const msg =
+          err?.response?.data?.detail ||
+          err?.response?.data?.message ||
+          "Failed to upload passage";
 
-      Alert.alert("Error", msg);
+        if (
+          String(msg).toLowerCase().includes("too short") ||
+          String(msg).toLowerCase().includes("no speech")
+        ) {
+          Alert.alert(
+            "Reference Audio Error",
+            "Your uploaded audio is too short or does not contain enough speech. Please upload a longer clip and try again."
+          );
+      } else {
+        Alert.alert("Error", msg);
+      }
+
       setIsLoading(false);
-    }
+      }
   };
 
   const titleCountColor =
