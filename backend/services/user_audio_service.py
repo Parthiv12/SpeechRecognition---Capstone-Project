@@ -14,7 +14,9 @@ from backend.services.final_scoring_service import FinalScoringService
 from backend.services.gop_service import GOPService
 from backend.services.mfa_service import MFAService
 from backend.services.transcription_service import TranscriptionService
+
 #Implemented by Ariq Chowdhury
+#Angelo edited entire file with updates
 
 #Service class for preprocessing, aligning and gop service for user audio
 class UserAudioService:

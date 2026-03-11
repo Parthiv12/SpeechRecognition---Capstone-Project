@@ -20,15 +20,12 @@ import { Audio } from "expo-av";
 import * as FileSystem from "expo-file-system/legacy";
 import { getToken } from "../../utils/tokenStorage";
 import { BlurView } from "expo-blur";
-
+import { API_URL } from "../../api";
 import { ACCESS_TOKEN } from "../../constants";
 import type { Theme } from "../../theme/theme";
 import { useTheme } from "../../theme/useTheme";
 
 type NavigationProp = NativeStackScreenProps<AuthStackParams, "RecordingScreen">;
-
-export default function RecordingScreen({ navigation, route }: NavigationProp) {
-  const API_URL = process.env.EXPO_PUBLIC_API_URL;
 
 type AttemptToken = {
   word: string;
