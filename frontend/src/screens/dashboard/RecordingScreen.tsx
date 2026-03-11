@@ -1,7 +1,7 @@
 // Entire page is implemented by Ariq Chowdhury
 // Angelo cleanup: playback/footer area styling + some small request/layout fixes
-// Updated: evaluate upload now uses shared axios api client and validates local audio before upload
-// Fixed: preserve prior passages across Library <-> RecordingScreen <-> SessionDetails
+// Angelo Updated: evaluate upload now uses shared axios api client and validates local audio before upload
+// Angelo Fixed: preserve prior passages across Library <-> RecordingScreen <-> SessionDetails
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, ScrollView, StyleSheet, Pressable, Animated, Modal, ActivityIndicator, Alert } from 'react-native';
@@ -31,6 +31,11 @@ type AttemptToken = {
   word: string;
   status: "correct" | "mispronounced" | "skipped" | "timing" | "added";
 };
+
+type WordResult = {
+    word_index: number;
+    status: "correct" | "mispronounced" | "skipped" | "timing" | "added";
+}
 
 export default function RecordingScreen({ navigation, route }: NavigationProp) {
   const {
@@ -135,7 +140,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
   const [isFinished, setIsFinished] = useState(false);
 
   const words = text.split(" ");
-  type wordStatus = "pending" | "active" | "correct" | "partial" | "incorrect";
+  type wordStatus = "correct" | "mispronounced" | "timing" | "skipped" | "added" | "pending";
   const [wordStatus, setWordStatus] = useState<wordStatus[]>(
     words.map(() => "pending")
   );
@@ -219,6 +224,18 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       { cancelable: true }
     );
   };
+
+  //Highlight passage text based on evaluation
+  const highlightPassage = (words: WordResult[]) => {
+    const statuses: wordStatus[] = [];
+    words.forEach((w: any) => {
+        statuses[w.word_index] = w.status;
+    });
+    setWordStatus(statuses);
+    return;
+  }
+
+
   // evaluates user pronounciation
   const errorEvaluation = async (uri: string) => {
     if (!API_URL) {
@@ -300,14 +317,14 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
         return false;
       }
 
-      setAttemptid(scoreData.attempt_id);
-      setCorrectWordAmt(scoreData.correct_words ?? 0);
-      setTimingWordAmt(scoreData.timing_words ?? 0);
-      setSkippedWordAmt(scoreData.skipped_words ?? 0);
-      setAddedWordAmt(scoreData.added_words ?? 0);
-      setAmtMispronounced(scoreData.mispronounced_words ?? 0);
-      setAttemptScore(Math.floor(scoreData.overall_accuracy ?? 0));
-      setTotalWords(scoreData.total_words ?? 0);
+        setAttemptid(scoreData.attempt_id);
+        setCorrectWordAmt(scoreData.correct_words ?? 0);
+        setTimingWordAmt(scoreData.timing_words ?? 0);
+        setSkippedWordAmt(scoreData.skipped_words ?? 0);
+        setAddedWordAmt(scoreData.added_words ?? 0);
+        setAmtMispronounced(scoreData.mispronounced_words ?? 0);
+        setAttemptScore(Math.floor(scoreData.overall_accuracy ?? 0));
+        setTotalWords(scoreData.total_words ?? 0);
 
       const nextTokens: AttemptToken[] = Array.isArray(scoreData.words)
         ? scoreData.words.map((item: any) => ({
@@ -315,10 +332,11 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
             status: item?.status ?? "correct",
           }))
         : [];
-
-      setAttemptTokens(nextTokens);
-      setDoneEvaluation(true);
-      return true;
+          
+        highlightPassage(scoreData.words);
+        setAttemptTokens(nextTokens);
+        setDoneEvaluation(true);
+        return true;
     } catch (err: any) {
       console.log("evaluate upload failed full error:", err);
       console.log("evaluate upload failed message:", err?.message);
@@ -336,6 +354,11 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       console.log("1. stopping recording...");
       setRecording(false);
       stopAssess();
+      await setAudioModeAsync({
+        playsInSilentMode: true,
+        allowsRecording: false,
+        shouldRouteThroughEarpiece: false,
+      });
 
       await audioRecorder.stop();
       console.log("2. recorder stopped");
@@ -347,12 +370,6 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
         console.log("4. uri missing, aborting");
         return;
       }
-
-      await setAudioModeAsync({
-        playsInSilentMode: true,
-        allowsRecording: false,
-        shouldRouteThroughEarpiece: false,
-      });
 
       console.log("5. validating/loading local audio first...");
       const valid = await loadAudio(uri);
@@ -374,6 +391,11 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       const success = await errorEvaluation(uri);
       console.log("9. errorEvaluation finished", success);
     } else {
+        await setAudioModeAsync({
+            allowsRecording: true,
+            playsInSilentMode: true,
+            shouldRouteThroughEarpiece: false,
+        });
       await audioRecorder.prepareToRecordAsync();
       setRecording(true);
       audioRecorder.record();
@@ -619,22 +641,45 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
               showsVerticalScrollIndicator={false}
             >
             {/* Error mapping for each word in passage as user reads it */}
-              <View style={styles.passage}>
-                {words.map((word, i) => (
-                  <Text
-                    key={i}
-                    style={[
-                      styles.word,
-                      wordStatus[i] === "active" && styles.wordActive,
-                      wordStatus[i] === "correct" && styles.wordCorrect,
-                      wordStatus[i] === "partial" && styles.wordPartial,
-                      wordStatus[i] === "incorrect" && styles.wordIncorrect,
-                    ]}
-                  >
-                    {word}
-                  </Text>
-                ))}
-              </View>
+                { doneEvaluation && (
+                    <View style={styles.passage}>
+                    {attemptTokens.map((token, i) => (
+                      <Text
+                        key={i}
+                        style={[
+                          styles.word,
+                          wordStatus[i] === "mispronounced" && styles.mispronounced,
+                          wordStatus[i] === "correct" && styles.wordCorrect,
+                          wordStatus[i] === "skipped" && styles.skipped,
+                          wordStatus[i] === "added" && styles.added,
+                          wordStatus[i] === "timing" && styles.timing,
+                        ]}
+                      >
+                        {token.word}
+                      </Text>
+                    ))}
+                  </View>
+                )}
+                {!doneEvaluation && (
+                    <View style={styles.passage}>
+                    {words.map((word, i) => (
+                      <Text
+                        key={i}
+                        style={[
+                          styles.word,
+                          wordStatus[i] === "mispronounced" && styles.mispronounced,
+                          wordStatus[i] === "correct" && styles.wordCorrect,
+                          wordStatus[i] === "skipped" && styles.skipped,
+                          wordStatus[i] === "added" && styles.added,
+                          wordStatus[i] === "timing" && styles.timing,
+                        ]}
+                      >
+                        {word}
+                      </Text>
+                    ))}
+                  </View>
+                )}
+              
 
               {isFinished && doneEvaluation && (
                 <>
