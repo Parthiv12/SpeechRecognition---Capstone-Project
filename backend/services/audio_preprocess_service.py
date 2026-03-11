@@ -1,32 +1,36 @@
-#file by sarah, to preprocess audio
-#ffmpeg first converts audio to mono, then silero VAD finds the segmants of speech in the audio, then ffmpeg does the trim and normalization of loudness
-#all audios get converted to wav for consistent mfa
 from __future__ import annotations
+
 import os
 import subprocess
 import tempfile
+import time
 from dataclasses import dataclass
 from typing import Optional, List, Tuple
 
 from fastapi import HTTPException
 
+import numpy as np
 import torch
 import wave
-import numpy as np
+
 
 @dataclass
 class VadResult:
-    has_speech: bool #for validation, detecting if theres any speech at all
-    speech_start_s: Optional[float] = None #for trimming leading silence
-    speech_end_s: Optional[float] = None #for trimming trailing silence
+    has_speech: bool
+    speech_start_s: Optional[float] = None
+    speech_end_s: Optional[float] = None
     speech_segments: Optional[List[Tuple[float, float]]] = None
-    speech_ratio: Optional[float] = None #if we decide to reject mostly silent uploads or mostly background noise later
+    speech_ratio: Optional[float] = None
 
 
 class AudioPreprocessService:
+    _silero_model = None
+    _get_speech_timestamps = None
+    _read_audio = None
+
     def __init__(self):
-        self._silero_model = None
-    
+        pass
+
     def _read_pcm16_wav_mono(self, wav_path: str, target_sr: int) -> torch.Tensor:
         with wave.open(wav_path, "rb") as wf:
             channels = wf.getnchannels()
@@ -42,11 +46,9 @@ class AudioPreprocessService:
                 raise HTTPException(status_code=500, detail="Internal error: WAV sample rate mismatch after preprocessing.")
 
             pcm_bytes = wf.readframes(nframes)
-        
         #silero VAD has to work with normalized float waveforms
         audio_i16 = np.frombuffer(pcm_bytes, dtype=np.int16)
         audio_f32 = audio_i16.astype(np.float32) / 32768.0
-
         return torch.from_numpy(audio_f32)
 
     def preprocess_reference_audio(
@@ -60,7 +62,7 @@ class AudioPreprocessService:
         pad_ms: int = 120, #so first and last sounds dont accidentally get cut off during trimming
         target_sr: int = 16000,
     ) -> tuple[str, VadResult]:
-  
+        
         os.makedirs(output_dir, exist_ok=True)
         processed_out = os.path.join(output_dir, f"{output_basename}.wav")
 
@@ -163,27 +165,36 @@ class AudioPreprocessService:
             raise
         except Exception:
             raise HTTPException(status_code=500, detail=err_msg)
-  
+
     #Silero VAD
     def _load_silero(self):
-        if self._silero_model is None:
-            self._silero_model, utils = torch.hub.load(
+        if AudioPreprocessService._silero_model is None:
+            started = time.time()
+            print("Loading Silero VAD model...")
+
+            model, utils = torch.hub.load(
                 repo_or_dir="snakers4/silero-vad",
                 model="silero_vad",
                 force_reload=False,
                 onnx=False,
             )
-            (self._get_speech_timestamps, _, self._read_audio, _, _) = utils
-            self._silero_model.eval()
+            get_speech_timestamps, _, read_audio, _, _ = utils
+            model.eval()
+
+            AudioPreprocessService._silero_model = model
+            AudioPreprocessService._get_speech_timestamps = get_speech_timestamps
+            AudioPreprocessService._read_audio = read_audio
+
+            print(f"Silero VAD loaded in {time.time() - started:.2f}s")
 
     def _run_silero_vad(self, wav_path: str, threshold: float = 0.5, target_sr: int = 16000) -> VadResult:
         self._load_silero()
 
         wav = self._read_pcm16_wav_mono(wav_path, target_sr)
 
-        timestamps = self._get_speech_timestamps(
+        timestamps = AudioPreprocessService._get_speech_timestamps(
             wav,
-            self._silero_model,
+            AudioPreprocessService._silero_model,
             threshold=threshold,
             sampling_rate=target_sr,
         )
@@ -206,7 +217,7 @@ class AudioPreprocessService:
         speech_start = segs[0][0]
         speech_end = segs[-1][1]
         ratio = (total_speech / dur) if dur > 0 else None
-    
+
         return VadResult(
             has_speech=True,
             speech_start_s=speech_start,

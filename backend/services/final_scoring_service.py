@@ -1,9 +1,11 @@
-#final scoring service file by Sarah
-#compares the MFA alignment results and GOP results of the attempt audio and compares it to the reference audio
-#to generate and store final scoring and word errors
+# final scoring service file by Sarah
+# updated to keep MFA/GOP pronunciation scoring while using transcript alignment
+# to detect added / skipped / substituted words more reliably.
+
 from __future__ import annotations
 
 import json
+import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import HTTPException
@@ -12,28 +14,34 @@ from backend.db_connection.db import get_conn, release_conn
 
 
 class FinalScoringService:
-    MISPRONUNCIATION_GOP_DELTA = 20.0 #if the reference audio and user audio gops defer by more than 20% we may mark it as mispronounced
-    MISPRONUNCIATION_LOW_ATTEMPT_GOP = 75.0 #if the user's GOP score is lower than 75% we may mark it mispronoucned
+    MISPRONUNCIATION_GOP_DELTA = 20.0
+    MISPRONUNCIATION_LOW_ATTEMPT_GOP = 75.0
 
-    #if GOPs defer enough, extra measure to support something was mispronounced
-    MISPRONUNCIATION_EXTREME_SHORT_RATIO = 0.45
-    MISPRONUNCIATION_EXTREME_LONG_RATIO = 1.90
+    MISPRONUNCIATION_EXTREME_SHORT_RATIO = 0.35
+    MISPRONUNCIATION_EXTREME_LONG_RATIO = 2.00
 
-    #for the timing deviation
-    #attempt audio duration/reference audio duration
     TIMING_TOO_SHORT_RATIO = 0.20
     TIMING_TOO_LONG_RATIO = 1.90
 
-    #to avoid dividing by 0 if the reference duration is 0
     MIN_REF_DURATION = 1e-4
 
-    def __init__(self, attempt_id: int):
+    def __init__(
+        self,
+        attempt_id: int,
+        transcript_payload: Optional[Dict[str, Any]] = None,
+        expected_passage_text: str = "",
+        conn=None,
+    ):
         self.attempt_id = attempt_id
+        self.transcript_payload = transcript_payload or {}
+        self.expected_passage_text = expected_passage_text or ""
+        self.conn = conn
 
     def score_attempt(self) -> Dict[str, Any]:
-        conn = get_conn()
+        owns_connection = self.conn is None
+        conn = self.conn if self.conn is not None else get_conn()
+
         try:
-            #load reference and user audio data
             payload = self._load_attempt_bundle(conn, self.attempt_id)
 
             reference_alignment = payload["reference_alignment"]
@@ -49,10 +57,35 @@ class FinalScoringService:
             reference_gop_scores = self._normalize_gop_scores(reference_gop)
             attempt_gop_scores = self._normalize_gop_scores(attempt_gop)
 
-            reference_word_units = self._attach_phones_to_words(reference_words, reference_phones, reference_gop_scores)
-            attempt_word_units = self._attach_phones_to_words(attempt_words, attempt_phones, attempt_gop_scores)
+            reference_word_units = self._attach_phones_to_words(
+                reference_words,
+                reference_phones,
+                reference_gop_scores,
+            )
+            attempt_word_units = self._attach_phones_to_words(
+                attempt_words,
+                attempt_phones,
+                attempt_gop_scores,
+            )
 
-            word_results = self._score_words(reference_word_units, attempt_word_units)
+            transcript_words = self._normalize_transcript_words(
+                self.transcript_payload.get("words") or []
+            )
+
+            if transcript_words:
+                transcript_ops = self._align_word_sequences(
+                    reference_word_units,
+                    transcript_words,
+                )
+                word_results = self._score_words_with_transcript(
+                    reference_word_units,
+                    attempt_word_units,
+                    transcript_words,
+                    transcript_ops,
+                )
+            else:
+                transcript_ops = []
+                word_results = self._score_words(reference_word_units, attempt_word_units)
 
             summary = self._build_summary(
                 attempt_id=self.attempt_id,
@@ -64,15 +97,13 @@ class FinalScoringService:
                 word_results=word_results,
             )
 
-            #insert scoring words and info
             final_scoring_id = self._insert_final_scoring(conn, summary)
             self._insert_final_scoring_words(conn, final_scoring_id, word_results)
-
-            #update score in attempts table
             self._update_attempt_score(conn, self.attempt_id, summary["overall_accuracy"])
 
-            conn.commit()
-            #implement later in frontend
+            if owns_connection:
+                conn.commit()
+
             return {
                 "final_scoring_id": final_scoring_id,
                 "attempt_id": self.attempt_id,
@@ -83,19 +114,53 @@ class FinalScoringService:
                 "timing_words": summary["timing_words"],
                 "skipped_words": summary["skipped_words"],
                 "added_words": summary["added_words"],
+                "recognized_text": (self.transcript_payload.get("text") or "").strip() or None,
+                "content_check_used": bool(transcript_words),
                 "words": word_results,
+                "transcript_alignment": transcript_ops,
             }
 
         except HTTPException:
-            conn.rollback()
+            if owns_connection:
+                conn.rollback()
             raise
         except Exception as e:
-            conn.rollback()
+            if owns_connection:
+                conn.rollback()
             raise HTTPException(status_code=500, detail=f"Final scoring failed: {str(e)}")
         finally:
-            release_conn(conn)
+            if owns_connection:
+                release_conn(conn)
 
-    #query to load everything needed for scoring
+    def _build_transcript_confirmed_result(
+        self,
+        ref_word: Dict[str, Any],
+        hyp_word: Optional[Dict[str, Any]],
+        word_index: int,
+        att_word: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        return {
+            "word_index": word_index,
+            "word_text": ref_word["word"],
+            "spoken_word_text": None if hyp_word is None else hyp_word["word"],
+            "status": "correct",
+            "error_flags": [],
+            "timing_detail": None,
+            "reference_start": ref_word.get("start"),
+            "reference_end": ref_word.get("end"),
+            "attempt_start": (
+                hyp_word.get("start")
+                if hyp_word is not None
+                else (None if att_word is None else att_word.get("start"))
+            ),
+            "attempt_end": (
+                hyp_word.get("end")
+                if hyp_word is not None
+                else (None if att_word is None else att_word.get("end"))
+            ),
+            "phoneme_results": [],
+        }
+
     def _load_attempt_bundle(self, conn, attempt_id: int) -> Dict[str, Any]:
         with conn.cursor() as cursor:
             cursor.execute(
@@ -129,7 +194,7 @@ class FinalScoringService:
         if not row:
             raise HTTPException(
                 status_code=404,
-                detail="Missing reference or attempt alignment/GOP data for final scoring."
+                detail="Missing reference or attempt alignment/GOP data for final scoring.",
             )
 
         return {
@@ -144,7 +209,7 @@ class FinalScoringService:
             "attempt_gop_id": row[8],
             "attempt_gop": self._ensure_list(row[9]),
         }
-    #check that db JSON values are in the expected format
+
     def _ensure_dict(self, value: Any) -> Dict[str, Any]:
         if value is None:
             return {}
@@ -167,18 +232,21 @@ class FinalScoringService:
                 return parsed
         raise HTTPException(status_code=500, detail="Expected JSON array for GOP data.")
 
-    #extracting word level intervals from MFA
     def _extract_word_intervals(self, alignment_json: Dict[str, Any]) -> List[Dict[str, Any]]:
         words_tier = next(
             (
-                t for t in alignment_json.get("tiers", [])
+                t
+                for t in alignment_json.get("tiers", [])
                 if (t.get("name") or "").strip().lower() in ("words", "word")
             ),
             None,
         )
         if not words_tier:
             return []
+        
+        skip_labels = {"<eps>", "<unk>", "sil", "sp", "spn", "nsn"}
 
+        
         words: List[Dict[str, Any]] = []
         word_index = 0
 
@@ -186,22 +254,29 @@ class FinalScoringService:
             label = (item.get("label") or "").strip()
             if not label:
                 continue
+            
+            if label.lower() in skip_labels:
+                continue
 
-            words.append({
-                "word_index": word_index,
-                "label": label,
-                "start": float(item["start"]),
-                "end": float(item["end"]),
-            })
+
+            words.append(
+                {
+                    "word_index": word_index,
+                    "word": label,
+                    "label": label,
+                    "start": float(item["start"]),
+                    "end": float(item["end"]),
+                }
+            )
             word_index += 1
 
         return words
-    
-    #extracting phone level intervals from MFA
+
     def _extract_phone_intervals(self, alignment_json: Dict[str, Any]) -> List[Dict[str, Any]]:
         phones_tier = next(
             (
-                t for t in alignment_json.get("tiers", [])
+                t
+                for t in alignment_json.get("tiers", [])
                 if (t.get("name") or "").strip().lower() in ("phones", "phonemes")
             ),
             None,
@@ -222,17 +297,18 @@ class FinalScoringService:
             start = float(item["start"])
             end = float(item["end"])
 
-            phones.append({
-                "label": label,
-                "base_label": base,
-                "start": start,
-                "end": end,
-                "duration": max(0.0, end - start),
-            })
+            phones.append(
+                {
+                    "label": label,
+                    "base_label": base,
+                    "start": start,
+                    "end": end,
+                    "duration": max(0.0, end - start),
+                }
+            )
 
         return phones
 
-    #GOP parsing for easier phone matching
     def _normalize_gop_scores(self, gop_scores: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         normalized: List[Dict[str, Any]] = []
 
@@ -246,26 +322,26 @@ class FinalScoringService:
             duration = float(item.get("duration", max(0.0, end - start)))
             score = float(item.get("score", 0.0))
 
-            normalized.append({
-                "phone_index": int(item.get("phone_index", idx)),
-                "phone": phone,
-                "base_phone": self._strip_stress(phone).upper(),
-                "start": start,
-                "end": end,
-                "duration": duration,
-                "score": score,
-            })
+            normalized.append(
+                {
+                    "phone_index": int(item.get("phone_index", idx)),
+                    "phone": phone,
+                    "base_phone": self._strip_stress(phone).upper(),
+                    "start": start,
+                    "end": end,
+                    "duration": duration,
+                    "score": score,
+                }
+            )
 
         return normalized
-    
-    #so each word will have its phones and GOP phone scores
+
     def _attach_phones_to_words(
         self,
         words: List[Dict[str, Any]],
         phones: List[Dict[str, Any]],
         gop_scores: List[Dict[str, Any]],
     ) -> List[Dict[str, Any]]:
-        
         scored_phones = self._merge_phone_intervals_with_gop(phones, gop_scores)
 
         results: List[Dict[str, Any]] = []
@@ -293,24 +369,25 @@ class FinalScoringService:
                 else:
                     break
 
-            results.append({
-                "word_index": word["word_index"],
-                "word": word["label"],
-                "start": word_start,
-                "end": word_end,
-                "duration": max(0.0, word_end - word_start),
-                "phones": attached,
-            })
+            results.append(
+                {
+                    "word_index": word["word_index"],
+                    "word": word["label"],
+                    "normalized_word": self._normalize_token(word["label"]),
+                    "start": word_start,
+                    "end": word_end,
+                    "duration": max(0.0, word_end - word_start),
+                    "phones": attached,
+                }
+            )
 
         return results
-   
-    #pairing phone time intervals with gop entries
+
     def _merge_phone_intervals_with_gop(
         self,
         phones: List[Dict[str, Any]],
         gop_scores: List[Dict[str, Any]],
     ) -> List[Dict[str, Any]]:
-  
         merged: List[Dict[str, Any]] = []
         gop_cursor = 0
 
@@ -332,30 +409,29 @@ class FinalScoringService:
 
                 gop_cursor += 1
 
-            merged.append({
-                "label": ph["label"],
-                "base_label": ph["base_label"],
-                "start": ph["start"],
-                "end": ph["end"],
-                "duration": ph["duration"],
-                "gop_score": None if matched_gop is None else matched_gop["score"],
-                "phone_index": None if matched_gop is None else matched_gop["phone_index"],
-            })
+            merged.append(
+                {
+                    "label": ph["label"],
+                    "base_label": ph["base_label"],
+                    "start": ph["start"],
+                    "end": ph["end"],
+                    "duration": ph["duration"],
+                    "gop_score": None if matched_gop is None else matched_gop["score"],
+                    "phone_index": None if matched_gop is None else matched_gop["phone_index"],
+                }
+            )
 
         return merged
 
     def _time_close(self, a: float, b: float, eps: float = 0.02) -> bool:
         return abs(a - b) <= eps
 
-    #scoring logic with added skipped placeholders for later
     def _score_words(
         self,
         reference_words: List[Dict[str, Any]],
         attempt_words: List[Dict[str, Any]],
     ) -> List[Dict[str, Any]]:
- 
         results: List[Dict[str, Any]] = []
-
         max_len = max(len(reference_words), len(attempt_words))
 
         for idx in range(max_len):
@@ -373,7 +449,81 @@ class FinalScoringService:
             assert ref_word is not None and att_word is not None
             results.append(self._score_single_word(ref_word, att_word, idx))
 
-        return results
+        return self._reindex_word_results(results)
+
+    def _score_words_with_transcript(
+        self,
+        reference_words: List[Dict[str, Any]],
+        attempt_words: List[Dict[str, Any]],
+        transcript_words: List[Dict[str, Any]],
+        transcript_ops: List[Dict[str, Any]],
+    ) -> List[Dict[str, Any]]:
+        results: List[Dict[str, Any]] = []
+
+        for op in transcript_ops:
+            kind = op["type"]
+            ref_idx = op.get("ref_index")
+            hyp_idx = op.get("hyp_index")
+
+            ref_word = (
+                reference_words[ref_idx]
+                if ref_idx is not None and ref_idx < len(reference_words)
+                else None
+            )
+            att_word = (
+                attempt_words[ref_idx]
+                if ref_idx is not None and ref_idx < len(attempt_words)
+                else None
+            )
+            hyp_word = (
+                transcript_words[hyp_idx]
+                if hyp_idx is not None and hyp_idx < len(transcript_words)
+                else None
+            )
+
+            if kind == "insert" and hyp_word is not None:
+                results.append(self._build_added_word_result(hyp_word, len(results)))
+                continue
+
+            if kind == "delete" and ref_word is not None:
+                results.append(self._build_skipped_word_result(ref_word, len(results)))
+                continue
+
+            if kind == "replace" and ref_word is not None:
+                base = self._score_single_word(ref_word, att_word or ref_word, len(results))
+                errors = list(base.get("error_flags") or [])
+
+                if "word_mismatch" not in errors:
+                    errors.append("word_mismatch")
+                if "mispronounced" not in errors:
+                    errors.append("mispronounced")
+
+                base["status"] = "mispronounced"
+                base["error_flags"] = errors
+                base["spoken_word_text"] = None if hyp_word is None else hyp_word["word"]
+
+                if hyp_word is not None:
+                    base["attempt_start"] = hyp_word.get("start")
+                    base["attempt_end"] = hyp_word.get("end")
+
+                results.append(base)
+                continue
+
+            if kind == "equal" and ref_word is not None:
+                results.append(
+                    self._build_transcript_confirmed_result(
+                        ref_word=ref_word,
+                        hyp_word=hyp_word,
+                        word_index=len(results),
+                        att_word=att_word,
+                    )
+                )
+                continue
+
+            if ref_word is not None:
+                results.append(self._score_single_word(ref_word, att_word or ref_word, len(results)))
+
+        return self._reindex_word_results(results)
 
     def _score_single_word(
         self,
@@ -390,11 +540,10 @@ class FinalScoringService:
         max_len = max(len(ref_phones), len(att_phones))
 
         if len(ref_phones) == 0 and len(att_phones) == 0:
-            status = "correct"
             return self._build_word_result(
                 word=ref_word["word"],
                 word_index=word_index,
-                status=status,
+                status="correct",
                 errors=[],
                 timing_detail=None,
                 ref_word=ref_word,
@@ -485,13 +634,10 @@ class FinalScoringService:
             or duration_ratio >= self.MISPRONUNCIATION_EXTREME_LONG_RATIO
         )
 
-        #timing-only case
         timing_too_short = duration_ratio < self.TIMING_TOO_SHORT_RATIO
         timing_too_long = duration_ratio > self.TIMING_TOO_LONG_RATIO
 
-        #main mispronunciation decision
         mispronounced = False
-
         if phoneme_mismatch:
             mispronounced = True
         elif strong_gop_issue:
@@ -501,8 +647,6 @@ class FinalScoringService:
 
         if mispronounced:
             errors.append("mispronounced")
-
-            #store extra timing detail too, but status will still prioritize mispronounced
             if timing_too_short:
                 errors.append("timing_too_short")
             elif timing_too_long:
@@ -535,7 +679,6 @@ class FinalScoringService:
             return "timing"
         return "correct"
 
-    #results
     def _build_word_result(
         self,
         word: str,
@@ -555,8 +698,8 @@ class FinalScoringService:
             "timing_detail": timing_detail,
             "reference_start": None if ref_word is None else ref_word["start"],
             "reference_end": None if ref_word is None else ref_word["end"],
-            "attempt_start": None if att_word is None else att_word["start"],
-            "attempt_end": None if att_word is None else att_word["end"],
+            "attempt_start": None if att_word is None else att_word.get("start"),
+            "attempt_end": None if att_word is None else att_word.get("end"),
             "phoneme_results": phoneme_results,
         }
 
@@ -573,16 +716,19 @@ class FinalScoringService:
         )
 
     def _build_added_word_result(self, att_word: Dict[str, Any], word_index: int) -> Dict[str, Any]:
-        return self._build_word_result(
-            word=att_word["word"],
-            word_index=word_index,
-            status="added",
-            errors=["added"],
-            timing_detail=None,
-            ref_word=None,
-            att_word=att_word,
-            phoneme_results=[],
-        )
+        return {
+            "word_index": word_index,
+            "word_text": att_word["word"],
+            "spoken_word_text": att_word["word"],
+            "status": "added",
+            "error_flags": ["added"],
+            "timing_detail": None,
+            "reference_start": None,
+            "reference_end": None,
+            "attempt_start": att_word.get("start"),
+            "attempt_end": att_word.get("end"),
+            "phoneme_results": [],
+        }
 
     def _build_summary(
         self,
@@ -621,7 +767,6 @@ class FinalScoringService:
             "added_words": added_words,
         }
 
-    #add to DB
     def _insert_final_scoring(self, conn, summary: Dict[str, Any]) -> int:
         with conn.cursor() as cursor:
             cursor.execute(
@@ -709,8 +854,109 @@ class FinalScoringService:
                 (round(score), attempt_id),
             )
 
+    def _normalize_transcript_words(self, words: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        normalized: List[Dict[str, Any]] = []
+        for idx, item in enumerate(words):
+            word = (item.get("word") or "").strip()
+            if not word:
+                continue
+            normalized.append(
+                {
+                    "word_index": idx,
+                    "word": word,
+                    "normalized_word": self._normalize_token(word),
+                    "start": float(item.get("start", 0.0)),
+                    "end": float(item.get("end", 0.0)),
+                    "confidence": float(item.get("confidence", 0.0)),
+                }
+            )
+        return normalized
 
-    #helper
+    def _align_word_sequences(
+        self,
+        reference_words: List[Dict[str, Any]],
+        transcript_words: List[Dict[str, Any]],
+    ) -> List[Dict[str, Any]]:
+        n = len(reference_words)
+        m = len(transcript_words)
+
+        dp = [[0] * (m + 1) for _ in range(n + 1)]
+        back: List[List[Optional[Tuple[str, Optional[int], Optional[int]]]]] = [
+            [None] * (m + 1) for _ in range(n + 1)
+        ]
+
+        for i in range(1, n + 1):
+            dp[i][0] = i
+            back[i][0] = ("delete", i - 1, None)
+        for j in range(1, m + 1):
+            dp[0][j] = j
+            back[0][j] = ("insert", None, j - 1)
+
+        for i in range(1, n + 1):
+            ref_norm = reference_words[i - 1].get("normalized_word") or ""
+            for j in range(1, m + 1):
+                hyp_norm = transcript_words[j - 1].get("normalized_word") or ""
+                same = ref_norm == hyp_norm and ref_norm != ""
+
+                diag_cost = dp[i - 1][j - 1] + (0 if same else 1)
+                del_cost = dp[i - 1][j] + 1
+                ins_cost = dp[i][j - 1] + 1
+
+                best_cost = diag_cost
+                best_move: Tuple[str, Optional[int], Optional[int]] = (
+                    "equal" if same else "replace",
+                    i - 1,
+                    j - 1,
+                )
+
+                if del_cost < best_cost:
+                    best_cost = del_cost
+                    best_move = ("delete", i - 1, None)
+                if ins_cost < best_cost:
+                    best_cost = ins_cost
+                    best_move = ("insert", None, j - 1)
+
+                dp[i][j] = best_cost
+                back[i][j] = best_move
+
+        ops: List[Dict[str, Any]] = []
+        i, j = n, m
+        while i > 0 or j > 0:
+            move = back[i][j]
+            if move is None:
+                break
+
+            kind, ref_idx, hyp_idx = move
+            ops.append(
+                {
+                    "type": kind,
+                    "ref_index": ref_idx,
+                    "hyp_index": hyp_idx,
+                    "reference_word": None if ref_idx is None else reference_words[ref_idx]["word"],
+                    "spoken_word": None if hyp_idx is None else transcript_words[hyp_idx]["word"],
+                }
+            )
+
+            if kind in ("equal", "replace"):
+                i -= 1
+                j -= 1
+            elif kind == "delete":
+                i -= 1
+            else:
+                j -= 1
+
+        ops.reverse()
+        return ops
+
+    def _reindex_word_results(self, results: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        for idx, item in enumerate(results):
+            item["word_index"] = idx
+        return results
+
+    def _normalize_token(self, value: str) -> str:
+        token = (value or "").strip().lower().replace("’", "'")
+        token = re.sub(r"[^\w']+", "", token, flags=re.UNICODE)
+        return token
+
     def _strip_stress(self, phone_label: str) -> str:
-        import re
         return re.sub(r"[012]$", "", phone_label or "")

@@ -1,6 +1,11 @@
-//navigation/types.ts
+// navigation/types.ts
 
-export type WordStatus = "correct" | "mispronounced" | "skipped" | "timing" | "added";
+export type WordStatus =
+  | "correct"
+  | "mispronounced"
+  | "skipped"
+  | "timing"
+  | "added";
 
 export type PassageAttempt = {
   id: number; //Changed from string to number - Ariq
@@ -22,6 +27,9 @@ export type PassageAttempt = {
 
 export type PracticeSession = {
   id: number; //Changed from string to number - Ariq
+
+  name?: string;
+
   dateLabel: string;        // e.g. "February 10, 2026"
   durationMin: number;      // e.g. 25
   passagesCount: number;    // e.g. 2
@@ -42,23 +50,27 @@ export type AuthStackParams = {
   Dashboard: undefined;
   NewSessionSetup: undefined;
   ProfileSettings: undefined;
-  
+
   RecordingScreen: {
     sessionId: number;
-    title: string,
-    text: string,
-    reference_audio_uri: string,
-    passageAttemptList: PassageAttempt[];
-    durationMs: number,
-    dateLabel: string,
-    passageCount: number,
-    avgScorePercent: number
-    score: number[]
+    title: string;
+    text: string;
+    reference_audio_uri: string;
+
+    passages?: PassageAttempt[];
+
+    passageAttemptList?: PassageAttempt[];
+
+    durationMs: number;
+    dateLabel: string;
+    passageCount: number;
+    avgScorePercent: number;
+    score: number[];
     languageCode: string;
     reference_passage_id: number;
     passageAccuracy?: number; // Accuracy for this specific passage (if attempts exist)
-  }
-    
+  };
+
   Library: {
     sessionId: number;   //sarah- added to pass in session id to library after creating session
     sessionDateLabel?: string;
@@ -68,9 +80,9 @@ export type AuthStackParams = {
     avgScorePercent: number; // Added by Ariq
     passageCount: number;   // Added by Ariq
     sessionName?: string;
-    languageCode: string;       
-  } 
-  
+    languageCode: string;
+  };
+
   UploadCustom: {
     sessionId: number;
     languageCode: string;
@@ -86,13 +98,14 @@ export type AuthStackParams = {
   };
 
   // tap a session -> details
-  SessionDetails: { 
-    session: PracticeSession;
+  SessionDetails: {
+    session?: PracticeSession;
+    sessionId?: number;
     uiState?: UIState;
   };
 
   ProgressAnalytics: {
     overallAvgScore: number;
     totalPassages: number;
-  }
+  };
 };
