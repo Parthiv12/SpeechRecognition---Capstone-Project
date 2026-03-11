@@ -249,7 +249,7 @@ class FinalScoringService:
 
         for item in words_tier.get("intervals", []):
             label = (item.get("label") or "").strip()
-            if not label:
+            if not label or label.lower() == "<eps>":
                 continue
 
             words.append(
