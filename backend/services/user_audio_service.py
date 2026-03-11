@@ -164,8 +164,8 @@ class UserAudioService:
                         f"MFA-{self.language}",
                     )
                 )
-                conn.commit()
                 attempt_alignment_id = cursor.fetchone()[0]
+                conn.commit()
                 print("attempt alignment id: ", attempt_alignment_id)
                 
                 self.__gop(alignment_json, processed_abs_path, attempt_id, attempt_alignment_id)
