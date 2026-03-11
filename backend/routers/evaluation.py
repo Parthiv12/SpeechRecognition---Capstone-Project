@@ -37,4 +37,3 @@ async def evaluate(
     except HTTPException as http_error:
         print("HTTPException: ", http_error)
         raise http_error
-

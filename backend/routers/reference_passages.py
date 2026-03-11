@@ -8,6 +8,14 @@ router = APIRouter()
 
 oauth2 = OAuth2PasswordBearer(tokenUrl="auth/login")
 
+@router.get("/reference_passages")
+def get_library_passages(
+    session_id: int,
+    token: str = Depends(oauth2),
+):
+    service = GetLibraryPassagesService(token, session_id)
+    return service.get_library_passages()
+
 @router.post("/reference_passages/upload_custom", response_model=UploadCustomPassageResponse)
 async def upload_custom_passage(
     session_id: int = Form(...),

@@ -20,6 +20,99 @@ TITLE_MAX_CHARS = 40
 RUN_MFA_ON_UPLOAD = True
 RUN_GOP_ON_UPLOAD = True
 
+class GetLibraryPassagesService:
+    def __init__(self, token: str, session_id: int):
+        self.__token = token
+        self.__session_id = session_id
+
+    def get_library_passages(self):
+        return self.__get_library_passages()
+
+    def __get_user_id_from_token(self) -> int:
+        try:
+            payload = jwt.decode(
+                self.__token,
+                os.environ["SECRET_KEY"],
+                algorithms=[os.environ["ALGORITHM"]],
+            )
+            user_id = payload.get("sub")
+            if user_id is None:
+                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+            return int(user_id)
+        except Exception:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+
+    def __get_library_passages(self):
+        user_id = self.__get_user_id_from_token()
+        conn = get_conn()
+
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT 1
+                    FROM sessions
+                    WHERE id = %s AND user_id = %s
+                    """,
+                    (self.__session_id, user_id),
+                )
+                if cursor.fetchone() is None:
+                    raise HTTPException(status_code=404, detail="Session not found")
+
+                cursor.execute(
+                    """
+                    SELECT
+                        rp.id,
+                        rp.title,
+                        rp.passage_text,
+                        rp.language,
+                        rp.source,
+                        ra.audio_url
+                    FROM sessions s
+                    JOIN reference_passages rp
+                        ON UPPER(rp.language) = UPPER(s.language_code)
+                    LEFT JOIN LATERAL (
+                        SELECT audio_url
+                        FROM reference_audio
+                        WHERE reference_passage_id = rp.id
+                        ORDER BY id DESC
+                        LIMIT 1
+                    ) ra ON TRUE
+                    WHERE s.id = %s
+                      AND s.user_id = %s
+                      AND (rp.source = 'system' OR rp.owner_user_id = %s)
+                    ORDER BY
+                        CASE WHEN rp.source = 'user' THEN 0 ELSE 1 END,
+                        rp.id DESC
+                    """,
+                    (self.__session_id, user_id, user_id),
+                )
+                rows = cursor.fetchall()
+
+                return {
+                    "passages": [
+                        {
+                            "reference_passage_id": row[0],
+                            "title": row[1],
+                            "passage_text": row[2],
+                            "language_code": row[3],
+                            "source": row[4],
+                            "audio_url": row[5],
+                        }
+                        for row in rows
+                    ]
+                }
+        except HTTPException:
+            raise
+        except Exception as e:
+            print("Get Library Passages Error:", repr(e))
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Failed to fetch reference passages",
+            )
+        finally:
+            release_conn(conn)
+
 class UploadCustomPassageService:
 
     def __init__(self, token: str, session_id: int, title: str, passage_text: str, audio_file: UploadFile):
@@ -84,7 +177,7 @@ class UploadCustomPassageService:
 
         tmp_name = f"{uuid.uuid4().hex}{ext}"
         tmp_abs_path = os.path.join(tmp_dir, tmp_name)
-
+        
         with open(tmp_abs_path, "wb") as f:
             f.write(data)
 
@@ -92,7 +185,7 @@ class UploadCustomPassageService:
         processed_abs_path = None  
         processed_audio_url = None  
         passage_id = None  
-        audio_id = None    
+        audio_id = None       
 
         try:
             with conn.cursor() as cursor:
@@ -176,6 +269,7 @@ class UploadCustomPassageService:
                         (it.get("label") or "").strip()
                         for it in phones_tier.get("intervals", [])
                         if (it.get("label") or "").strip()
+
                     ) or None
                     
                     #fail if there are no phones
@@ -231,9 +325,10 @@ class UploadCustomPassageService:
 
             conn.commit()
 
+
             return UploadCustomPassageResponse(
                 reference_passage_id=passage_id,
-                reference_audio_id=audio_id,
+                reference_audio_id=audio_id, 
                 audio_url=processed_audio_url,
             )
 
@@ -706,6 +801,7 @@ class UploadCustomPassageJobService:
                     os.remove(tmp_abs_path)
             except Exception:
                 pass
+            
 
     # Added by Angelo: cleanup helper reused in async job flow
     def _cleanup_files(self, tmp_path: str, processed_path: str | None):
@@ -719,6 +815,7 @@ class UploadCustomPassageJobService:
                 os.remove(tmp_path)
         except Exception:
             pass
+
 
 #to help convert the alignment dictionary to json string
 def json_dumps(obj) -> str:
