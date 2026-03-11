@@ -56,18 +56,42 @@ export default function NewSessionSetupScreen({ navigation }: Props) {
   const onStart = async () => {
     if (!canContinue || saving) return;
 
+    const trimmedName = sessionName.trim();
+    if (!trimmedName) return;
+
     setSaving(true);
     try {
-      const token = await SecureStore.getItemAsync(ACCESS_TOKEN);
+      const token = await SecureStore.getItemAsync(ACCESS_TOKEN);  
       if (!token) {
-        Alert.alert("Not logged in", "Please log in again.");
+        Alert.alert("Not logged in", "Please log in again.");  
         return;
       }
+
+      // Check existing sessions using the history endpoint
+      const existingRes = await api.get("/sessions/history", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      const existingSessions = existingRes.data?.sessions ?? existingRes.data ?? [];
+      const duplicateExists = existingSessions.some(
+        (s: any) =>
+          (s.name ?? "").trim().toLowerCase() === trimmedName.toLowerCase()
+      );
+
+      if (duplicateExists) {
+        Alert.alert(
+          "Session name already exists",
+          "Please choose a different session name."
+        );
+        return;
+      }
+  
+        
 
       const res = await api.post(
         "/sessions",
         {
-          name: sessionName.trim(),
+          name: trimmedName,
           language_code: languageCode,
         },
         {
@@ -84,10 +108,32 @@ export default function NewSessionSetupScreen({ navigation }: Props) {
       navigation.navigate("Library", {
         sessionId,
         sessionDateLabel: dateLabel,
-        sessionName: sessionName.trim(),
+        sessionName: trimmedName,
         languageCode,
+        durationMs: 0,
+        passageCount: 0,
+        avgScorePercent: 0,
+        score: [],
+        passages: [],
       });
     } catch (err: any) {
+      const status = err?.response?.status;
+      const detail = err?.response?.data?.detail;
+  
+      if (
+        status === 409 ||
+        status === 400 ||
+        String(detail).toLowerCase().includes("already exists") ||
+        String(detail).toLowerCase().includes("duplicate") ||
+        String(detail).toLowerCase().includes("unique")
+      ) {
+        Alert.alert(
+          "Session name already exists",
+          "Please choose a different session name."
+        );
+        return;
+      }
+  
       console.log("Create session failed:", err?.response?.data ?? err);
       Alert.alert("Could not start session", "Please try again.");
     } finally {

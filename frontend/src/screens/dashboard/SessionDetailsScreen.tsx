@@ -3,11 +3,11 @@
 // Shows a session summary + per-passage breakdown
 // This screen may be popped when returning to Dashboard, so UI state is cached by sessionId
 
-import React, { useMemo, useRef, useState } from "react";
-import { Alert, View, Text, Pressable, ScrollView } from "react-native";
+import React, { useMemo, useState, useRef } from "react";
+import { View, Text, Pressable, ScrollView, BackHandler, Alert } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "@react-navigation/native";
-import { Ionicons } from "@expo/vector-icons"; // Added by Angelo
+import { Ionicons } from "@expo/vector-icons"; // angelo
 import { Audio } from "expo-av";
 
 import { loadSessionUI, saveSessionUI } from "../../state/sessionUIStore";
@@ -22,10 +22,31 @@ import { makeSessionDetailsStyles } from "../../styles/sessionDetailsStyles";
 
 type Props = NativeStackScreenProps<AuthStackParams, "SessionDetails">;
 
-export default function SessionDetailsScreen({ route }: Props) {
+export default function SessionDetailsScreen({ route, navigation }: Props) {
   const t = useTheme();
   const styles = useMemo(() => makeSessionDetailsStyles(t), [t]);
   const { session } = route.params;
+  const totalSec = session.durationMin / 1000;
+  const durationMin = Math.floor(totalSec / 60);
+  const durationSec = Math.floor(totalSec % 60);
+
+  const useMin = durationMin > 0;
+
+  const sessionLanguage =
+  session.languageTags?.[0] ?? session.passages?.[0]?.languageTag ?? "EN";
+
+  const sessionScores = useMemo(
+    () => session.passages.map((p) => p.scorePercent ?? 0),
+    [session.passages]
+  );
+
+  // Added by Angelo: single helper so every back action from Session Details goes to Dashboard
+  const goToDashboard = React.useCallback(() => {
+    navigation.reset({
+      index: 0,
+      routes: [{ name: "Dashboard" }],
+    });
+  }, [navigation]);
 
   // For restoring UI state if it's available
   const initialUI = loadSessionUI(session.id);
@@ -107,14 +128,28 @@ export default function SessionDetailsScreen({ route }: Props) {
     saveSessionUI(session.id, next);
   };
 
-  // Don't calculate on every render, only when session.passages changes
+
   const totalWords = useMemo(() => {
     return session.passages.reduce((sum, p) => sum + (p.wordsTotal ?? 0), 0);
   }, [session.passages]);
 
+  // Added by Angelo: replace Session Details with Library so user does not come back here with Back
+  const handlePracticeAnother = () => {
+    navigation.replace("Library", {
+      sessionId: session.id,
+      sessionDateLabel: session.dateLabel,
+      languageCode: sessionLanguage,
+      durationMs: session.durationMin,
+      passageCount: session.passagesCount,
+      avgScorePercent: session.avgScorePercent,
+      score: sessionScores,
+      passages: session.passages,
+    });
+  };
+
   return (
-    // SafeAreaView keeps content clear of notches / home indicator.
-    // I am excluding "top" because this screen has its own header spacing
+    
+
     <SafeAreaView style={styles.safe} edges={["left", "right", "bottom"]}>
       <ScrollView
         style={styles.container}
@@ -159,6 +194,23 @@ export default function SessionDetailsScreen({ route }: Props) {
           </View>
         </View>
 
+        <View style={{ marginTop: 14, marginBottom: 6 }}>
+          <Pressable
+            onPress={handlePracticeAnother}
+            style={{
+              backgroundColor: t.colors.primary,
+              borderRadius: 14,
+              paddingVertical: 14,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Text style={{ color: "#fff", fontWeight: "800", fontSize: 16 }}>
+              Practice Another Passage
+            </Text>
+          </Pressable>
+        </View>
+
         {/* Section header for passages attempted */}
         <Text style={styles.section}>Passages Attempted</Text>
 
@@ -178,7 +230,7 @@ export default function SessionDetailsScreen({ route }: Props) {
               <PassageCard
                 styles={styles}
                 t={t}
-                key={p.id}
+                key={`${p.id}-${idx}`}
                 passage={p}
                 index={idx + 1}
                 isExpanded={expanded}

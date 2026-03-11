@@ -1,19 +1,17 @@
 //Entire page is implemented by Ariq Chowdhury
+// Angelo cleanup: playback/footer area styling + some small request/layout fixes
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, ScrollView, StyleSheet, Pressable, Animated, Modal, ActivityIndicator } from 'react-native';
-import { SafeAreaView } from "react-native-safe-area-context";
+import { View, Text, ScrollView, StyleSheet, Pressable, Animated, Modal, ActivityIndicator, Alert } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { AuthStackParams } from '../../navigation/types';
+import { AuthStackParams, PracticeSession } from '../../navigation/types';
 import { MaterialIcons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { PracticeSession } from '../../navigation/types';
 import LiveAudioStream from 'react-native-live-audio-stream';
 import type { PassageAttempt } from '../../navigation/types';
 import * as SecureStore from "expo-secure-store";
 import { ACCESS_TOKEN } from "../../constants";
 import { Buffer } from "buffer";
-import { Alert } from 'react-native';
 import {
     useAudioRecorder,
     AudioModule,
@@ -25,9 +23,7 @@ import {
 import { Audio } from 'expo-av';
 
 // progress bar 
-
-
-
+import { BlurView } from 'expo-blur';
 import type { Theme } from "../../theme/theme";
 import { useTheme } from "../../theme/useTheme";
 
@@ -39,7 +35,9 @@ type NavigationProp = NativeStackScreenProps<
 
 export default function RecordingScreen({navigation, route}: NavigationProp) {
 
+    // Url to connect to backend
     const API_URL = process.env.EXPO_PUBLIC_API_URL;
+    // parameters getting passed around from library to recording page to session details
     const { 
         title = "Testing title param", 
         text = "Testing passage text param", 
@@ -51,9 +49,17 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         avgScorePercent = 0,
         score = [],
         sessionId = 0,
-        languageCode = "EN"
+        languageCode = "EN",
     } = route.params!;
+    const [amtMispronounced, setAmtMispronounced] = useState(0);
+    const [correctWordAmt, setCorrectWordAmt] = useState(0);
+    const [timingWordAmt, setTimingWordAmt] = useState(0);
+    const [skippedWordAmt, setSkippedWordAmt] = useState(0);
+    const [addedWordAmt, setAddedWordAmt] = useState(0);
+    const [totalWords, setTotalWords] = useState(0);
+    const [attemptScore, setAttemptScore] = useState(0);
 
+    // use state for finished user pronounication evaluation
     const [doneEvaluation, setDoneEvaluation] = useState(false);
 
 
@@ -62,11 +68,21 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
     const [passageAttemptList, setPassageAttemptList] = useState<PassageAttempt[]>(
         route.params?.passageAttemptList ?? []
     );
+    const [attemptid, setAttemptid] = useState(0);
     
+    // ensures there are no duplicates in passage summaries
+    useEffect(() => {
+        if (route.params?.passageAttemptList) {
+            setPassageAttemptList(route.params.passageAttemptList);
+        }
+    }, [route.params?.passageAttemptList]);
+    
+    //score
     const [latestScore, setLatestScore] = useState<number[]>(
         route.params?.score ?? []
     );
     
+    //total duration of session
     const [totalDuration, setDurationTotal] = useState(
         route.params?.durationMs ?? 0
     );
@@ -84,27 +100,23 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         
         setAvgScore(average);
     }, [latestScore]);
-    
-
     const lastScore = latestScore.at(-1) ?? 0;
 
-    // Try another passage
+
+    // Try another passage (navigate to library)
     const handleTryAnother = async () => {
-        
-        const attemptId = await attemptToDb();
-        console.log("attempt id try another: ", attemptId);
         const attempt: PassageAttempt = {
-          id: attemptId,
+          id: attemptid,
           title,
           languageTag: languageCode,
-          scorePercent: lastScore,
-          accuracyPercent: 75,
-          wordsMatched: 20,
-          wordsTotal: 30,
-          mispronounced: 5,
-          skipped: 3,
-          added: 2,
-          timing: 0,
+          scorePercent: attemptScore,
+          accuracyPercent: attemptScore,
+          wordsMatched: correctWordAmt,
+          wordsTotal: totalWords,
+          mispronounced: amtMispronounced,
+          skipped: skippedWordAmt,
+          added: addedWordAmt,
+          timing: timingWordAmt,
         };
 
         navigation.navigate("Library", {
@@ -119,20 +131,20 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         });
     };
 
+    // Navigates to session details screen
     const handleEndSession = async () => {
-        const attemptId = await attemptToDb();
         const attempt: PassageAttempt = {
-            id: attemptId,
+            id: attemptid,
             title,
             languageTag: languageCode,
-            scorePercent: lastScore,
-            accuracyPercent: 75,
-            wordsMatched: 20,
-            wordsTotal: 30,
-            mispronounced: 5,
-            skipped: 3,
-            added: 2,
-            timing: 0,
+            scorePercent: attemptScore,
+            accuracyPercent: attemptScore,
+            wordsMatched: correctWordAmt,
+            wordsTotal: totalWords,
+            mispronounced: amtMispronounced,
+            skipped: skippedWordAmt,
+            added: addedWordAmt,
+            timing: timingWordAmt,
             tokens: []
           };
         
@@ -145,7 +157,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
             passagesCount: finalPassages.length,
             avgScorePercent: avgScore,
             languageTags: [languageCode],
-            passages: finalPassages,
+            passages: finalPassages
         };
 
         
@@ -153,6 +165,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         navigation.navigate("SessionDetails", { session });
     };
 
+    // Asks user if they want to save their attempt if they decide to press go back on this screen.
     const handleGoBack = () => {
         if (duration > 0) {
             Alert.alert(
@@ -181,51 +194,8 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         }
     }
 
-    const attemptToDb = async () => {
-        try {
-            if (!API_URL) {
-              throw new Error("API URL not configured, double check your frontend/.env");
-            }
-            const token = await SecureStore.getItemAsync(ACCESS_TOKEN);
-            if (!token) {
-                console.log("token issue: ");
-            }
 
-            const audioUrl = uploadedAudioUrl;
-            if (!audioUrl) {
-                throw new Error("Audio was not uploaded before attempt save");
-            }
-
-            const res = await fetch(`${API_URL}/record/insert_attempt`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`},
-              body: JSON.stringify({
-                session_id: sessionId,
-                reference_passage_id: reference_passage_id,
-                score: lastScore,
-                user_audio_url: audioUrl
-              }),
-            });
-        
-            if (!res.ok) {
-                if (res.status === 422) {
-                    console.log("status 422");
-                }
-                const errText = await res.text();
-                throw new Error(errText || "insertion fail");
-            }
-        
-        
-            const data = await res.json();
-            console.log("attempt_id: ", data);
-            return data;
-          } catch (err) {
-            console.log("inserting attempt into db error: ", err);
-            throw err;
-          }
-    }
-
-    const [spokenC, setSpokenC] = useState(0);
+    // vosk live word highlighting (prototype 3)
     let spokenIndex = 0;
     const socketRef = useRef<WebSocket | null>(null);
     useEffect(() => {
@@ -361,10 +331,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
     const [isFinished, setIsFinished] = useState(false);
 
 
-
-    // const text = "Four score and seven years ago our fathers brought forth on this continent, a new nation, conceived in Liberty, and dedicated to the proposition that all men are created equal..."; 
     const words = text.split(" ");
-
     type wordStatus = "pending" | "active" | "correct" | "partial" | "incorrect";
     const [wordStatus, setWordStatus] = useState<wordStatus[]>(
         words.map(() => "pending")
@@ -393,15 +360,8 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         );
     };
    
-   // For first prototype, assigns random error to each word read by user
-    const randStatus = (): wordStatus => {
-        const random = Math.random();
-        if (random < 0.25) return "incorrect";
-        if (random < 0.55) return "partial";
-        return "correct";
-    }
-
-    const uploadRecordedAudio = async (uri: string) => {
+    // evaluates user pronounciation
+    const errorEvaluation = async (uri: string) => {
         const formData = new FormData();
 
         if (!API_URL) {
@@ -420,27 +380,49 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
             name: "user_recording.m4a",
         } as any);
 
-        const uploadRes = await fetch(`${API_URL}/record/upload_user_audio`, {
+        formData.append("language_code", languageCode);
+        formData.append("passage_text", text);
+        formData.append("session_id", String(sessionId));
+        formData.append("reference_passage_id", String(reference_passage_id));
+
+        const evaluation = await fetch(`${API_URL}/evaluate`, {
             method: "POST",
             body: formData, 
             headers: {
-                Authorization: `Bearer ${token}`
+                "Content-Type": "multipart/form-data", Authorization: `Bearer ${token}`
             }
         });
         
-
-        if (!uploadRes.ok) {
-            if (uploadRes.status === 400) {
-                console.log("status 400 in upload");
+        // Edited by Angelo
+        if (!evaluation.ok) {
+            let message = "Evaluation failed.";
+            try {
+                const errJson = await evaluation.json();
+                message = errJson?.detail || message;
+            } catch {
+                const errText = await evaluation.text();
+                if (errText) message = errText;
             }
-            const errText = await uploadRes.text();
-            throw new Error(errText || "audio upload failed");
+            Alert.alert("Recording Error", message);
+            
         }
+        // ^^
 
-        const data = await uploadRes.json();
-        setUploadedAudioUrl(data.audio_url);
         setDoneEvaluation(true);
-        console.log("upload data: ", data);
+    
+        const data = await evaluation.json();
+        console.log("error data: ", data.final_score);
+
+        setAttemptid(data.final_score.attempt_id);
+        setCorrectWordAmt(data.final_score.correct_words);
+        setTimingWordAmt(data.final_score.timing_words);
+        setSkippedWordAmt(data.final_score.skipped_words);
+        setAddedWordAmt(data.final_score.added_words);
+        setAmtMispronounced(data.final_score.mispronounced_words);
+        setAttemptScore(Math.floor(data.final_score.overall_accuracy));
+        setTotalWords(data.final_score.total_words);
+
+        
         return;
 
     }
@@ -452,8 +434,8 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         if (recording) {
             setRecording(false);
             stopAssess();
+            
             await audioRecorder.stop();
-
             // Vosk
             // LiveAudioStream.stop();
 
@@ -461,10 +443,12 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
             console.log("Stop recording");
             const uri = audioRecorder.uri;
             if (!uri) return;
+
             setAudioModeAsync({
                 playsInSilentMode: true,
-                allowsRecording: false
+                allowsRecording: false,
             });
+
             setUserAudioUri(uri);
             const valid = await loadAudio(uri);
             if (!valid) {
@@ -473,15 +457,14 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
             }
             setIsFinished(true);
             setDoneEvaluation(false);
-            try {
-                await uploadRecordedAudio(uri);
-            } catch (err) {
-                setDoneEvaluation(true);
-                Alert.alert("Upload Failed", "We couldn't upload your recording. Please try recording again.");
-                throw err;
-            }
+            await errorEvaluation(uri);
             setCurrentWord(null);
         } else {
+            // setAudioModeAsync({
+            //     playsInSilentMode: true,
+            //     allowsRecording: true,
+            //     shouldRouteThroughEarpiece: false,
+            // });
             await audioRecorder.prepareToRecordAsync();
             setRecording(true);
             audioRecorder.record();
@@ -493,7 +476,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
     };
 
 
-
+    //request recording permission
     useEffect(() => {
         (async () => {
             const status = await AudioModule.requestRecordingPermissionsAsync();
@@ -509,8 +492,14 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         })();
     }, []);
 
+    // loads user audio
     const loadAudio = async (uri: string): Promise<boolean> => {
         console.log("Inside load audio");
+        setAudioModeAsync({
+            playsInSilentMode: true,
+            allowsRecording: false,
+            shouldRouteThroughEarpiece: false,
+        });
         const { sound: newSound } = await Audio.Sound.createAsync(
             { uri },
             { shouldPlay: false }
@@ -526,7 +515,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
             setMinutes(minutes); 
             setSeconds(seconds < 10 ? "0" + seconds : seconds.toString());
 
-            if (status.durationMillis < 3000) {
+            if (status.durationMillis < 1000) {
                 console.log("recording duration before error: ", status.durationMillis);
                 setAudioModeAsync({
                     playsInSilentMode: true,
@@ -559,6 +548,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         
     }
 
+    //plays user audio
     const playUserAudio = async () => {
         
         setIsPlayingUser(true);
@@ -607,12 +597,14 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
         
     }
 
+    // stops playback timer when listening to user audio
     const stopTimer = () => {
         if (intervalRef.current) {
             clearInterval(intervalRef.current);
             intervalRef.current = null;
         }
     }
+    // allows user to pause user audio playback
     const pauseUserAudio = async () => {
         if (isPlayingUser) {
             await sound?.pauseAsync();
@@ -747,8 +739,8 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                             <>
                             {/* User Score */}
                             <View style={styles.resultBody}>
-                                <Text style={styles.resultHead}>66%</Text>
-                                <Text style={styles.resultText}>20 out of 30 words correct</Text>
+                                <Text style={styles.resultHead}>{attemptScore}%</Text>
+                                <Text style={styles.resultText}>{correctWordAmt} out of {totalWords} words correct</Text>
                             </View>
                             {/* Error Breakdown */}
                             <View style={styles.errorBreakdown}>
@@ -756,22 +748,22 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                                 <View style={styles.grid}>
                                     <View style={[styles.stats, styles.correct]}>
                                         <Text style={styles.label}>Correct</Text>
-                                        <Text style={styles.valueCorrect}>20</Text>
+                                        <Text style={styles.valueCorrect}>{correctWordAmt}</Text>
                                     </View>
                                 
                                     <View style={[styles.stats, styles.mispronounced]}>
                                         <Text style={styles.label}>Mispronounced</Text>
-                                        <Text style={styles.valueRed}>7</Text>
+                                        <Text style={styles.valueRed}>{amtMispronounced}</Text>
                                     </View>
 
                                     <View style={[styles.stats, styles.skipped]}>
                                         <Text style={styles.label}>Skipped</Text>
-                                        <Text style={styles.valueOrange}>2</Text>
+                                        <Text style={styles.valueOrange}>{skippedWordAmt}</Text>
                                     </View>
 
                                     <View style={[styles.stats, styles.timing]}>
                                         <Text style={styles.label}>Timing</Text>
-                                        <Text style={styles.valueYellow}>1</Text>
+                                        <Text style={styles.valueYellow}>{timingWordAmt}</Text>
                                     </View>
                                 </View>
                             </View>
@@ -792,7 +784,7 @@ export default function RecordingScreen({navigation, route}: NavigationProp) {
                 </SafeAreaView>
                     {isFinished && (
                     <>
-                        <View style={[styles.footerRow1, {paddingTop: insets.bottom}]}>
+                       <View style={[styles.footerRow1, {paddingTop: insets.bottom}]}>
                             {/* Trash can icon, lets user delete attempt and restart passage */}
                             <Pressable
                             style={styles.deleteAudio}
@@ -909,6 +901,57 @@ function makeStyles(t: Theme) {
           justifyContent: "flex-start",
           padding: 16
       },
+      audioCard: {
+        flex: 1,
+        backgroundColor: t.colors.surface,
+        borderWidth: 1,
+        borderColor: t.colors.border,
+        borderRadius: 16,
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        marginBottom: -10
+      },
+      audioCardTop: {
+        flexDirection: "row",
+        alignItems: "center",
+        width: "100%"
+      },
+      audioMeta: {
+        flex: 1,
+        
+      },
+      audioLabel: {
+        fontSize: 13,
+        fontWeight: "700",
+        color: t.colors.textMuted,
+       
+      },
+      audioBottomRow: {
+        marginTop: -28,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+      },
+      audioHint: {
+        fontSize: 12,
+        color: t.colors.textMuted,
+        fontWeight: "600",
+      },
+      footerButtonsRow: {
+        flexDirection: "row",
+        gap: 12,
+        paddingHorizontal: 12,
+        paddingTop: 8,
+        backgroundColor: t.colors.surface,
+      },
+      footerAudioRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        paddingHorizontal: 12,
+        backgroundColor: t.colors.surface,
+        borderTopWidth: 1,
+        borderTopColor: t.colors.border,
+      },
       overlay: {
         flex: 1,
         justifyContent: "center",
@@ -955,23 +998,27 @@ function makeStyles(t: Theme) {
           flex: 1,                 
           flexDirection: "row",
           alignItems: "center",
-          paddingVertical: 12,
-          paddingHorizontal: 14,
-          borderRadius: 14,
+          paddingVertical: 10,
+          paddingHorizontal: 10,
+          paddingRight: 10,
+          marginRight: 10,
+          paddingLeft: 6,
+          borderRadius: 12,
           backgroundColor: t.colors.surface,
           borderWidth: 1,
           borderColor: t.colors.border,
+          height: 48
       },
       audioTime: {
           marginTop: 50,
-          marginRight: 230,
+          marginRight: 220,
           fontSize: 10,
           color: t.colors.primary
       },
       playButton: {
           width: 34,
           height: 34,
-          borderRadius: 17,
+          borderRadius: 22,
           backgroundColor: t.colors.primary,
           justifyContent: "center",
           alignItems: "center",
@@ -980,7 +1027,7 @@ function makeStyles(t: Theme) {
           flexDirection: "row",
           alignItems: "flex-end",
           flex: 1,
-          marginLeft: 12,
+          marginLeft: 18,
       },
 
       waveBar: {

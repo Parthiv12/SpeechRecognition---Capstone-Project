@@ -9,6 +9,7 @@ from fastapi.responses import HTMLResponse
 import uuid
 import os
 
+#Implemented by Ariq Chowdhury
 
 router = APIRouter()
 
@@ -37,7 +38,8 @@ async def audio_stream(ws: WebSocket):
             print("Received chunk size: ", len(data))
     except:
         print("Websocket disconnected")
-        
+
+#Inserts attempt into attempts table
 @router.post("/insert_attempt")
 def insert_attempt(attempt: InsertAttempt, current_user: GetUser = Depends(get_current_user)):
     service = AttemptService(attempt, current_user.id)
@@ -45,6 +47,7 @@ def insert_attempt(attempt: InsertAttempt, current_user: GetUser = Depends(get_c
     print("inside route this is being returned: ", attemptid)
     return attemptid
 
+#Uploads user audio into backend/user_audio_upload
 @router.post("/upload_user_audio")
 async def upload_user_audio(request: Request, file: UploadFile = File(...)):
     filename = f"{uuid.uuid4()}.m4a"
