@@ -8,6 +8,8 @@ from backend.services.user_audio_service import UserAudioService
 
 from backend.security import get_current_user
 from backend.services.user_audio_service import UserAudioService
+router = APIRouter()
+
 
 #Implemented by Ariq Chowdhury
 # Sarah added the original evaluate route and service structure.
