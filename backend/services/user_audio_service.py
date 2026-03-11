@@ -15,6 +15,9 @@ from backend.services.gop_service import GOPService
 from backend.services.mfa_service import MFAService
 from backend.services.transcription_service import TranscriptionService
 
+#Implemented by Ariq Chowdhury
+#Angelo edited entire file with updates
+
 #Service class for preprocessing, aligning and gop service for user audio
 class UserAudioService:
     def __init__(self, audio, language, passage_text, session_id, reference_passage_id):

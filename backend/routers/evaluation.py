@@ -6,11 +6,19 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from backend.security import get_current_user
 from backend.services.user_audio_service import UserAudioService
 
+from backend.security import get_current_user
+from backend.services.user_audio_service import UserAudioService
 router = APIRouter()
 
+
+#Implemented by Ariq Chowdhury
 # Sarah added the original evaluate route and service structure.
 # Added by Angelo: import cleanup, timing/debug prints, exception handling,
 # and final_score response handling.
+
+#Preprocesses user audio with FFMpeg
+#Aligns user audio with passage text
+#Sends user audio to gop service for scoring
 @router.post("/evaluate")
 async def evaluate(
     audio: UploadFile = File(...),
