@@ -305,6 +305,7 @@ export default function SessionDetailsScreen({ route, navigation }: Props) {
                 <Text style={styles.topScore}>{session.avgScorePercent}%</Text>
                 <Text style={styles.topScoreLabel}>Average</Text>
               </View>
+
             </View>
           </View>
 

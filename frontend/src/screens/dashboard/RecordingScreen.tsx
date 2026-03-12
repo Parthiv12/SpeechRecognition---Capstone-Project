@@ -165,14 +165,20 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       tokens: attemptTokens,
     };
 
+    const nextScores = [...latestScore, attemptScore];
+    const nextAvgScore =
+      nextScores.length > 0
+        ? Math.round(nextScores.reduce((sum, value) => sum + value, 0) / nextScores.length)
+        : 0;
+
     navigation.navigate("Library", {
       sessionId: sessionId,
       durationMs: totalDuration,
       sessionDateLabel: dateLabel,
       passages: [...passageAttemptList, attempt],
       languageCode: languageCode,
-      score: latestScore,
-      avgScorePercent: avgScore,
+      score: nextScores,
+      avgScorePercent: nextAvgScore,
       passageCount,
     });
   };
@@ -194,13 +200,20 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
     };
 
     const finalPassages = [...passageAttemptList, attempt];
+    const calculatedAvg =
+      finalPassages.length > 0
+        ? Math.round(
+            finalPassages.reduce((sum, item) => sum + (item.scorePercent ?? 0), 0) /
+              finalPassages.length
+          )
+        : 0;
 
     const session: PracticeSession = {
       id: sessionId,
       dateLabel,
-      durationMin: totalDuration,
+      durationMin: totalDuration / (60 * 1000),
       passagesCount: finalPassages.length,
-      avgScorePercent: avgScore,
+      avgScorePercent: calculatedAvg,
       languageTags: [languageCode],
       passages: finalPassages,
     };
@@ -366,45 +379,54 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
             setProgress(progress);
         
         }
-
-        const resultRes = await fetch(`${API_URL}/result/${jobId}`, {
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-          });
+        try {
+          const resultRes = await fetch(`${API_URL}/result/${jobId}`, {
+              headers: {
+                Authorization: `Bearer ${token}`,
+              },
+            });
+            
+            const resultData = await resultRes.json();
+            const scoreData = resultData?.final_score;
+            
+            console.log("scoreData:", scoreData);
           
-          const resultData = await resultRes.json();
-          const scoreData = resultData?.final_score;
-          
-          console.log("scoreData:", scoreData);
           
           if (!scoreData) {
-            Alert.alert("Recording Error", "No final score returned.");
+            Alert.alert("Recording Error", "Preprocessing and Alignment Error");
             setDoneEvaluation(true);
+            refresh();
             return false;
         }
 
-        setAttemptid(scoreData.attempt_id);
-        setCorrectWordAmt(scoreData.correct_words ?? 0);
-        setTimingWordAmt(scoreData.timing_words ?? 0);
-        setSkippedWordAmt(scoreData.skipped_words ?? 0);
-        setAddedWordAmt(scoreData.added_words ?? 0);
-        setAmtMispronounced(scoreData.mispronounced_words ?? 0);
-        setAttemptScore(Math.floor(scoreData.overall_accuracy ?? 0));
-        setTotalWords(scoreData.total_words ?? 0);
-        setIsLoading(false);
+          setAttemptid(scoreData.attempt_id);
+          setCorrectWordAmt(scoreData.correct_words ?? 0);
+          setTimingWordAmt(scoreData.timing_words ?? 0);
+          setSkippedWordAmt(scoreData.skipped_words ?? 0);
+          setAddedWordAmt(scoreData.added_words ?? 0);
+          setAmtMispronounced(scoreData.mispronounced_words ?? 0);
+          setAttemptScore(Math.floor(scoreData.overall_accuracy ?? 0));
+          setTotalWords(scoreData.total_words ?? 0);
+          setIsLoading(false);
 
-      const nextTokens: AttemptToken[] = Array.isArray(scoreData.words)
-        ? scoreData.words.map((item: any) => ({
-            word: item?.word_text ?? "",
-            status: item?.status ?? "correct",
-          }))
-        : [];
+          const nextTokens: AttemptToken[] = Array.isArray(scoreData.words)
+            ? scoreData.words.map((item: any) => ({
+                word: item?.word_text ?? "",
+                status: item?.status ?? "correct",
+              }))
+            : [];
           
-        highlightPassage(scoreData.words);
-        setAttemptTokens(nextTokens);
-        setDoneEvaluation(true);
-        return true;
+          highlightPassage(scoreData.words);
+          setAttemptTokens(nextTokens);
+          setDoneEvaluation(true);
+          return true;
+        } catch (alignmentErr) {
+          console.log("Alignment Error: ", alignmentErr);
+          Alert.alert(
+            "Recording Error",
+            "Speech is not alignable with passage text, please try again."
+          );
+        }
     } catch (err: any) {
       console.log("evaluate upload failed full error:", err);
       console.log("evaluate upload failed message:", err?.message);

@@ -625,7 +625,6 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
           {!audioFile ? (
             <Pressable style={styles.uploadArea} onPress={handleAudioUpload} disabled={isLoading}>
               <View style={styles.uploadContent}>
-                <Text style={styles.uploadIcon}>⬆</Text>
                 <Text style={styles.uploadText}>Tap to upload one audio file</Text>
                 <Text style={styles.uploadSubtext}>Only one reference audio can be attached at a time</Text>
                 <Text style={styles.uploadSubtext}>MP3, WAV, M4A, AAC (max 10MB)</Text>
