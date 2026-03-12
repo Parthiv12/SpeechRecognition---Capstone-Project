@@ -177,19 +177,6 @@ def _load_session_passages(cursor, session_id, fallback_language_code):
 def _compute_session_duration_minutes(cursor, session_id, start_time, end_time):
     cursor.execute(
         """
-<<<<<<< HEAD
-=======
-        SELECT COUNT(*)::int
-        FROM attempts
-        WHERE session_id = %s
-        """,
-        (session_id,),
-    )
-    total_attempts = (cursor.fetchone() or [0])[0] or 0
-
-    cursor.execute(
-        """
->>>>>>> origin/parthiv-prof
         SELECT
             SUM(span_seconds) AS total_seconds,
             COUNT(*)::int AS attempts_with_span
@@ -215,22 +202,10 @@ def _compute_session_duration_minutes(cursor, session_id, start_time, end_time):
         (session_id,),
     )
     scoring_row = cursor.fetchone()
-<<<<<<< HEAD
     scoring_total_seconds = float(scoring_row[0]) if scoring_row and scoring_row[0] is not None else None
 
     if scoring_total_seconds is not None and scoring_total_seconds > 0:
         return max(0.0, scoring_total_seconds / 60.0)
-=======
-    scoring_total_seconds = scoring_row[0] if scoring_row else None
-    scoring_attempt_count = scoring_row[1] if scoring_row else 0
-
-    if (
-        total_attempts > 0
-        and scoring_attempt_count == total_attempts
-        and scoring_total_seconds is not None
-    ):
-        return max(0.0, float(scoring_total_seconds) / 60.0)
->>>>>>> origin/parthiv-prof
 
     cursor.execute(
         """
