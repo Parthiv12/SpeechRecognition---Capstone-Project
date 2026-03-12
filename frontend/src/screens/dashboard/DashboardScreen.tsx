@@ -130,6 +130,18 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
     return (session as any).name || "Practice Session";
   }, []);
 
+  const formatSessionDuration = useCallback((durationMin: number) => {
+    const safeDuration = Number.isFinite(durationMin) ? Math.max(0, durationMin) : 0;
+    const wholeMin = Math.floor(safeDuration);
+    const wholeSec = Math.round((safeDuration - wholeMin) * 60);
+
+    if (wholeMin > 0) {
+      return `${wholeMin} min`;
+    }
+
+    return `${wholeSec} sec`;
+  }, []);
+
   // Added by Angelo: open edit modal with current session name
   const openEditModal = useCallback((session: PracticeSession) => {
     setEditingSessionId(session.id);
@@ -234,7 +246,7 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
                 <View style={styles.metaRow}>
                   <View style={styles.metaItem}>
                     <Ionicons name="time-outline" size={14} color={t.colors.textMuted} />
-                    <Text style={styles.metaText}>{item.durationMin} min</Text>
+                    <Text style={styles.metaText}>{formatSessionDuration(item.durationMin)}</Text>
                   </View>
 
                   <View style={styles.metaItem}>
@@ -296,7 +308,7 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
         </View>
       );
     },
-    [navigation, styles, t, getSessionName, openEditModal, handleDeleteSession]
+    [navigation, styles, t, getSessionName, formatSessionDuration, openEditModal, handleDeleteSession]
   );
 
   return (

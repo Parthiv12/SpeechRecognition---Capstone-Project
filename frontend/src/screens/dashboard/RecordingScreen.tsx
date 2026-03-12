@@ -194,7 +194,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
     const session: PracticeSession = {
       id: sessionId,
       dateLabel,
-      durationMin: totalDuration,
+      durationMin: totalDuration / (60 * 1000),
       passagesCount: finalPassages.length,
       avgScorePercent: avgScore,
       languageTags: [languageCode],
