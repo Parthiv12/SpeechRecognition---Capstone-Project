@@ -637,7 +637,11 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
           <View style={styles.scrollFix}>
             <ScrollView
               style={styles.scroll}
-              contentContainerStyle={styles.scrollContent}
+              /*contentContainerStyle={styles.scrollContent}*/
+              contentContainerStyle={[
+                styles.scrollContent,
+                { paddingBottom: isFinished ? 300 + insets.bottom : 160 + insets.bottom },
+                ]}
               showsVerticalScrollIndicator={false}
             >
             {/* Error mapping for each word in passage as user reads it */}
@@ -921,7 +925,7 @@ function makeStyles(t: Theme) {
       flex: 1,
     },
     scrollContent: {
-      paddingBottom: 1,
+      flexGrow: 1,
     },
     tryAnother: {
       paddingVertical: 18,
