@@ -48,6 +48,8 @@ async def evaluate(
 
         conn.commit()
         audio_bytes = await audio.read()
+        if len(audio_bytes) < 2000:
+            raise HTTPException(status_code=400, detail="Recording too short")
         filename = audio.filename
         service = UserAudioService(
             audio=audio_bytes,
