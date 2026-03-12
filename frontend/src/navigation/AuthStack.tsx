@@ -1,7 +1,7 @@
 // AuthStack.tsx
 import React, { useMemo } from "react";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
-import { Pressable, Text } from "react-native";
+import { Pressable, Text, Alert } from "react-native";
 import { useTheme } from "../theme/useTheme";
 
 import type { AuthStackParams } from "./types";
@@ -17,6 +17,7 @@ import PassageDetailScreen from "../screens/library/PassageDetailScreen";
 import ProgressAnalyticsScreen from "../screens/dashboard/ProgressAnalyticsScreen";
 import RecordingScreen from "../screens/dashboard/RecordingScreen";
 import NewSessionSetupScreen from "../screens/session-create/NewSessionSetupScreen";
+import { Ionicons } from "@expo/vector-icons";
 
 const Stack = createNativeStackNavigator<AuthStackParams>();
 
@@ -34,6 +35,58 @@ export default function AuthStack() {
     [t]
   );
 
+  const confirmDashboardBack = (navigation: any) => {
+    Alert.alert(
+      "Go back to Dashboard?",
+      "You can continue this practice session later from Session History.",
+      [
+        {
+          text: "Cancel",
+          style: "cancel",
+        },
+        {
+          text: "Go Back",
+          style: "destructive",
+          onPress: () =>
+            navigation.reset({
+              index: 0,
+              routes: [{ name: "Dashboard" }],
+            }),
+        },
+      ]
+    );
+  }
+
+  // component for screens that should show a back button to return to the Dashboard
+  const dashboardBackIcon =
+  (navigation: any) =>
+  () => (
+    <Pressable
+      onPress={() =>
+        navigation.reset({
+          index: 0,
+          routes: [{ name: "Dashboard" }],
+        })
+      }
+      hitSlop={10}
+      style={{ paddingHorizontal: 8, paddingVertical: 4 }}
+    >
+      <Ionicons name="arrow-back" size={26} color={t.colors.text} />
+    </Pressable>
+  );
+
+  const dashboardBackWithConfirm =
+  (navigation: any) =>
+  () => (
+    <Pressable
+      onPress={() => confirmDashboardBack(navigation)}
+      hitSlop={10}
+      style={{ paddingHorizontal: 8, paddingVertical: 4 }}
+    >
+      <Ionicons name="arrow-back" size={26} color={t.colors.text} />
+    </Pressable>
+  );
+
   return (
     <Stack.Navigator screenOptions={screenOptions}>
       {/* Hide header for the auth screens */}
@@ -46,25 +99,41 @@ export default function AuthStack() {
 
       {/* Library screens */}
       {/* The Library, UploadCustom, and PassageDetail screens will show a header with a back button to return to the Dashboard */}
-      <Stack.Screen
-        name="Library"
-        component={LibraryScreen}
-        options={{
-          headerShown: true,
-          title: "Select Passage",
-          headerBackTitle: "Back",
-        }}
-      />
+          <Stack.Screen
+            name="Library"
+            component={LibraryScreen}
+            options={({ navigation }) => ({
+              headerShown: true,
+              title: "Library",
+              headerBackVisible: false,
+              gestureEnabled: false,
+              headerLeft: dashboardBackWithConfirm(navigation),
+            })}
+          />
 
-      <Stack.Screen
-        name="UploadCustom"
-        component={UploadCustomScreen}
-        options={{
-          headerShown: true,
-          title: "Upload Custom",
-          headerBackTitle: "Back",
-      }}
-    />
+          <Stack.Screen
+            name="UploadCustom"
+            component={UploadCustomScreen}
+            options={({ navigation }) => ({
+              headerShown: true,
+              title: "Upload Custom",
+              headerBackVisible: false,
+              gestureEnabled: false,
+              headerLeft: dashboardBackWithConfirm(navigation),
+            })}
+          />
+
+        <Stack.Screen
+          name="SessionDetails"
+          component={SessionDetailsScreen}
+          options={({ navigation }) => ({
+            headerShown: true,
+            title: "Session Details",
+            headerBackVisible: false,
+            gestureEnabled: false,
+            headerLeft: dashboardBackIcon(navigation),
+          })}
+        />
 
       <Stack.Screen
         name="PassageDetail"
@@ -84,33 +153,6 @@ export default function AuthStack() {
         title: route.params?.title ?? "Passage", // Added by Angelo
         headerBackTitle: "Back",
     })}
-    />
-
-      {/* SessionDetails SHOULD show header */}
-      <Stack.Screen
-      name="SessionDetails"
-      component={SessionDetailsScreen}
-      options={({ navigation }) => ({
-        headerShown: true,
-        title: "Session Details",
-        headerBackVisible: false,
-        gestureEnabled: false,
-        headerLeft: () => (
-          <Pressable
-           onPress={() =>
-              navigation.reset({
-                index: 0,
-                routes: [{ name: "Dashboard" }],
-              })
-            }
-            style={{ paddingRight: 8 }}
-          >
-            <Text style={{ color: t.colors.text, fontSize: 16, fontWeight: "600" }}>
-              ←
-            </Text>
-          </Pressable>
-        ),
-      })}
     />
 
       {/* ProgressAnalytics SHOULD show header */}
