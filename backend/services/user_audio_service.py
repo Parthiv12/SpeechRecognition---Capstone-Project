@@ -38,7 +38,8 @@ class UserAudioService:
         except Exception as e:
             print("BACKGROUND EVALUATION ERROR:", e)
             if self.job_id:
-                self._update_job(0, "error")
+                self._update_job(100, "failed")
+            return 
 
     
     def _update_job(self, progress, status="processing"):

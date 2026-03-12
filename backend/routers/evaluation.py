@@ -48,6 +48,8 @@ async def evaluate(
 
         conn.commit()
         audio_bytes = await audio.read()
+        if len(audio_bytes) < 2000:  
+            raise HTTPException(status_code=400, detail="Recording too short")
         filename = audio.filename
         service = UserAudioService(
             audio=audio_bytes,
@@ -59,12 +61,22 @@ async def evaluate(
             job_id=job_id
         )
         
-        async def run_job():
-            await run_in_threadpool(
-                lambda: asyncio.run(service.preprocessAndAlign())
-            )
-
-        asyncio.create_task(run_job())
+        try:
+            async def run_job():
+                try:
+                    await run_in_threadpool(
+                        lambda: asyncio.run(service.preprocessAndAlign())
+                    )
+                except Exception as e:
+                    print("error: ", e)
+                    raise HTTPException(status_code=400, detail="error")
+            try:
+                asyncio.create_task(run_job())
+            except Exception as e:
+                return
+        except Exception as e:
+            print("Preprocess and Alignment Error: ", e)
+            raise HTTPException(status_code=500, detail="error")
 
         print(f"/evaluate started in {time.time() - started:.2f}s")
         return {"job_id": job_id}
