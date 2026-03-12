@@ -5,6 +5,7 @@ import re
 import subprocess
 import tempfile
 from typing import Any, Dict, List, Tuple
+import platform
 
 from fastapi import HTTPException
 
@@ -113,9 +114,12 @@ class GOPService:
             }
 
     def _run_wsl_cmd(self, cmd: List[str]) -> str:
+        full_cmd = cmd
+        if platform.system() == "Windows":
+            full_cmd = ["wsl"] + cmd
         try:
             p = subprocess.run(
-                ["wsl"] + cmd,
+                full_cmd,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
