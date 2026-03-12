@@ -20,17 +20,47 @@ from backend.services.transcription_service import TranscriptionService
 
 #Service class for preprocessing, aligning and gop service for user audio
 class UserAudioService:
-    def __init__(self, audio, language, passage_text, session_id, reference_passage_id):
+    def __init__(self, audio, filename, language, passage_text, session_id, reference_passage_id, job_id=None):
         self.__audio = audio
+        self.filename = filename
         self.__session_id = int(session_id)
         self.__reference_passage_id = int(reference_passage_id)
         self.ALLOWED_EXTENSIONS = {"wav", "mp3", "m4a", "aac"}
         self.MAX_BYTES = 10 * 1024 * 1024
         self.language = language
         self.passage_text = passage_text or ""
+        self.job_id = job_id
 
+    
     async def preprocessAndAlign(self):
-        return await self.__preprocess()
+        try:
+            return await self.__preprocess()
+        except Exception as e:
+            print("BACKGROUND EVALUATION ERROR:", e)
+            if self.job_id:
+                self._update_job(0, "error")
+
+    
+    def _update_job(self, progress, status="processing"):
+
+        if not self.job_id:
+            return
+
+        conn = get_conn()
+        try:
+            conn.autocommit = True
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    UPDATE evaluation_jobs
+                    SET progress=%s, status=%s
+                    WHERE id=%s
+                    """,
+                    (progress, status, self.job_id),
+                )
+            conn.commit()
+        finally:
+            release_conn(conn)
 
     def __gop(self, conn, alignment_json, processed_abs_path, attempt_id, attempt_alignment_id):
         gop = GOPService(language_code=self.language)
@@ -64,16 +94,15 @@ class UserAudioService:
 
         return attempt_id
 
-    #Preprocessing (FFMPeg) and Aligning (MFA)
     async def __preprocess(self):
         started_total = time.time()
 
-        filename = self.__audio.filename or ""
+        filename = self.filename or ""
         ext = filename.split(".")[-1].lower()
         if ext not in self.ALLOWED_EXTENSIONS:
             raise HTTPException(status_code=400, detail="Invalid audio format (WAV, MP3, M4A, AAC)")
 
-        content = await self.__audio.read()
+        content = self.__audio
         if len(content) > self.MAX_BYTES:
             raise HTTPException(status_code=400, detail="Audio file too large (max 10MB)")
 
@@ -97,6 +126,8 @@ class UserAudioService:
             output_dir=uploads_dir,
             output_basename=out_base,
         )
+        self._update_job(20)
+        print("updated job to 20")
         print(f"TIMING preprocess_reference_audio: {time.time() - t0:.2f}s")
 
         processed_filename = os.path.basename(processed_abs_path)
@@ -111,6 +142,8 @@ class UserAudioService:
 
             t0 = time.time()
             transcript_payload = self._run_transcription_best_effort(processed_abs_path)
+            self._update_job(35)
+            print("updated job to 35")
             print(f"TIMING transcription: {time.time() - t0:.2f}s")
 
             mfa = MFAService(language_code=self.language)
@@ -120,6 +153,8 @@ class UserAudioService:
                     audio_wav_path=processed_abs_path,
                     transcript_text=expected_text,
                 )
+                self._update_job(60)
+                print("job updated to 60")
                 print(f"TIMING MFA alignment: {time.time() - t0:.2f}s")
             except Exception as e:
                 print("MFA ERROR: ", e)
@@ -150,6 +185,8 @@ class UserAudioService:
                 )
                 attempt_id = cursor.fetchone()[0]
                 print("ATTEMPT ID: ", attempt_id)
+                self._update_job(70)
+                print("updated job to 70")
             print(f"TIMING insert_attempt: {time.time() - t0:.2f}s")
 
             # #Insert audio
@@ -193,12 +230,16 @@ class UserAudioService:
                     ),
                 )
                 attempt_alignment_id = cursor.fetchone()[0]
+                self._update_job(80)
+                print("job 80")
                 conn.commit()
                 print("attempt alignment id: ", attempt_alignment_id)
             print(f"TIMING insert_attempt_alignment: {time.time() - t0:.2f}s")
 
             t0 = time.time()
             self.__gop(conn, alignment_json, processed_abs_path, attempt_id, attempt_alignment_id)
+            self._update_job(90)
+            print("job 90")
             print(f"TIMING GOP extraction: {time.time() - t0:.2f}s")
 
             t0 = time.time()
@@ -208,9 +249,22 @@ class UserAudioService:
                 expected_passage_text=expected_text,
                 conn=conn,
             ).score_attempt()
+            self._update_job(100)
+            print("job 100")
             print(f"TIMING final_scoring: {time.time() - t0:.2f}s")
-
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    UPDATE evaluation_jobs
+                    SET progress=100,
+                        status='done',
+                        final_score_json=%s
+                    WHERE id=%s
+                    """,
+                    (json.dumps(final_score), self.job_id)
+                )
             conn.commit()
+            
             print(f"TIMING TOTAL evaluate pipeline: {time.time() - started_total:.2f}s")
             return final_score
 
