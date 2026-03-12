@@ -11,6 +11,7 @@ import {
   ScrollView,
   BackHandler,
   ActivityIndicator,
+  Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "@react-navigation/native";
@@ -217,6 +218,40 @@ export default function SessionDetailsScreen({ route, navigation }: Props) {
     });
   };
 
+  const handleDeleteSession = React.useCallback(() => {
+    if (!session?.id) return;
+
+    Alert.alert(
+      "Delete Session",
+      "Are you sure you want to delete this session?",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              const token = await SecureStore.getItemAsync(ACCESS_TOKEN);
+              if (!token) {
+                goToDashboard();
+                return;
+              }
+
+              await api.delete(`/sessions/${session.id}`, {
+                headers: { Authorization: `Bearer ${token}` },
+              });
+
+              goToDashboard();
+            } catch (err) {
+              console.log("Failed to delete session:", err);
+              Alert.alert("Error", "Could not delete session.");
+            }
+          },
+        },
+      ]
+    );
+  }, [session?.id, goToDashboard]);
+
   if (!session && isLoadingSession) {
     return (
       <SafeAreaView style={styles.safe} edges={["left", "right", "bottom"]}>
@@ -305,6 +340,28 @@ export default function SessionDetailsScreen({ route, navigation }: Props) {
                 <Text style={styles.topScore}>{session.avgScorePercent}%</Text>
                 <Text style={styles.topScoreLabel}>Average</Text>
               </View>
+
+              <Pressable
+                onPress={handleDeleteSession}
+                style={({ pressed }) => [
+                  {
+                    marginTop: 10,
+                    borderWidth: 1,
+                    borderColor: t.colors.border,
+                    borderRadius: 12,
+                    paddingVertical: 8,
+                    paddingHorizontal: 12,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 6,
+                    backgroundColor: t.colors.surface,
+                  },
+                  pressed && { opacity: 0.75 },
+                ]}
+              >
+                <Ionicons name="trash-outline" size={14} color={t.colors.danger} />
+                <Text style={{ color: t.colors.danger, fontWeight: "700" }}>Delete</Text>
+              </Pressable>
             </View>
           </View>
 
@@ -647,8 +704,8 @@ function BreakBox({
 // Added by Angelo: consistent score color rules for session/passage score labels
 function scoreColor(score: number, t: Theme) {
   if (score >= 90) return { color: t.colors.success };
-  if (score >= 75) return { color: t.colors.primary };
-  return { color: t.colors.warning };
+  if (score >= 75) return { color: t.colors.warning };
+  return { color: t.colors.danger };
 }
 
 // Added by Angelo: token chip background based on backend scoring result

@@ -288,7 +288,7 @@ class SessionHistoryService:
                         s.language_code,
                         s.start_time,
                         s.end_time,
-                        COALESCE(s.score, ROUND(AVG(a.score))::int, 0) AS avg_score_percent,
+                        COALESCE(NULLIF(s.score, 0), ROUND(AVG(a.score))::int, 0) AS avg_score_percent,
                         COUNT(a.id)::int AS passages_count
                     FROM sessions s
                     LEFT JOIN attempts a ON a.session_id = s.id
@@ -334,7 +334,7 @@ class SessionDetailsService:
                         s.language_code,
                         s.start_time,
                         s.end_time,
-                        COALESCE(s.score, ROUND(AVG(a.score))::int, 0) AS avg_score_percent,
+                        COALESCE(NULLIF(s.score, 0), ROUND(AVG(a.score))::int, 0) AS avg_score_percent,
                         COUNT(a.id)::int AS passages_count
                     FROM sessions s
                     LEFT JOIN attempts a ON a.session_id = s.id

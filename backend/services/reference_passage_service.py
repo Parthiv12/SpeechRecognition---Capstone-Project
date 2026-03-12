@@ -15,6 +15,7 @@ ALLOWED_EXTENSIONS = {".wav", ".mp3", ".m4a", ".aac"}
 MAX_BYTES = 10 * 1024 * 1024  
 PASSG_MAX_CHARS = 500
 TITLE_MAX_CHARS = 40
+ARCHIVED_LANGUAGE_CODE = "__ARCHIVED__"
 
 #toggle to turn MFA on or off during custom passage upload (for testing)
 RUN_MFA_ON_UPLOAD = True
@@ -80,7 +81,10 @@ class GetLibraryPassagesService:
                     ) ra ON TRUE
                     WHERE s.id = %s
                       AND s.user_id = %s
-                      AND (rp.source = 'system' OR rp.owner_user_id = %s)
+                                            AND (
+                                                rp.source = 'system'
+                                                OR (rp.source = 'user' AND rp.owner_user_id = %s)
+                                            )
                     ORDER BY
                         CASE WHEN rp.source = 'user' THEN 0 ELSE 1 END,
                         rp.id DESC
@@ -109,6 +113,69 @@ class GetLibraryPassagesService:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Failed to fetch reference passages",
+            )
+        finally:
+            release_conn(conn)
+
+
+class DeleteCustomPassageService:
+    def __init__(self, token: str, reference_passage_id: int):
+        self.__token = token
+        self.__reference_passage_id = reference_passage_id
+
+    def delete_custom_passage(self):
+        return self.__delete_custom_passage()
+
+    def __get_user_id_from_token(self) -> int:
+        try:
+            payload = jwt.decode(
+                self.__token,
+                os.environ["SECRET_KEY"],
+                algorithms=[os.environ["ALGORITHM"]],
+            )
+            user_id = payload.get("sub")
+            if user_id is None:
+                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+            return int(user_id)
+        except Exception:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+
+    def __delete_custom_passage(self):
+        user_id = self.__get_user_id_from_token()
+        conn = get_conn()
+
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    UPDATE reference_passages
+                    SET source = 'system',
+                        owner_user_id = NULL,
+                        language = %s
+                    WHERE id = %s
+                      AND owner_user_id = %s
+                      AND source = 'user'
+                    RETURNING id
+                    """,
+                    (ARCHIVED_LANGUAGE_CODE, self.__reference_passage_id, user_id),
+                )
+
+                row = cursor.fetchone()
+                if row is None:
+                    raise HTTPException(status_code=404, detail="Custom passage not found")
+
+            conn.commit()
+            return 1
+
+        except HTTPException:
+            conn.rollback()
+            raise
+        except Exception as e:
+            conn.rollback()
+            print("Delete Custom Passage Error:", repr(e))
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Failed to delete custom passage",
             )
         finally:
             release_conn(conn)
