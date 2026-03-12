@@ -136,6 +136,32 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
   const isUserUploadedPassage = (source: string) =>
     String(source || "").trim().toLowerCase() === "user";
 
+  const handleDeleteCustomPassage = (item: Passage) => {
+    Alert.alert(
+      "Delete custom passage",
+      "This removes it from your library. It will still appear in past session history.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await api.delete(`/reference_passages/${item.reference_passage_id}`);
+              await loadLibraryPassages();
+            } catch (err) {
+              console.log("Failed to delete custom passage:", err);
+              Alert.alert("Could not delete passage", "Please try again.");
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const isUserUploadedPassage = (source: string) =>
+    String(source || "").trim().toLowerCase() === "user";
+
   const EASY_THRESHOLD = 80;
 
   const basePassages = useMemo(
@@ -190,6 +216,7 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
         languageCode: (passage.language_code || "").toUpperCase(),
         reference_passage_id: passage.reference_passage_id,
         source: passage.source,
+        source: passage.source,
         excerpt: passage.passage_text,
         fullText: passage.passage_text,
         reference_audio_uri: passage.audio_url || "",
@@ -231,6 +258,9 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
     >
       <View style={styles.passageHeader}>
         <Text style={styles.passageTitle}>{item.title}</Text>
+        <Text style={[styles.difficulty, styles[difficultyStyleMap[item.difficulty]]]}>
+          {item.difficulty.charAt(0).toUpperCase() + item.difficulty.slice(1)}
+        </Text>
         <Text style={[styles.difficulty, styles[difficultyStyleMap[item.difficulty]]]}>
           {item.difficulty.charAt(0).toUpperCase() + item.difficulty.slice(1)}
         </Text>

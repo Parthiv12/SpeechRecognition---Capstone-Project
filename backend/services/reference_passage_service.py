@@ -21,6 +21,27 @@ ARCHIVED_LANGUAGE_CODE = "__ARCHIVED__"
 RUN_MFA_ON_UPLOAD = True
 RUN_GOP_ON_UPLOAD = True
 
+
+def _ensure_deleted_at_column(conn):
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                ALTER TABLE public.reference_passages
+                ADD COLUMN IF NOT EXISTS deleted_at timestamptz NULL
+                """
+            )
+            cursor.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_reference_passages_deleted_at
+                ON public.reference_passages (deleted_at)
+                """
+            )
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        print("Ensure deleted_at column Error:", repr(e))
+
 class GetLibraryPassagesService:
     def __init__(self, token: str, session_id: int):
         self.__token = token
@@ -48,7 +69,21 @@ class GetLibraryPassagesService:
         conn = get_conn()
 
         try:
+            _ensure_deleted_at_column(conn)
             with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT EXISTS (
+                        SELECT 1
+                        FROM information_schema.columns
+                        WHERE table_schema = 'public'
+                          AND table_name = 'reference_passages'
+                          AND column_name = 'deleted_at'
+                    )
+                    """
+                )
+                has_deleted_at = bool(cursor.fetchone()[0])
+
                 cursor.execute(
                     """
                     SELECT 1
