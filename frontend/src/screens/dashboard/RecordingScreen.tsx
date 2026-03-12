@@ -4,7 +4,7 @@
 // Angelo Fixed: preserve prior passages across Library <-> RecordingScreen <-> SessionDetails
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, ScrollView, StyleSheet, Pressable, Animated, Modal, ActivityIndicator, Alert, Platform} from 'react-native';
+import { View, Text, ScrollView, StyleSheet, Pressable, Animated, Modal, ActivityIndicator, Alert, Platform } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { AuthStackParams, PracticeSession } from "../../navigation/types";
@@ -708,7 +708,11 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
           <View style={styles.scrollFix}>
             <ScrollView
               style={styles.scroll}
-              contentContainerStyle={styles.scrollContent}
+              /*contentContainerStyle={styles.scrollContent}*/
+              contentContainerStyle={[
+                styles.scrollContent,
+                { paddingBottom: isFinished ? 300 + insets.bottom : 160 + insets.bottom },
+                ]}
               showsVerticalScrollIndicator={false}
             >
             {/* Error mapping for each word in passage as user reads it */}
@@ -1007,7 +1011,7 @@ function makeStyles(t: Theme) {
       flex: 1,
     },
     scrollContent: {
-      paddingBottom: 1,
+      flexGrow: 1,
     },
     tryAnother: {
       paddingVertical: 18,
@@ -1032,7 +1036,7 @@ function makeStyles(t: Theme) {
       paddingVertical: 10,
       paddingHorizontal: 10,
       paddingRight: Platform.OS === "ios" ? 10 : 40,
-      marginRight: Platform.OS === "ios" ? 10 : 12,
+      marginRight: Platform.OS === "ios" ? 10 : 12, 
       paddingLeft: 6,
       borderRadius: 12,
       backgroundColor: t.colors.surface,

@@ -167,6 +167,13 @@ def reset_password_form(token: str):
                             oninput="updateRules()"
                             style="width:100%; padding:10px; margin-top:6px;"
                         />
+                        <label style="display:inline-flex; align-items:center; gap:6px; margin-top:8px; font-size:14px; color:#444;">
+                            <input
+                                type="checkbox"
+                                onchange="togglePasswordWithCheckbox('new_password', this)"
+                            />
+                            Show password
+                        </label>
                     </div>
 
                     <div style="margin-bottom: 12px;">
@@ -179,6 +186,13 @@ def reset_password_form(token: str):
                             oninput="updateMatch()"
                             style="width:100%; padding:10px; margin-top:6px;"
                         />
+                        <label style="display:inline-flex; align-items:center; gap:6px; margin-top:8px; font-size:14px; color:#444;">
+                            <input
+                                type="checkbox"
+                                onchange="togglePasswordWithCheckbox('pass2', this)"
+                            />
+                            Show password
+                        </label>
                     </div>
 
                     <div style="border: 1px solid #ccc; border-radius: 10px; padding: 12px; margin-bottom: 12px;">
@@ -241,6 +255,12 @@ def reset_password_form(token: str):
                             !/\\s/.test(pw)
                         );
                     }}
+
+                    function togglePasswordWithCheckbox(inputId, checkbox) {{
+                        const input = document.getElementById(inputId);
+                        input.type = checkbox.checked ? "text" : "password";
+                    }}
+
 
                     function validateForm() {{
                         const pw = document.getElementById("new_password").value;

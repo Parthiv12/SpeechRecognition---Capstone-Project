@@ -1,5 +1,5 @@
 # final scoring service file by Sarah
-# updated to keep MFA/GOP pronunciation scoring while using transcript alignment
+# Angelo updated to keep MFA/GOP pronunciation scoring while using transcript alignment
 # to detect added / skipped / substituted words more reliably.
 
 from __future__ import annotations
@@ -20,8 +20,8 @@ class FinalScoringService:
     MISPRONUNCIATION_EXTREME_SHORT_RATIO = 0.35
     MISPRONUNCIATION_EXTREME_LONG_RATIO = 2.00
 
-    TIMING_TOO_SHORT_RATIO = 0.20
-    TIMING_TOO_LONG_RATIO = 1.90
+    TIMING_TOO_SHORT_RATIO = 0.15 #new ratios to prevent harsh judging of timing errors
+    TIMING_TOO_LONG_RATIO = 3
 
     MIN_REF_DURATION = 1e-4
 
@@ -243,8 +243,9 @@ class FinalScoringService:
         )
         if not words_tier:
             return []
-
+        
         skip_labels = {"<eps>", "<unk>", "sil", "sp", "spn", "nsn"}
+
         
         words: List[Dict[str, Any]] = []
         word_index = 0
@@ -256,6 +257,7 @@ class FinalScoringService:
             
             if label.lower() in skip_labels:
                 continue
+
 
             words.append(
                 {
@@ -508,15 +510,23 @@ class FinalScoringService:
                 continue
 
             if kind == "equal" and ref_word is not None:
-                results.append(
-                    self._build_transcript_confirmed_result(
-                        ref_word=ref_word,
-                        hyp_word=hyp_word,
-                        word_index=len(results),
-                        att_word=att_word,
-                    )
-                )
-                continue
+                base = self._score_single_word(ref_word, att_word or ref_word, len(results))
+                if hyp_word is not None:
+                    base["spoken_word_text"] = hyp_word["word"]
+                    base["attempt_start"] = hyp_word.get("start", base.get("attempt_start"))
+                    base["attempt_end"] = hyp_word.get("end", base.get("attempt_end"))
+                results.append(base)
+                continue    
+            #replaced with ^^^ to allow for timing errors to show again
+            #    results.append(
+            #        self._build_transcript_confirmed_result(
+            #            ref_word=ref_word,
+            #            hyp_word=hyp_word,
+            #            word_index=len(results),
+            #            att_word=att_word,
+            #        )
+            #    )
+            #    continue
 
             if ref_word is not None:
                 results.append(self._score_single_word(ref_word, att_word or ref_word, len(results)))
