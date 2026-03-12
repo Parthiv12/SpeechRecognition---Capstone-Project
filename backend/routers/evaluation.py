@@ -1,15 +1,15 @@
 import time
 import traceback
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, BackgroundTasks
 
 from backend.security import get_current_user
 from backend.services.user_audio_service import UserAudioService
-
+from backend.db_connection.db import get_conn, release_conn
 from backend.security import get_current_user
 from backend.services.user_audio_service import UserAudioService
-router = APIRouter()
-
+import asyncio
+from fastapi.concurrency import run_in_threadpool
 
 #Implemented by Ariq Chowdhury
 # Sarah added the original evaluate route and service structure.
@@ -19,8 +19,12 @@ router = APIRouter()
 #Preprocesses user audio with FFMpeg
 #Aligns user audio with passage text
 #Sends user audio to gop service for scoring
+router = APIRouter()
+
+
 @router.post("/evaluate")
 async def evaluate(
+    background_tasks: BackgroundTasks,
     audio: UploadFile = File(...),
     _: str = Depends(get_current_user),
     language_code: str = Form(...),
@@ -30,18 +34,40 @@ async def evaluate(
 ):
     started = time.time()
     print("ENTERED /evaluate route")
-
+    conn = get_conn()
     try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                INSERT INTO evaluation_jobs (status, progress)
+                VALUES ('processing', 0)
+                RETURNING id
+                """
+            )
+            job_id = cursor.fetchone()[0]
+
+        conn.commit()
+        audio_bytes = await audio.read()
+        filename = audio.filename
         service = UserAudioService(
-            audio=audio,
+            audio=audio_bytes,
+            filename=filename,
             language=language_code,
             passage_text=passage_text,
             reference_passage_id=reference_passage_id,
             session_id=session_id,
+            job_id=job_id
         )
-        final_score = await service.preprocessAndAlign()
-        print(f"/evaluate finished in {time.time() - started:.2f}s")
-        return {"final_score": final_score}
+        
+        async def run_job():
+            await run_in_threadpool(
+                lambda: asyncio.run(service.preprocessAndAlign())
+            )
+
+        asyncio.create_task(run_job())
+
+        print(f"/evaluate started in {time.time() - started:.2f}s")
+        return {"job_id": job_id}
 
     except HTTPException as http_error:
         print("HTTPException in /evaluate:", http_error.detail)
@@ -53,3 +79,56 @@ async def evaluate(
         traceback.print_exc()
         print(f"/evaluate crashed in {time.time() - started:.2f}s")
         raise HTTPException(status_code=500, detail="Unhandled evaluation error")
+
+    finally:
+        release_conn(conn)
+
+
+@router.get("/job/{job_id}")
+def get_job(job_id: int):
+    
+    conn = get_conn()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT progress, status
+                FROM evaluation_jobs
+                WHERE id=%s
+                """,
+                (job_id,),
+            )
+            row = cursor.fetchone()
+            if not row:
+                return {"status": "not_found"}
+
+            return {
+                "progress": row[0],
+                "status": row[1],
+            }
+    finally:
+        release_conn(conn)
+        
+        
+@router.get("/result/{job_id}")
+def get_result(job_id: int):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT final_score_json
+                FROM evaluation_jobs
+                WHERE id=%s
+                """,
+                (job_id,),
+            )
+            row = cursor.fetchone()
+
+            if not row:
+                return {"status": "not_found"}
+            return {
+                "final_score": row[0]
+            }
+    finally:
+        release_conn(conn)
