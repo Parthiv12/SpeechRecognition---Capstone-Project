@@ -129,12 +129,16 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
     const [waveFill, setWaveFill] = useState(0);
 
 
-  const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const [userAudioUri, setUserAudioUri] = useState<string | null>(null);
-  const insets = useSafeAreaInsets();
-  const [recording, setRecording] = useState(false);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [currentWord, setCurrentWord] = useState<number | null>(null);
+    const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+    const [userAudioUri, setUserAudioUri] = useState<string | null>(null);
+    const insets = useSafeAreaInsets();
+    const [recording, setRecording] = useState(false);
+    const [isPlaying, setIsPlaying] = useState(false);
+    const [currentWord, setCurrentWord] = useState<number | null>(null);
+    const [progress, setProgress] = useState(0);
+    const [jobStatus, setJobStatus] = useState<any>(null);
+    const [isLoading, setIsLoading] = useState(false);
+
 
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [isFinished, setIsFinished] = useState(false);
@@ -243,7 +247,11 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       setDoneEvaluation(true);
       return false;
     }
-
+    setProgress(0);
+    setJobStatus({
+        progress_percent: 0,
+        message: "Starting...",
+    });
     const token = await getToken(ACCESS_TOKEN);
     if (!token) {
       Alert.alert("Not logged in", "Please log in again.");
@@ -308,14 +316,73 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
         return false;
       }
 
-      const scoreData = data?.final_score;
-      console.log("scoreData:", scoreData);
+        const jobId = data?.job_id;
 
-      if (!scoreData) {
-        Alert.alert("Recording Error", "Backend did not return scoring data.");
-        setDoneEvaluation(true);
-        return false;
-      }
+        if (!jobId) {
+            Alert.alert("Recording Error", "Backend did not return job id.");
+            setDoneEvaluation(true);
+            return false;
+        }
+
+        console.log("jobId:", jobId);
+
+        let progress = 0;
+
+        while (progress < 100) {
+            await new Promise(r => setTimeout(r, 1000));
+
+            const statusRes = await fetch(`${API_URL}/job/${jobId}`, {
+                headers: {
+                Authorization: `Bearer ${token}`,
+                },
+            }); 
+            
+
+            const statusData = await statusRes.json();
+
+            progress = statusData?.progress ?? 0;
+            let msg = "Evaluating...";
+
+            if (progress < 25) {
+                msg = "Preprocessing audio...";
+            }
+            else if (progress < 50) {
+                msg = "Aligning speech...";
+            }
+            else if (progress < 75) {
+                msg = "Extracting pronunciation features...";
+            }
+            else if (progress < 95) {
+                msg = "Scoring pronunciation...";
+            }
+            else {
+                msg = "Finalizing results...";
+            }
+            
+            setJobStatus({
+                progress_percent: progress,
+                message: msg,
+            })
+            setProgress(progress);
+        
+        }
+
+        const resultRes = await fetch(`${API_URL}/result/${jobId}`, {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          });
+          
+          const resultData = await resultRes.json();
+          const scoreData = resultData?.final_score;
+          
+          console.log("scoreData:", scoreData);
+          
+          if (!scoreData) {
+            Alert.alert("Recording Error", "No final score returned.");
+            setDoneEvaluation(true);
+            return false;
+        }
 
         setAttemptid(scoreData.attempt_id);
         setCorrectWordAmt(scoreData.correct_words ?? 0);
@@ -325,6 +392,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
         setAmtMispronounced(scoreData.mispronounced_words ?? 0);
         setAttemptScore(Math.floor(scoreData.overall_accuracy ?? 0));
         setTotalWords(scoreData.total_words ?? 0);
+        setIsLoading(false);
 
       const nextTokens: AttemptToken[] = Array.isArray(scoreData.words)
         ? scoreData.words.map((item: any) => ({
@@ -348,6 +416,8 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       return false;
     }
   };
+
+
   // Lets user record their attempt
   const handleRecord = async () => {
     if (recording) {
@@ -626,6 +696,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
     setTimingWordAmt(0);
     setAmtMispronounced(0);
     setCorrectWordAmt(0);
+    setProgress(0);
     setTotalWords(0);
     setAttemptScore(0);
   };
@@ -637,7 +708,11 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
           <View style={styles.scrollFix}>
             <ScrollView
               style={styles.scroll}
-              contentContainerStyle={styles.scrollContent}
+              /*contentContainerStyle={styles.scrollContent}*/
+              contentContainerStyle={[
+                styles.scrollContent,
+                { paddingBottom: isFinished ? 300 + insets.bottom : 160 + insets.bottom },
+                ]}
               showsVerticalScrollIndicator={false}
             >
             {/* Error mapping for each word in passage as user reads it */}
@@ -693,11 +768,6 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
                   <View style={styles.errorBreakdown}>
                     <Text style={styles.errorTitle}>Error Breakdown</Text>
                     <View style={styles.grid}>
-                      <View style={[styles.stats, styles.correct]}>
-                        <Text style={styles.label}>Correct</Text>
-                        <Text style={styles.valueCorrect}>{correctWordAmt}</Text>
-                      </View>
-
                       <View style={[styles.stats, styles.mispronounced]}>
                         <Text style={styles.label}>Mispronounced</Text>
                         <Text style={styles.valueRed}>{amtMispronounced}</Text>
@@ -723,13 +793,33 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
               )}
 
               {isFinished && !doneEvaluation && (
-                <Modal transparent animationType="fade">
-                  <BlurView intensity={40} style={styles.overlay}>
-                    <View style={styles.evaluationView}>
-                      <ActivityIndicator size="large" color={t.colors.primary} />
-                      <Text style={{ marginTop: 15, fontSize: 16 }}>Evaluating...</Text>
+                <Modal visible={!doneEvaluation} transparent animationType="fade">
+                    <View style={styles.loadingOverlay}>
+                        <View style={styles.loadingCard}>
+                        <Text style={styles.loadingTitle}>Evaluating</Text>
+
+                        <Text style={styles.loadingStage}>
+                            {jobStatus?.message || "Processing..."}
+                        </Text>
+
+                        <View style={styles.progressTrack}>
+                            <View
+                            style={[
+                                styles.progressFill,
+                                { width: `${Math.max(8, jobStatus?.progress_percent ?? 8)}%` },
+                            ]}
+                            />
+                        </View>
+
+                        <Text style={styles.progressPercent}>
+                            {jobStatus?.progress_percent ?? 0}%
+                        </Text>
+
+                        <Text style={styles.loadingSubtext}>
+                            This progress updates from the real backend processing stage.
+                        </Text>
+                        </View>
                     </View>
-                  </BlurView>
                 </Modal>
               )}
             </ScrollView>
@@ -921,7 +1011,7 @@ function makeStyles(t: Theme) {
       flex: 1,
     },
     scrollContent: {
-      paddingBottom: 1,
+      flexGrow: 1,
     },
     tryAnother: {
       paddingVertical: 18,
@@ -960,6 +1050,60 @@ function makeStyles(t: Theme) {
       fontSize: 10,
       color: t.colors.primary,
     },
+    loadingOverlay: {
+        flex: 1,
+        backgroundColor: "rgba(0,0,0,0.35)",
+        alignItems: "center",
+        justifyContent: "center",
+        paddingHorizontal: 24,
+        },
+        loadingCard: {
+        width: "100%",
+        maxWidth: 380,
+        backgroundColor: t.colors.surface,
+        borderRadius: 14,
+        padding: 20,
+        borderWidth: 1,
+        borderColor: t.colors.border,
+        },
+        loadingTitle: {
+        fontSize: 18,
+        fontWeight: "700",
+        color: t.colors.text,
+        marginBottom: 10,
+        textAlign: "center",
+        },
+        loadingStage: {
+        fontSize: 14,
+        fontWeight: "600",
+        color: t.colors.text,
+        textAlign: "center",
+        marginBottom: 14,
+        },
+        progressTrack: {
+        height: 12,
+        borderRadius: 999,
+        backgroundColor: t.colors.surface2,
+        overflow: "hidden",
+        },
+        progressFill: {
+        height: "100%",
+        borderRadius: 999,
+        backgroundColor: t.colors.primary,
+        },
+        progressPercent: {
+        marginTop: 10,
+        textAlign: "center",
+        fontSize: 13,
+        fontWeight: "700",
+        color: t.colors.text,
+        },
+        loadingSubtext: {
+        marginTop: 10,
+        textAlign: "center",
+        fontSize: 12,
+        color: t.colors.textMuted,
+        },
     playButton: {
       width: 34,
       height: 34,
