@@ -511,7 +511,7 @@ function PassageCard({
             />
             <StatBox
               styles={styles}
-              label="Words"
+              label="Words Correct"
               value={`${passage.wordsMatched}/${passage.wordsTotal}`}
               tone="correct"
             />

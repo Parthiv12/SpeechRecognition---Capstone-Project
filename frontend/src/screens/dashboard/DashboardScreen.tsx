@@ -450,9 +450,9 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
  * This helps the user quickly recognize strong vs weaker sessions.
  */
 function scoreColor(score: number, t: any) {
-  if (score >= 90) return { color: t.colors.success };
-  if (score >= 75) return { color: t.colors.primary };
-  return { color: t.colors.warning };
+  if (score >= 85) return { color: t.colors.success };
+  if (score >= 70) return { color: t.colors.warning };
+  return { color: t.colors.danger };
 }
 
 function makeStyles(t: any) {

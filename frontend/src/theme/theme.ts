@@ -42,8 +42,8 @@ export const lightTheme: Theme = {
     primary: "#1E66F5",
     primarySoft: "#EEF3FF",
 
-    success: "#2E7D32",
-    warning: "#D86B00",
+    success: "#059669",
+    warning: "#D97706",
     danger: "#D24B4B",
   },
   spacing: {
