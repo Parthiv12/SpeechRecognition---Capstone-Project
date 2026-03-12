@@ -174,13 +174,61 @@ def _load_session_passages(cursor, session_id, fallback_language_code):
     return passages
 
 
+def _compute_session_duration_minutes(cursor, session_id, start_time, end_time):
+    cursor.execute(
+        """
+        SELECT
+            SUM(span_seconds) AS total_seconds,
+            COUNT(*)::int AS attempts_with_span
+        FROM (
+            SELECT
+                fs.attempt_id,
+                (
+                    MAX(fsw.attempt_end)::double precision
+                    - MIN(fsw.attempt_start)::double precision
+                ) AS span_seconds
+            FROM final_scoring fs
+            INNER JOIN final_scoring_words fsw
+                ON fsw.final_scoring_id = fs.id
+            INNER JOIN attempts a
+                ON a.id = fs.attempt_id
+            WHERE a.session_id = %s
+              AND fsw.attempt_start IS NOT NULL
+              AND fsw.attempt_end IS NOT NULL
+            GROUP BY fs.attempt_id
+            HAVING MAX(fsw.attempt_end)::double precision >= MIN(fsw.attempt_start)::double precision
+        ) spans
+        """,
+        (session_id,),
+    )
+    scoring_row = cursor.fetchone()
+    scoring_total_seconds = float(scoring_row[0]) if scoring_row and scoring_row[0] is not None else None
+
+    if scoring_total_seconds is not None and scoring_total_seconds > 0:
+        return max(0.0, scoring_total_seconds / 60.0)
+
+    cursor.execute(
+        """
+        SELECT EXTRACT(EPOCH FROM (MAX(created_at) - MIN(created_at)))
+        FROM attempts
+        WHERE session_id = %s
+        """,
+        (session_id,),
+    )
+    attempt_timeline_seconds = cursor.fetchone()[0]
+    if attempt_timeline_seconds is not None:
+        return max(0.0, float(attempt_timeline_seconds) / 60.0)
+
+    if start_time and end_time:
+        return max(0.0, (end_time - start_time).total_seconds() / 60.0)
+
+    return 0.0
+
+
 # Added by Angelo: build one full session payload in the frontend shape
 def _build_session_payload(cursor, row):
     session_id, session_name, language_code, start_time, end_time, avg_score, passages_count = row
-
-    duration_min = 0
-    if start_time and end_time:
-        duration_min = max(0, int((end_time - start_time).total_seconds() // 60))
+    duration_min = _compute_session_duration_minutes(cursor, session_id, start_time, end_time)
 
     passages = _load_session_passages(cursor, session_id, language_code or "EN")
 
@@ -188,7 +236,7 @@ def _build_session_payload(cursor, row):
         "id": int(session_id),
         "name": session_name,
         "dateLabel": _build_date_label(start_time),
-        "durationMin": int(duration_min),
+        "durationMin": round(float(duration_min), 4),
         "passagesCount": int(passages_count or len(passages)),
         "avgScorePercent": int(round(avg_score or 0)),
         "languageTags": [language_code] if language_code else [],
