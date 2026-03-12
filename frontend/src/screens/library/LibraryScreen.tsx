@@ -8,6 +8,7 @@ import {
   TextInput,
   Alert,
 } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AuthStackParams } from "../../navigation/types";
@@ -22,6 +23,7 @@ type Passage = {
   title: string;
   languageCode: string;
   reference_passage_id: number;
+  source: string;
   difficulty: "easy" | "challenging";
   excerpt: string;
   reference_audio_uri?: string;
@@ -108,6 +110,32 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
     });
   };
 
+  const handleDeleteCustomPassage = (item: Passage) => {
+    Alert.alert(
+      "Delete custom passage",
+      "This removes it from your library. It will still appear in past session history.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await api.delete(`/reference_passages/${item.reference_passage_id}`);
+              await loadLibraryPassages();
+            } catch (err) {
+              console.log("Failed to delete custom passage:", err);
+              Alert.alert("Could not delete passage", "Please try again.");
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const isUserUploadedPassage = (source: string) =>
+    String(source || "").trim().toLowerCase() === "user";
+
   const EASY_THRESHOLD = 80;
 
   const basePassages = useMemo(
@@ -161,6 +189,7 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
         title: passage.title,
         languageCode: (passage.language_code || "").toUpperCase(),
         reference_passage_id: passage.reference_passage_id,
+        source: passage.source,
         excerpt: passage.passage_text,
         fullText: passage.passage_text,
         reference_audio_uri: passage.audio_url || "",
@@ -202,6 +231,9 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
     >
       <View style={styles.passageHeader}>
         <Text style={styles.passageTitle}>{item.title}</Text>
+        <Text style={[styles.difficulty, styles[difficultyStyleMap[item.difficulty]]]}>
+          {item.difficulty.charAt(0).toUpperCase() + item.difficulty.slice(1)}
+        </Text>
       </View>
 
       <Text style={styles.passageExcerpt} numberOfLines={2}>
@@ -209,9 +241,14 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
       </Text>
 
       <View style={styles.passageFooter}>
-        <Text style={[styles.difficulty, styles[difficultyStyleMap[item.difficulty]]]}>
-          {item.difficulty.charAt(0).toUpperCase() + item.difficulty.slice(1)}
-        </Text>
+        {isUserUploadedPassage(item.source) ? (
+          <Pressable
+            style={styles.deleteIconBtn}
+            onPress={() => handleDeleteCustomPassage(item)}
+          >
+            <Ionicons name="trash-outline" size={16} color={t.colors.textMuted} />
+          </Pressable>
+        ) : null}
       </View>
     </Pressable>
   );
@@ -347,6 +384,14 @@ function makeStyles(t: any) {
       marginBottom: 8,
     },
     passageTitle: { fontSize: 16, fontWeight: "600", color: t.colors.text, flex: 1 },
+    deleteIconBtn: {
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: 6,
+      borderWidth: 1,
+      borderColor: t.colors.border,
+      backgroundColor: t.colors.surface,
+    },
     passageExcerpt: { fontSize: 13, color: t.colors.textMuted, lineHeight: 18, marginBottom: 12 },
 
     passageFooter: { flexDirection: "row", justifyContent: "flex-end" },

@@ -16,6 +16,14 @@ def get_library_passages(
     service = GetLibraryPassagesService(token, session_id)
     return service.get_library_passages()
 
+@router.delete("/reference_passages/{reference_passage_id}")
+def delete_custom_reference_passage(
+    reference_passage_id: int,
+    token: str = Depends(oauth2),
+):
+    service = DeleteCustomPassageService(token, reference_passage_id)
+    return service.delete_custom_passage()
+
 @router.post("/reference_passages/upload_custom", response_model=UploadCustomPassageResponse)
 async def upload_custom_passage(
     session_id: int = Form(...),

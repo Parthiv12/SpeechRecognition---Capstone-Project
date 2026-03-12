@@ -20,6 +20,27 @@ TITLE_MAX_CHARS = 40
 RUN_MFA_ON_UPLOAD = True
 RUN_GOP_ON_UPLOAD = True
 
+
+def _ensure_deleted_at_column(conn):
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                ALTER TABLE public.reference_passages
+                ADD COLUMN IF NOT EXISTS deleted_at timestamptz NULL
+                """
+            )
+            cursor.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_reference_passages_deleted_at
+                ON public.reference_passages (deleted_at)
+                """
+            )
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        print("Ensure deleted_at column Error:", repr(e))
+
 class GetLibraryPassagesService:
     def __init__(self, token: str, session_id: int):
         self.__token = token
@@ -47,7 +68,21 @@ class GetLibraryPassagesService:
         conn = get_conn()
 
         try:
+            _ensure_deleted_at_column(conn)
             with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT EXISTS (
+                        SELECT 1
+                        FROM information_schema.columns
+                        WHERE table_schema = 'public'
+                          AND table_name = 'reference_passages'
+                          AND column_name = 'deleted_at'
+                    )
+                    """
+                )
+                has_deleted_at = bool(cursor.fetchone()[0])
+
                 cursor.execute(
                     """
                     SELECT 1
@@ -59,34 +94,65 @@ class GetLibraryPassagesService:
                 if cursor.fetchone() is None:
                     raise HTTPException(status_code=404, detail="Session not found")
 
-                cursor.execute(
-                    """
-                    SELECT
-                        rp.id,
-                        rp.title,
-                        rp.passage_text,
-                        rp.language,
-                        rp.source,
-                        ra.audio_url
-                    FROM sessions s
-                    JOIN reference_passages rp
-                        ON UPPER(rp.language) = UPPER(s.language_code)
-                    LEFT JOIN LATERAL (
-                        SELECT audio_url
-                        FROM reference_audio
-                        WHERE reference_passage_id = rp.id
-                        ORDER BY id DESC
-                        LIMIT 1
-                    ) ra ON TRUE
-                    WHERE s.id = %s
-                      AND s.user_id = %s
-                      AND (rp.source = 'system' OR rp.owner_user_id = %s)
-                    ORDER BY
-                        CASE WHEN rp.source = 'user' THEN 0 ELSE 1 END,
-                        rp.id DESC
-                    """,
-                    (self.__session_id, user_id, user_id),
-                )
+                if has_deleted_at:
+                    cursor.execute(
+                        """
+                        SELECT
+                            rp.id,
+                            rp.title,
+                            rp.passage_text,
+                            rp.language,
+                            rp.source,
+                            ra.audio_url
+                        FROM sessions s
+                        JOIN reference_passages rp
+                            ON UPPER(rp.language) = UPPER(s.language_code)
+                        LEFT JOIN LATERAL (
+                            SELECT audio_url
+                            FROM reference_audio
+                            WHERE reference_passage_id = rp.id
+                            ORDER BY id DESC
+                            LIMIT 1
+                        ) ra ON TRUE
+                        WHERE s.id = %s
+                          AND s.user_id = %s
+                          AND (rp.source = 'system' OR rp.owner_user_id = %s)
+                          AND rp.deleted_at IS NULL
+                        ORDER BY
+                            CASE WHEN LOWER(TRIM(rp.source)) = 'user' THEN 0 ELSE 1 END,
+                            rp.id DESC
+                        """,
+                        (self.__session_id, user_id, user_id),
+                    )
+                else:
+                    cursor.execute(
+                        """
+                        SELECT
+                            rp.id,
+                            rp.title,
+                            rp.passage_text,
+                            rp.language,
+                            rp.source,
+                            ra.audio_url
+                        FROM sessions s
+                        JOIN reference_passages rp
+                            ON UPPER(rp.language) = UPPER(s.language_code)
+                        LEFT JOIN LATERAL (
+                            SELECT audio_url
+                            FROM reference_audio
+                            WHERE reference_passage_id = rp.id
+                            ORDER BY id DESC
+                            LIMIT 1
+                        ) ra ON TRUE
+                        WHERE s.id = %s
+                          AND s.user_id = %s
+                          AND (rp.source = 'system' OR rp.owner_user_id = %s)
+                        ORDER BY
+                            CASE WHEN LOWER(TRIM(rp.source)) = 'user' THEN 0 ELSE 1 END,
+                            rp.id DESC
+                        """,
+                        (self.__session_id, user_id, user_id),
+                    )
                 rows = cursor.fetchall()
 
                 return {
@@ -110,6 +176,109 @@ class GetLibraryPassagesService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Failed to fetch reference passages",
             )
+        finally:
+            release_conn(conn)
+
+
+class DeleteCustomPassageService:
+    def __init__(self, token: str, reference_passage_id: int):
+        self.__token = token
+        self.__reference_passage_id = reference_passage_id
+
+    def delete_custom_passage(self):
+        return self.__delete_custom_passage()
+
+    def __get_user_id_from_token(self) -> int:
+        try:
+            payload = jwt.decode(
+                self.__token,
+                os.environ["SECRET_KEY"],
+                algorithms=[os.environ["ALGORITHM"]],
+            )
+            user_id = payload.get("sub")
+            if user_id is None:
+                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+            return int(user_id)
+        except Exception:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+
+    def __delete_custom_passage(self):
+        user_id = self.__get_user_id_from_token()
+        conn = get_conn()
+
+        try:
+            _ensure_deleted_at_column(conn)
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT EXISTS (
+                        SELECT 1
+                        FROM information_schema.columns
+                        WHERE table_schema = 'public'
+                          AND table_name = 'reference_passages'
+                          AND column_name = 'deleted_at'
+                    )
+                    """
+                )
+                has_deleted_at = bool(cursor.fetchone()[0])
+
+                if not has_deleted_at:
+                    raise HTTPException(
+                        status_code=500,
+                        detail="Delete requires DB migration: add deleted_at column to reference_passages",
+                    )
+
+                cursor.execute(
+                    """
+                    UPDATE reference_passages
+                                        SET deleted_at = NOW()
+                    WHERE id = %s
+                      AND owner_user_id = %s
+                                            AND LOWER(TRIM(source)) = 'user'
+                                            AND deleted_at IS NULL
+                    RETURNING id
+                    """,
+                    (self.__reference_passage_id, user_id),
+                )
+                row = cursor.fetchone()
+
+                if row:
+                    conn.commit()
+                    return {"message": "Custom passage deleted", "reference_passage_id": row[0]}
+
+                cursor.execute(
+                    """
+                    SELECT owner_user_id, source, deleted_at
+                    FROM reference_passages
+                    WHERE id = %s
+                    """,
+                    (self.__reference_passage_id,),
+                )
+                existing = cursor.fetchone()
+
+                if not existing:
+                    raise HTTPException(status_code=404, detail="Passage not found")
+
+                owner_user_id, source, deleted_at = existing
+                normalized_source = (source or "").strip().lower()
+                if normalized_source != "user":
+                    raise HTTPException(status_code=400, detail="Only custom uploaded passages can be deleted")
+
+                if deleted_at is not None:
+                    return {"message": "Custom passage already deleted", "reference_passage_id": self.__reference_passage_id}
+
+                if owner_user_id != user_id:
+                    raise HTTPException(status_code=403, detail="You can only delete your own custom passages")
+
+                raise HTTPException(status_code=400, detail="Could not delete custom passage")
+
+        except HTTPException:
+            conn.rollback()
+            raise
+        except Exception as e:
+            conn.rollback()
+            print("Delete Custom Passage Error:", repr(e))
+            raise HTTPException(status_code=400, detail="Failed to delete custom passage")
         finally:
             release_conn(conn)
 
