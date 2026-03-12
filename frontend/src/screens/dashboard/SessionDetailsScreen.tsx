@@ -305,6 +305,7 @@ export default function SessionDetailsScreen({ route, navigation }: Props) {
                 <Text style={styles.topScore}>{session.avgScorePercent}%</Text>
                 <Text style={styles.topScoreLabel}>Average</Text>
               </View>
+
             </View>
           </View>
 
@@ -647,8 +648,8 @@ function BreakBox({
 // Added by Angelo: consistent score color rules for session/passage score labels
 function scoreColor(score: number, t: Theme) {
   if (score >= 90) return { color: t.colors.success };
-  if (score >= 75) return { color: t.colors.primary };
-  return { color: t.colors.warning };
+  if (score >= 75) return { color: t.colors.warning };
+  return { color: t.colors.danger };
 }
 
 // Added by Angelo: token chip background based on backend scoring result

@@ -1,7 +1,7 @@
 #file made by Sarah
 from backend.services.reference_passage_service import *
 from backend.models.models import *
-from fastapi import APIRouter, Depends, UploadFile, File, Form, BackgroundTasks
+from fastapi import APIRouter, Depends, UploadFile, File, Form, BackgroundTasks, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 
 router = APIRouter()
@@ -15,6 +15,14 @@ def get_library_passages(
 ):
     service = GetLibraryPassagesService(token, session_id)
     return service.get_library_passages()
+
+@router.delete("/reference_passages/{reference_passage_id}")
+def delete_custom_reference_passage(
+    reference_passage_id: int,
+    token: str = Depends(oauth2),
+):
+    service = DeleteCustomPassageService(token, reference_passage_id)
+    return service.delete_custom_passage()
 
 @router.post("/reference_passages/upload_custom", response_model=UploadCustomPassageResponse)
 async def upload_custom_passage(
@@ -48,3 +56,20 @@ def get_upload_custom_passage_status(
 ):
     service = UploadCustomPassageJobService(token)
     return service.get_status(job_id)
+
+
+@router.delete("/reference_passages/{reference_passage_id}")
+def delete_custom_passage(
+    reference_passage_id: int,
+    token: str = Depends(oauth2),
+):
+    service = DeleteCustomPassageService(token, reference_passage_id)
+    result = service.delete_custom_passage()
+
+    if result != 1:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Failed to delete custom passage",
+        )
+
+    return {"message": "Custom passage removed from library"}

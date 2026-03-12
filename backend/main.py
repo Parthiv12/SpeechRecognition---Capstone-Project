@@ -17,7 +17,8 @@ oauth2 = OAuth2PasswordBearer(tokenUrl='auth/login')
 
 origins = [
     "http://localhost:8081",
-    "https://localhost"
+    "https://localhost",
+    "https://parotidean-unfiscally-charlott.ngrok-free.dev",
 ]
 
 #Allows connection to frontend

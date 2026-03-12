@@ -165,14 +165,20 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       tokens: attemptTokens,
     };
 
+    const nextScores = [...latestScore, attemptScore];
+    const nextAvgScore =
+      nextScores.length > 0
+        ? Math.round(nextScores.reduce((sum, value) => sum + value, 0) / nextScores.length)
+        : 0;
+
     navigation.navigate("Library", {
       sessionId: sessionId,
       durationMs: totalDuration,
       sessionDateLabel: dateLabel,
       passages: [...passageAttemptList, attempt],
       languageCode: languageCode,
-      score: latestScore,
-      avgScorePercent: avgScore,
+      score: nextScores,
+      avgScorePercent: nextAvgScore,
       passageCount,
     });
   };
@@ -194,13 +200,20 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
     };
 
     const finalPassages = [...passageAttemptList, attempt];
+    const calculatedAvg =
+      finalPassages.length > 0
+        ? Math.round(
+            finalPassages.reduce((sum, item) => sum + (item.scorePercent ?? 0), 0) /
+              finalPassages.length
+          )
+        : 0;
 
     const session: PracticeSession = {
       id: sessionId,
       dateLabel,
-      durationMin: totalDuration,
+      durationMin: totalDuration / (60 * 1000),
       passagesCount: finalPassages.length,
-      avgScorePercent: avgScore,
+      avgScorePercent: calculatedAvg,
       languageTags: [languageCode],
       passages: finalPassages,
     };
