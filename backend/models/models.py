@@ -119,3 +119,4 @@ class UploadJobStatusResponse(BaseModel):
     message: str
     error_message: Optional[str] = None
     reference_passage_id: Optional[int] = None
+    

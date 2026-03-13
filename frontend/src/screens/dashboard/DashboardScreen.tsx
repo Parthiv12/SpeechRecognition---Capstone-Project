@@ -130,6 +130,18 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
     return (session as any).name || "Practice Session";
   }, []);
 
+  const formatSessionDuration = useCallback((durationMin: number) => {
+    const safeDuration = Number.isFinite(durationMin) ? Math.max(0, durationMin) : 0;
+    const minWhole = Math.floor(safeDuration);
+    const secWhole = Math.round((safeDuration - minWhole) * 60);
+
+    if (minWhole > 0) {
+      return secWhole > 0 ? `${minWhole} min ${secWhole} sec` : `${minWhole} min`;
+    }
+
+    return `${secWhole} sec`;
+  }, []);
+
   // Added by Angelo: open edit modal with current session name
   const openEditModal = useCallback((session: PracticeSession) => {
     setEditingSessionId(session.id);
@@ -234,7 +246,7 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
                 <View style={styles.metaRow}>
                   <View style={styles.metaItem}>
                     <Ionicons name="time-outline" size={14} color={t.colors.textMuted} />
-                    <Text style={styles.metaText}>{item.durationMin} min</Text>
+                    <Text style={styles.metaText}>{formatSessionDuration(item.durationMin)}</Text>
                   </View>
 
                   <View style={styles.metaItem}>
@@ -296,7 +308,7 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
         </View>
       );
     },
-    [navigation, styles, t, getSessionName, openEditModal, handleDeleteSession]
+    [navigation, styles, t, getSessionName, formatSessionDuration, openEditModal, handleDeleteSession]
   );
 
   return (
@@ -450,9 +462,9 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
  * This helps the user quickly recognize strong vs weaker sessions.
  */
 function scoreColor(score: number, t: any) {
-  if (score >= 90) return { color: t.colors.success };
-  if (score >= 75) return { color: t.colors.primary };
-  return { color: t.colors.warning };
+  if (score >= 80) return { color: t.colors.success };
+  if (score >= 70) return { color: t.colors.warning };
+  return { color: t.colors.danger };
 }
 
 function makeStyles(t: any) {
