@@ -254,191 +254,308 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
 
 
   // evaluates user pronounciation
-  const errorEvaluation = async (uri: string) => {
+  // const errorEvaluation = async (uri: string) => {
+  //   if (!API_URL) {
+  //     Alert.alert("Config Error", "API URL is missing.");
+  //     setDoneEvaluation(true);
+  //     return false;
+  //   }
+  //   setProgress(0);
+  //   setJobStatus({
+  //       progress_percent: 0,
+  //       message: "Starting...",
+  //   });
+  //   const token = await getToken(ACCESS_TOKEN);
+  //   if (!token) {
+  //     Alert.alert("Not logged in", "Please log in again.");
+  //     setDoneEvaluation(true);
+  //     return false;
+  //   }
+
+  //   try {
+  //     console.log("inside evaluation");
+  //     console.log("sending evaluate request now via FileSystem.uploadAsync...");
+  //     console.log("upload uri:", uri);
+  //     console.log("upload endpoint:", `${API_URL}/evaluate`);
+
+  //     const response = await FileSystem.uploadAsync(`${API_URL}/evaluate`, uri, {
+  //       httpMethod: "POST",
+  //       uploadType: FileSystem.FileSystemUploadType.MULTIPART,
+  //       fieldName: "audio",
+  //       mimeType: "audio/mp4",
+  //       headers: {
+  //         Authorization: `Bearer ${token}`,
+  //         Accept: "application/json",
+  //       },
+  //       parameters: {
+  //         language_code: String(languageCode),
+  //         passage_text: String(text),
+  //         session_id: String(sessionId),
+  //         reference_passage_id: String(reference_passage_id),
+  //       },
+  //     });
+
+  //     console.log("upload finished");
+  //     console.log("response status:", response.status);
+  //     console.log("response headers:", response.headers);
+  //     console.log("response body raw:", response.body);
+
+  //     let data: any = null;
+  //     try {
+  //       data = response.body ? JSON.parse(response.body) : null;
+  //       console.log("response body parsed:", data);
+  //     } catch (parseErr) {
+  //       console.log("json parse error:", parseErr);
+  //       Alert.alert(
+  //         "Recording Error",
+  //         "Server responded, but response was not valid JSON."
+  //       );
+  //       setDoneEvaluation(true);
+  //       return false;
+  //     }
+
+  //     if (response.status < 200 || response.status >= 300) {
+  //       const msg =
+  //         data?.detail ||
+  //         response.body ||
+  //         `Evaluation failed with status ${response.status}`;
+
+  //       console.log("evaluate failed parsed:", msg);
+  //       Alert.alert(
+  //         "Recording Error",
+  //         typeof msg === "string" ? msg : JSON.stringify(msg)
+  //       );
+  //       setDoneEvaluation(true);
+  //       return false;
+  //     }
+
+  //       const jobId = data?.job_id;
+
+  //       if (!jobId) {
+  //           Alert.alert("Recording Error", "Backend did not return job id.");
+  //           setDoneEvaluation(true);
+  //           return false;
+  //       }
+
+  //       console.log("jobId:", jobId);
+
+  //       let progress = 0;
+
+  //       while (progress < 100) {
+  //           await new Promise(r => setTimeout(r, 1000));
+
+  //           const statusRes = await fetch(`${API_URL}/job/${jobId}`, {
+  //               headers: {
+  //               Authorization: `Bearer ${token}`,
+  //               },
+  //           }); 
+            
+
+  //           const statusData = await statusRes.json();
+
+  //           progress = statusData?.progress ?? 0;
+  //           let msg = "Evaluating...";
+
+  //           if (progress < 25) {
+  //               msg = "Preprocessing audio...";
+  //           }
+  //           else if (progress < 50) {
+  //               msg = "Aligning speech...";
+  //           }
+  //           else if (progress < 75) {
+  //               msg = "Extracting pronunciation features...";
+  //           }
+  //           else if (progress < 95) {
+  //               msg = "Scoring pronunciation...";
+  //           }
+  //           else {
+  //               msg = "Finalizing results...";
+  //           }
+            
+  //           setJobStatus({
+  //               progress_percent: progress,
+  //               message: msg,
+  //           })
+  //           setProgress(progress);
+        
+  //       }
+  //       try {
+  //         const resultRes = await fetch(`${API_URL}/result/${jobId}`, {
+  //             headers: {
+  //               Authorization: `Bearer ${token}`,
+  //             },
+  //           });
+            
+  //           const resultData = await resultRes.json();
+  //           const scoreData = resultData?.final_score;
+            
+  //           console.log("scoreData:", scoreData);
+          
+          
+  //         if (!scoreData) {
+  //           Alert.alert("Recording Error", "Preprocessing and Alignment Error");
+  //           setDoneEvaluation(true);
+  //           refresh();
+  //           return false;
+  //       }
+
+  //         setAttemptid(scoreData.attempt_id);
+  //         setCorrectWordAmt(scoreData.correct_words ?? 0);
+  //         setTimingWordAmt(scoreData.timing_words ?? 0);
+  //         setSkippedWordAmt(scoreData.skipped_words ?? 0);
+  //         setAddedWordAmt(scoreData.added_words ?? 0);
+  //         setAmtMispronounced(scoreData.mispronounced_words ?? 0);
+  //         setAttemptScore(Math.floor(scoreData.overall_accuracy ?? 0));
+  //         setTotalWords(scoreData.total_words ?? 0);
+  //         setIsLoading(false);
+
+  //         const nextTokens: AttemptToken[] = Array.isArray(scoreData.words)
+  //           ? scoreData.words.map((item: any) => ({
+  //               word: item?.word_text ?? "",
+  //               status: item?.status ?? "correct",
+  //             }))
+  //           : [];
+          
+  //         highlightPassage(scoreData.words);
+  //         setAttemptTokens(nextTokens);
+  //         setDoneEvaluation(true);
+  //         return true;
+  //       } catch (alignmentErr) {
+  //         console.log("Alignment Error: ", alignmentErr);
+  //         Alert.alert(
+  //           "Recording Error",
+  //           "Speech is not alignable with passage text, please try again."
+  //         );
+  //       }
+  //   } catch (err: any) {
+  //     console.log("evaluate upload failed full error:", err);
+  //     console.log("evaluate upload failed message:", err?.message);
+  //     console.log("evaluate upload failed code:", err?.code);
+  //     console.log("evaluate upload failed stack:", err?.stack);
+
+  //     Alert.alert("Recording Error", err?.message || "Unknown upload error");
+  //     setDoneEvaluation(true);
+  //     return false;
+  //   }
+  // };
+
+  const azureEvaluation = async (uri: string) => {
     if (!API_URL) {
       Alert.alert("Config Error", "API URL is missing.");
       setDoneEvaluation(true);
       return false;
     }
-    setProgress(0);
-    setJobStatus({
-        progress_percent: 0,
-        message: "Starting...",
-    });
+    const formData = new FormData();
+    setDoneEvaluation(true);
+    formData.append("file", {
+      uri,
+      name: "audio.wav",
+      type: "audio/wav",
+    } as any);
+
     const token = await getToken(ACCESS_TOKEN);
     if (!token) {
       Alert.alert("Not logged in", "Please log in again.");
       setDoneEvaluation(true);
       return false;
     }
+    const response = await FileSystem.uploadAsync(`${API_URL}/new_evaluation`, uri, {
+      httpMethod: "POST",
+      uploadType: FileSystem.FileSystemUploadType.MULTIPART,
+      fieldName: "audio_file",
+      mimeType: "audio/wav",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+      parameters: {
+        language_code: String(languageCode),
+        passage_text: String(text),
+        session_id: String(sessionId),
+        reference_passage_id: String(reference_passage_id),
+      },
+    });
 
+    console.log("upload finished");
+    console.log("response status:", response.status);
+    console.log("response headers:", response.headers);
+    console.log("response body raw:", response.body);
+
+    let data: any = null;
     try {
-      console.log("inside evaluation");
-      console.log("sending evaluate request now via FileSystem.uploadAsync...");
-      console.log("upload uri:", uri);
-      console.log("upload endpoint:", `${API_URL}/evaluate`);
-
-      const response = await FileSystem.uploadAsync(`${API_URL}/evaluate`, uri, {
-        httpMethod: "POST",
-        uploadType: FileSystem.FileSystemUploadType.MULTIPART,
-        fieldName: "audio",
-        mimeType: "audio/mp4",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: "application/json",
-        },
-        parameters: {
-          language_code: String(languageCode),
-          passage_text: String(text),
-          session_id: String(sessionId),
-          reference_passage_id: String(reference_passage_id),
-        },
-      });
-
-      console.log("upload finished");
-      console.log("response status:", response.status);
-      console.log("response headers:", response.headers);
-      console.log("response body raw:", response.body);
-
-      let data: any = null;
-      try {
-        data = response.body ? JSON.parse(response.body) : null;
-        console.log("response body parsed:", data);
-      } catch (parseErr) {
-        console.log("json parse error:", parseErr);
-        Alert.alert(
-          "Recording Error",
-          "Server responded, but response was not valid JSON."
-        );
-        setDoneEvaluation(true);
-        return false;
-      }
-
-      if (response.status < 200 || response.status >= 300) {
-        const msg =
-          data?.detail ||
-          response.body ||
-          `Evaluation failed with status ${response.status}`;
-
-        console.log("evaluate failed parsed:", msg);
-        Alert.alert(
-          "Recording Error",
-          typeof msg === "string" ? msg : JSON.stringify(msg)
-        );
-        setDoneEvaluation(true);
-        return false;
-      }
-
-        const jobId = data?.job_id;
-
-        if (!jobId) {
-            Alert.alert("Recording Error", "Backend did not return job id.");
-            setDoneEvaluation(true);
-            return false;
-        }
-
-        console.log("jobId:", jobId);
-
-        let progress = 0;
-
-        while (progress < 100) {
-            await new Promise(r => setTimeout(r, 1000));
-
-            const statusRes = await fetch(`${API_URL}/job/${jobId}`, {
-                headers: {
-                Authorization: `Bearer ${token}`,
-                },
-            }); 
-            
-
-            const statusData = await statusRes.json();
-
-            progress = statusData?.progress ?? 0;
-            let msg = "Evaluating...";
-
-            if (progress < 25) {
-                msg = "Preprocessing audio...";
-            }
-            else if (progress < 50) {
-                msg = "Aligning speech...";
-            }
-            else if (progress < 75) {
-                msg = "Extracting pronunciation features...";
-            }
-            else if (progress < 95) {
-                msg = "Scoring pronunciation...";
-            }
-            else {
-                msg = "Finalizing results...";
-            }
-            
-            setJobStatus({
-                progress_percent: progress,
-                message: msg,
-            })
-            setProgress(progress);
-        
-        }
-        try {
-          const resultRes = await fetch(`${API_URL}/result/${jobId}`, {
-              headers: {
-                Authorization: `Bearer ${token}`,
-              },
-            });
-            
-            const resultData = await resultRes.json();
-            const scoreData = resultData?.final_score;
-            
-            console.log("scoreData:", scoreData);
-          
-          
-          if (!scoreData) {
-            Alert.alert("Recording Error", "Preprocessing and Alignment Error");
-            setDoneEvaluation(true);
-            refresh();
-            return false;
-        }
-
-          setAttemptid(scoreData.attempt_id);
-          setCorrectWordAmt(scoreData.correct_words ?? 0);
-          setTimingWordAmt(scoreData.timing_words ?? 0);
-          setSkippedWordAmt(scoreData.skipped_words ?? 0);
-          setAddedWordAmt(scoreData.added_words ?? 0);
-          setAmtMispronounced(scoreData.mispronounced_words ?? 0);
-          setAttemptScore(Math.floor(scoreData.overall_accuracy ?? 0));
-          setTotalWords(scoreData.total_words ?? 0);
-          setIsLoading(false);
-
-          const nextTokens: AttemptToken[] = Array.isArray(scoreData.words)
-            ? scoreData.words.map((item: any) => ({
-                word: item?.word_text ?? "",
-                status: item?.status ?? "correct",
-              }))
-            : [];
-          
-          highlightPassage(scoreData.words);
-          setAttemptTokens(nextTokens);
-          setDoneEvaluation(true);
-          return true;
-        } catch (alignmentErr) {
-          console.log("Alignment Error: ", alignmentErr);
-          Alert.alert(
-            "Recording Error",
-            "Speech is not alignable with passage text, please try again."
-          );
-        }
-    } catch (err: any) {
-      console.log("evaluate upload failed full error:", err);
-      console.log("evaluate upload failed message:", err?.message);
-      console.log("evaluate upload failed code:", err?.code);
-      console.log("evaluate upload failed stack:", err?.stack);
-
-      Alert.alert("Recording Error", err?.message || "Unknown upload error");
+      data = response.body ? JSON.parse(response.body) : null;
+      console.log("response body parsed:", data);
+    } catch (parseErr) {
+      console.log("json parse error:", parseErr);
+      Alert.alert(
+        "Recording Error",
+        "Server responded, but response was not valid JSON."
+      );
       setDoneEvaluation(true);
       return false;
     }
-  };
 
+    if (response.status < 200 || response.status >= 300) {
+      const msg =
+      data?.detail ||
+      response.body ||
+      `Evaluation failed with status ${response.status}`;
+
+      console.log("evaluate failed parsed:", msg);
+      Alert.alert(
+        "Recording Error",
+        typeof msg === "string" ? msg : JSON.stringify(msg)
+      );
+      setDoneEvaluation(true);
+      return false;
+    }
+
+    
+      
+      
+      
+      // if (!scoreData) {
+      //   Alert.alert("Recording Error", "Preprocessing and Alignment Error");
+      //   setDoneEvaluation(true);
+      //   refresh();
+      //   return false;
+      // }
+
+      // setAttemptid(scoreData.attempt_id);
+      // setCorrectWordAmt(scoreData.correct_words ?? 0);
+      // setTimingWordAmt(scoreData.timing_words ?? 0);
+      // setSkippedWordAmt(scoreData.skipped_words ?? 0);
+      // setAddedWordAmt(scoreData.added_words ?? 0);
+      // setAmtMispronounced(scoreData.mispronounced_words ?? 0);
+      // setAttemptScore(Math.floor(scoreData.overall_accuracy ?? 0));
+      // setTotalWords(scoreData.total_words ?? 0);
+      // setIsLoading(false);
+
+      // const nextTokens: AttemptToken[] = Array.isArray(scoreData.words)
+      //   ? scoreData.words.map((item: any) => ({
+      //       word: item?.word_text ?? "",
+      //       status: item?.status ?? "correct",
+      //     }))
+      //   : [];
+      
+      // highlightPassage(scoreData.words);
+      // setAttemptTokens(nextTokens);
+      // setDoneEvaluation(true);
+      return true;
+    
+    
+    
+  
+    // const response = await fetch(`http://${API_URL}/audio_stream`, {
+    //   method: "POST",
+    //   body: formData,
+    //   headers: {
+    //     "Content-Type": "multipart/form-data",
+    //   },
+    // });
+  
+
+  };
 
   // Lets user record their attempt
   const handleRecord = async () => {
@@ -479,9 +596,12 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       setDoneEvaluation(false);
       setCurrentWord(null);
 
-      console.log("8. calling errorEvaluation...");
-      const success = await errorEvaluation(uri);
-      console.log("9. errorEvaluation finished", success);
+      // console.log("8. calling errorEvaluation...");
+      // const success = await errorEvaluation(uri);
+      console.log("AZURE Assessment...");
+      const success = await azureEvaluation(uri);
+      console.log("9. azureEvaluation finished", success);
+      // console.log("9. errorEvaluation finished", success);
     } else {
         await setAudioModeAsync({
             allowsRecording: true,
