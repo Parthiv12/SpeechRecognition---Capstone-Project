@@ -8,6 +8,7 @@ import difflib
 import uuid
 from backend.services.audio_preprocess_service import *
 from backend.db_connection.db import *
+from backend.services.azure_scoring_service import *
 
 #File implemented by Ariq Chowdhury
 
@@ -15,13 +16,14 @@ ENV_PATH = Path(__file__).resolve().parent.parent / ".env"   # backend/.env
 load_dotenv(dotenv_path=ENV_PATH)
 
 class AzureService:
-    def __init__(self, lang, file, reference_passage_text, session_id, reference_passage_id):
+    def __init__(self, lang, file, reference_passage_text, session_id, reference_passage_id, isRef):
         self.__file = file
         self.processed = None
         self.__lang = lang
         self.__reference_passage_text = reference_passage_text
         self.__session_id = session_id
         self.__reference_passage_id = reference_passage_id
+        self.isRef = isRef
 
     async def assess(self):
         await self.__preprocess()
@@ -226,15 +228,41 @@ class AzureService:
         pron_score = accuracy_score * 0.4 + prosody_score * 0.2 + fluency_score * 0.2 + completeness_score * 0.2
 
             
-        if raw_results:
+        if raw_results and not self.isRef:
             print("RAW RESULTS")
             ## Prints refined json, when scoring has been implemented this can be removed.
             print_azure_subset(raw_results[-1])
+            AzureScoringService(reference_passage_id=self.__reference_passage_id, reference_passage_text=self.__reference_passage_text, user_audio_json=raw_results[-1])
+        
+        if self.isRef:
+            self.insertInDb(raw_results[-1])
 
+def insertInDb(self, data):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                INSERT INTO azure_ref_audio_json
+                (refence_passage_id, azure_results)
+                VALUES (%s, %s, (
+                    SELECT COALESCE(MAX(attempt_number), 0) + 1
+                    FROM attempts
+                    WHERE reference_passage_id = %s
+                ));
+                """,
+                (
+                    self.refence_passage_id,
+                    data,
+                ),
+            )
+    except Exception as e:
+        print("ERROR INSERTING AZURE REF AUDIO RESULTS IN DB: ", e)
+        
 
 def print_azure_subset(data):
 
-    # If it's a list (like your raw_results[-1])
+    # If it's a list
     if isinstance(data, list):
         data = data[0]
 
