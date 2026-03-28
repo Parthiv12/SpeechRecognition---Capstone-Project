@@ -41,7 +41,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
       email: false,
       password: false,
     });
-  
+
   //for the live field validation
   const errors = useMemo(() => {
       return{
@@ -52,7 +52,10 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
 
   //Tracking if the user is logging in
   const [isLoading, setIsLoading] = useState(false);
-  
+ 
+  //track when the user started typing
+  const startedTyping = touched.email || touched.password;
+
   //The user can't submit if there's an error
   const hasError = !!errors.email || !!errors.password;
 
@@ -214,7 +217,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
 
         <PrimaryButton title={isLoading ? "Logging in..." : "Log In"} //dynamic label
          onPress={handleLogin} 
-         disabled={isLoading}
+         disabled={isLoading || (startedTyping && (hasError || !!loginError))}
          />
 
         <View style={styles.footerRow}>
