@@ -357,7 +357,7 @@ def _build_reference_azure_payload(raw_results, recognized_words, reference_text
         + fluency_score * 0.2
         + completeness_score * 0.2
     )
-    #final store in db
+    #return raw azure output and calculated scores
     return {
         "reference_text": reference_text,
         "recognized_text": " ".join(
@@ -383,6 +383,7 @@ async def run_azure_on_reference(audio_path: str, reference_text: str, lang: str
     enable_miscue = True
     enable_prosody_assessment = True
 
+    #configure azure assessment to return phoneme level deails and miscue detection
     pronunciation_config = speechsdk.PronunciationAssessmentConfig(
         json_string=json.dumps({
             "referenceText": reference_text,
@@ -397,7 +398,7 @@ async def run_azure_on_reference(audio_path: str, reference_text: str, lang: str
     if enable_prosody_assessment:
         pronunciation_config.enable_prosody_assessment()
 
-    language = "en-US" if (lang or "").upper() == "EN" else "es-ES"  #we need to edit the way session languages are stored to match the way azure service stores the lang
+    language = "en-US" if (lang or "").upper() == "EN" else "es-ES"  
     speech_recognizer = speechsdk.SpeechRecognizer(
         speech_config=speech_config,
         language=language,
@@ -416,7 +417,10 @@ async def run_azure_on_reference(audio_path: str, reference_text: str, lang: str
     def stop_cb(evt):
         nonlocal done
         done = True
-    #call when azure recognizes the speech
+
+    #collecting SDK word objectd and raw azure json 
+    #sdk words have word level accuracy score and error type
+    #raw json has the other details
     def recognized(evt):
         pronunciation_result = speechsdk.PronunciationAssessmentResult(evt.result)
 
@@ -425,7 +429,7 @@ async def run_azure_on_reference(audio_path: str, reference_text: str, lang: str
         fluency_scores.append(pronunciation_result.fluency_score)
         prosody_scores.append(pronunciation_result.prosody_score)
        
-        #capture the raw Azure JSON
+        #capture the raw Azure JSON for terminal output and the json extraction
         json_result = evt.result.properties.get(
             speechsdk.PropertyId.SpeechServiceResponse_JsonResult
         )
@@ -455,15 +459,67 @@ async def run_azure_on_reference(audio_path: str, reference_text: str, lang: str
         raw_results=raw_results,
         recognized_words=recognized_words,
         reference_text=reference_text,
-        fluency_scores=fluency_scores,
         prosody_scores=prosody_scores,
+        fluency_scores=fluency_scores,
         durations=durations,
         enable_miscue=enable_miscue,
     )
+
+    terminal_view = extract_terminal_view(payload, recognized_words)
 
     #for printing terminal output
     if raw_results:
         print("REFERENCE RAW RESULTS")
         print_azure_subset(raw_results[-1])
+        print("REFERENCE TERMINAL VIEW:")
+        print(json.dumps(terminal_view, indent=2, ensure_ascii=False))
 
-    return payload
+    return terminal_view
+    
+#extracts a JSON view from the terminal payload
+def extract_terminal_view(reference_azure_json, recognized_words):
+    raw = reference_azure_json["raw_results"][-1]
+    nbest = raw["NBest"][0]
+
+    result = {
+        "root": {
+            "Id": raw.get("Id"),
+            "Offset": raw.get("Offset"),
+            "Duration": raw.get("Duration"),
+            "DisplayText": raw.get("DisplayText"),
+        },
+        "nbest": {
+            "Confidence": nbest.get("Confidence"),
+            "Display": nbest.get("Display"),
+        },
+        "pronunciation_assessment": nbest.get("PronunciationAssessment", {}),
+        "words": [],
+    }
+    
+    sdk_words = list(recognized_words)
+
+    for i, word in enumerate(nbest.get("Words", [])):
+        sdk_word = sdk_words[i] if i < len(sdk_words) else None
+
+        word_entry = {
+            "Word": word.get("Word"),
+            "Offset": word.get("Offset"),
+            "Duration": word.get("Duration"),
+            "AccuracyScore": getattr(sdk_word, "accuracy_score", None),
+            "ErrorType": getattr(sdk_word, "error_type", None),
+            "Phonemes": [],
+        }
+
+        for phoneme in word.get("Phonemes", []):
+            phoneme_entry = {
+                "Phoneme": phoneme.get("Phoneme"),
+                "Offset": phoneme.get("Offset"),
+                "Duration": phoneme.get("Duration"),
+                "AccuracyScore": phoneme.get("PronunciationAssessment", {}).get("AccuracyScore"),
+                "NBestPhonemes": phoneme.get("PronunciationAssessment", {}).get("NBestPhonemes", []),
+            }
+            word_entry["Phonemes"].append(phoneme_entry)
+
+        result["words"].append(word_entry)
+
+    return result

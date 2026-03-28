@@ -6,6 +6,7 @@ from fastapi import HTTPException, status, UploadFile, BackgroundTasks
 import os
 from jose import jwt
 import uuid
+import json
 
 import asyncio
 from backend.services.azure_service import run_azure_on_reference
@@ -977,11 +978,16 @@ class UploadCustomPassageJobService:
 
 #to help convert the alignment dictionary to json string
 def json_dumps(obj) -> str:
-    import json
-    return json.dumps(obj, ensure_ascii=False)
+  import json
+  return json.dumps(obj, ensure_ascii=False)
+
 
 #inserts azure pronounciation results into the reference_azure table
 def _save_reference_azure_result(conn, reference_passage_id: int, reference_audio_id: int, azure_payload: dict):
+    #added for debugging to see what was saving into the db
+    print("ABOUT TO SAVE AZURE PAYLOAD:")
+    print(json.dumps(azure_payload, indent=2, ensure_ascii=False))
+
     with conn.cursor() as cursor:
         cursor.execute(
             """
@@ -992,6 +998,6 @@ def _save_reference_azure_result(conn, reference_passage_id: int, reference_audi
             (
                 reference_passage_id,
                 reference_audio_id,
-                json_dumps(azure_payload),
+                json.dumps(azure_payload, ensure_ascii=False)
             ),
         )
