@@ -1,10 +1,14 @@
-#file for validating and inserting user uploaded custom passage information into respective tables by sarah
+#file for validating and inserting user uploaded custom passage information into respective tables by sarah 
+#Angelo and parthiv added one or more classes to this file, see below
 from backend.db_connection.db import *
 from backend.models.models import *
 from fastapi import HTTPException, status, UploadFile, BackgroundTasks
 import os
 from jose import jwt
 import uuid
+
+import asyncio
+from backend.services.azure_service import run_azure_on_reference
 
 #import tempfile 
 from backend.services.audio_preprocess_service import AudioPreprocessService
@@ -18,8 +22,8 @@ TITLE_MAX_CHARS = 40
 ARCHIVED_LANGUAGE_CODE = "__ARCHIVED__"
 
 #toggle to turn MFA on or off during custom passage upload (for testing)
-RUN_MFA_ON_UPLOAD = True
-RUN_GOP_ON_UPLOAD = True
+RUN_MFA_ON_UPLOAD = False
+RUN_GOP_ON_UPLOAD = False
 
 
 def _ensure_deleted_at_column(conn):
@@ -322,7 +326,7 @@ class UploadCustomPassageService:
 
                 processed_filename = os.path.basename(processed_abs_path)
                 processed_audio_url = f"/uploads/reference_audio/{processed_filename}"
-          
+                    
             #now the db stores the processed reference audio
             with conn.cursor() as cursor:
                 cursor.execute(
@@ -347,6 +351,23 @@ class UploadCustomPassageService:
                     (passage_id, processed_audio_url),
                 )
                 audio_id = cursor.fetchone()[0]
+
+                #added azure pronounciation assessment on reference audio 3/26 sarah
+                print("RUNNING AZURE IN NORMAL UPLOAD FLOW")
+                azure_payload = await run_azure_on_reference(
+                    audio_path=processed_abs_path,
+                    reference_text=passage_text,
+                    lang=language_code,
+                )
+                print("AZURE NORMAL FLOW FINISHED")
+
+                #stores the full Azure result in the reference_azure table
+                _save_reference_azure_result(
+                    conn,
+                    reference_passage_id=passage_id,
+                    reference_audio_id=audio_id,
+                    azure_payload=azure_payload,
+                )
 
             if RUN_MFA_ON_UPLOAD:
                 mfa = MFAService(language_code=language_code)
@@ -769,6 +790,41 @@ class UploadCustomPassageJobService:
                 )
                 audio_id = cursor.fetchone()[0]
 
+            _update_upload_job(
+                job_id,
+                status="processing",
+                stage="running_azure",
+                progress_percent=75,
+                message="Analyzing reference audio...",
+            )
+
+            print("RUNNING AZURE IN JOB FLOW")
+
+            #run azure on reference audio in the background job flow
+            azure_payload = asyncio.run(
+                run_azure_on_reference(
+                    audio_path=processed_abs_path,
+                    reference_text=passage_text,
+                    lang=language_code,
+                )
+            )
+            print("AZURE JOB FLOW FINISHED")
+
+            _update_upload_job(
+                job_id,
+                status="processing",
+                stage="saving_azure_results",
+                progress_percent=90,
+                message="Saving pronunciation analysis...",
+            )
+            #save azure result after processing in job flow
+            _save_reference_azure_result(
+                conn,
+                reference_passage_id=passage_id,
+                reference_audio_id=audio_id,
+                azure_payload=azure_payload,
+            )
+
             reference_alignment_id = None
             alignment_json = None
 
@@ -923,3 +979,19 @@ class UploadCustomPassageJobService:
 def json_dumps(obj) -> str:
     import json
     return json.dumps(obj, ensure_ascii=False)
+
+#inserts azure pronounciation results into the reference_azure table
+def _save_reference_azure_result(conn, reference_passage_id: int, reference_audio_id: int, azure_payload: dict):
+    with conn.cursor() as cursor:
+        cursor.execute(
+            """
+            INSERT INTO reference_azure
+            (reference_passage_id, reference_audio_id, azure_result_jsonb)
+            VALUES (%s, %s, %s::jsonb)
+            """,
+            (
+                reference_passage_id,
+                reference_audio_id,
+                json_dumps(azure_payload),
+            ),
+        )

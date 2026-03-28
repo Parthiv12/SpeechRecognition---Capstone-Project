@@ -9,7 +9,12 @@ import uuid
 from backend.services.audio_preprocess_service import *
 from backend.db_connection.db import *
 
+import string
+
 #File implemented by Ariq Chowdhury
+#Sarah added functions: run_azure_on_reference(), and build_reference_azure_payload() to the file 
+#to extend Rico's Azure pronounciation assessment logic for reference audio processing 
+
 
 ENV_PATH = Path(__file__).resolve().parent.parent / ".env"   # backend/.env
 load_dotenv(dotenv_path=ENV_PATH)
@@ -231,7 +236,6 @@ class AzureService:
             ## Prints refined json, when scoring has been implemented this can be removed.
             print_azure_subset(raw_results[-1])
 
-
 def print_azure_subset(data):
 
     # If it's a list (like your raw_results[-1])
@@ -283,3 +287,183 @@ def print_azure_subset(data):
                 #NBestPhonemes
                 for alt in ppa.get("NBestPhonemes", []):
                     print("       Spoken Phoneme:", alt.get("Phoneme"), "Conf Score:", alt.get("Score"))
+
+#azure for the reference audio -Sarah
+#builds the payload stored in the reference_azure table in JSON format
+#uses the same scoring logic as the user azure service to ensure consistency
+def _build_reference_azure_payload(raw_results, recognized_words, reference_text, fluency_scores, prosody_scores, durations, enable_miscue=True):
+    
+    #normalize the reference passage text
+    reference_words = [w.strip(string.punctuation) for w in reference_text.lower().split()]
+    #Align the reference words with recognized words
+    if enable_miscue:
+        diff = difflib.SequenceMatcher(None, reference_words, [x.word.lower() for x in recognized_words])
+        final_words = []
+        #added words
+        for tag, i1, i2, j1, j2 in diff.get_opcodes():
+            if tag in ["insert", "replace"]:
+                for word in recognized_words[j1:j2]:
+                    if word.error_type == "None":
+                        word._error_type = "Insertion"
+                    final_words.append(word)
+            #skipped words
+            if tag in ["delete", "replace"]:
+                for word_text in reference_words[i1:i2]:
+                    word = speechsdk.PronunciationAssessmentWordResult({
+                        "Word": word_text,
+                        "PronunciationAssessment": {
+                            "ErrorType": "Omission",
+                        }
+                    })
+                    final_words.append(word)
+            #correct matched words
+            if tag == "equal":
+                final_words += recognized_words[j1:j2]
+    else:
+        final_words = recognized_words
+    
+    #calculate the accuracy score but ignore scoring on extra inserted words
+    final_accuracy_scores = []
+    for word in final_words:
+        if word.error_type == "Insertion":
+            continue
+        final_accuracy_scores.append(word.accuracy_score)
+
+    accuracy_score = (
+        sum(final_accuracy_scores) / len(final_accuracy_scores)
+        if final_accuracy_scores else 0.0
+    )
+
+    total_duration = sum(durations)
+    fluency_score = (
+        sum([x * y for (x, y) in zip(fluency_scores, durations)]) / total_duration
+        if total_duration > 0 else 0.0
+    )
+
+    completeness_score = (
+        len([w for w in recognized_words if w.error_type == "None"]) / len(reference_words) * 100
+        if reference_words else 0.0
+    )
+    completeness_score = completeness_score if completeness_score <= 100 else 100
+
+    prosody_score = (
+        sum(prosody_scores) / len(prosody_scores)
+        if prosody_scores else 0.0
+    )
+
+    pron_score = (
+        accuracy_score * 0.4
+        + prosody_score * 0.2
+        + fluency_score * 0.2
+        + completeness_score * 0.2
+    )
+    #final store in db
+    return {
+        "reference_text": reference_text,
+        "recognized_text": " ".join(
+            [getattr(w, "word", "") for w in recognized_words if getattr(w, "word", None)]
+        ),
+        "scores": {
+            "accuracy_score": accuracy_score,
+            "fluency_score": fluency_score,
+            "completeness_score": completeness_score,
+            "pronunciation_score": pron_score,
+        },
+        "raw_results": raw_results,
+    }
+#runs azure on the reference audio using the same method as Rico's attempt audio, but without inserting anything into attempts
+async def run_azure_on_reference(audio_path: str, reference_text: str, lang: str):
+    speech_config = speechsdk.SpeechConfig(
+        subscription=os.getenv("AZURE_KEY"),
+        region=os.getenv("AZURE_REGION", "eastus")
+    )
+
+    audio_config = speechsdk.audio.AudioConfig(filename=audio_path)
+
+    enable_miscue = True
+    enable_prosody_assessment = True
+
+    pronunciation_config = speechsdk.PronunciationAssessmentConfig(
+        json_string=json.dumps({
+            "referenceText": reference_text,
+            "gradingSystem": "HundredMark",
+            "granularity": "Phoneme",
+            "phonemeAlphabet": "IPA",
+            "nBestPhonemeCount": 5,
+            "enableMiscue": True
+        })
+    )
+
+    if enable_prosody_assessment:
+        pronunciation_config.enable_prosody_assessment()
+
+    language = "en-US" if (lang or "").upper() == "EN" else "es-ES"  #we need to edit the way session languages are stored to match the way azure service stores the lang
+    speech_recognizer = speechsdk.SpeechRecognizer(
+        speech_config=speech_config,
+        language=language,
+        audio_config=audio_config
+    )
+
+    pronunciation_config.apply_to(speech_recognizer)
+
+    done = False
+    recognized_words = []
+    fluency_scores = []
+    prosody_scores = []
+    durations = []
+    raw_results = []
+
+    def stop_cb(evt):
+        nonlocal done
+        done = True
+    #call when azure recognizes the speech
+    def recognized(evt):
+        pronunciation_result = speechsdk.PronunciationAssessmentResult(evt.result)
+
+        nonlocal recognized_words, fluency_scores, durations, prosody_scores
+        recognized_words += pronunciation_result.words
+        fluency_scores.append(pronunciation_result.fluency_score)
+        prosody_scores.append(pronunciation_result.prosody_score)
+       
+        #capture the raw Azure JSON
+        json_result = evt.result.properties.get(
+            speechsdk.PropertyId.SpeechServiceResponse_JsonResult
+        )
+        if json_result:
+            jo = json.loads(json_result)
+            raw_results.append(jo)
+
+            nb = jo["NBest"][0]
+            durations.append(sum([int(w["Duration"]) for w in nb["Words"]]))
+
+    speech_recognizer.recognized.connect(recognized)
+
+    #debug logs
+    speech_recognizer.session_started.connect(lambda evt: print("REFERENCE SESSION STARTED:", evt))
+    speech_recognizer.session_stopped.connect(lambda evt: print("REFERENCE SESSION STOPPED:", evt))
+    speech_recognizer.canceled.connect(lambda evt: print("REFERENCE CANCELED:", evt))
+    speech_recognizer.session_stopped.connect(stop_cb)
+    speech_recognizer.canceled.connect(stop_cb)
+
+    speech_recognizer.start_continuous_recognition()
+    while not done:
+        time.sleep(0.5)
+    speech_recognizer.stop_continuous_recognition()
+
+    #build the payload for db table storage
+    payload = _build_reference_azure_payload(
+        raw_results=raw_results,
+        recognized_words=recognized_words,
+        reference_text=reference_text,
+        fluency_scores=fluency_scores,
+        prosody_scores=prosody_scores,
+        durations=durations,
+        enable_miscue=enable_miscue,
+    )
+
+    #for printing terminal output
+    if raw_results:
+        print("REFERENCE RAW RESULTS")
+        print_azure_subset(raw_results[-1])
+
+    return payload
