@@ -26,6 +26,7 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
   //for live feedback
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [hasSubmitted, setHasSubmitted] = useState(false);
 
   //show live feedback afer the user has interacted with the field
   const emailError = useMemo(() => {
@@ -36,8 +37,8 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
   //disable button if invalid format
   const canSubmit = useMemo(() => {
     const err = validateEmail(email);
-    return !err && email.trim().length > 0 && !isSubmitting;
-  }, [email, isSubmitting]);
+    return !err && email.trim().length > 0 && !isSubmitting && !hasSubmitted ;
+  }, [email, isSubmitting, hasSubmitted]);
   
   const onSubmit = async () => {
   setEmailTouched(true);
@@ -68,6 +69,7 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
     }
 
     setStatusMessage("If an account exists for that email, you'll receive a reset link.");
+    setHasSubmitted(true);
   } catch (err) {
     console.log("Forgot password error:", err);
     setStatusMessage("If an account exists for that email, you'll receive a reset link.");
@@ -106,6 +108,7 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
               setEmail(text);
               if (!emailTouched) setEmailTouched(true);
               if (statusMessage) setStatusMessage(null);
+              if (hasSubmitted) setHasSubmitted(false);
             }}
             placeholder="Enter your email"
           />
@@ -118,7 +121,7 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
 
           <View style={{ marginTop: 14 }}>
             <PrimaryButton
-              title={isSubmitting ? "Submitting..." : "Submit"}
+              title={isSubmitting ? "Submitting..." : hasSubmitted ? "Submitted" : "Submit"}
               onPress={onSubmit}
               disabled={!canSubmit}
             />
