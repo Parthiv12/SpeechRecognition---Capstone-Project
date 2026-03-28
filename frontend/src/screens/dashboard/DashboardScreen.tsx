@@ -339,8 +339,7 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
         <Pressable
           onPress={() =>
             navigation.navigate("ProgressAnalytics", {
-              overallAvgScore: stats.avg,
-              totalPassages,
+              sessions,
             })
           }
           style={({ pressed }) => [
