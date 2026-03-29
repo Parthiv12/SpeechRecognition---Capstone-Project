@@ -106,6 +106,21 @@ class AzureService:
         
         # provide a WAV file as an example. Replace it with your own.
         audio_config = speechsdk.audio.AudioConfig(filename=self.processed)
+        if self.__lang == "EN":
+            print("LANG: ", self.__lang)    
+        language = 'en-US'
+        speech_recognizer_plain = speechsdk.SpeechRecognizer(
+            speech_config=speech_config,
+            language=language,
+            audio_config=audio_config
+        )
+        result = speech_recognizer_plain.recognize_once()
+        actual_text = result.text
+        actual_words = actual_text.lower().split()
+        actual_words = [w.strip(string.punctuation) for w in actual_text.lower().split()]
+        reference_words = [w.strip(string.punctuation) for w in self.__reference_passage_text.lower().split()]
+        print("REFERENCE:", reference_words)
+        print("ACTUAL:", actual_words)
         
         # create pronunciation assessment config, set grading system, granularity and if enable miscue based on your requirement.
         enable_miscue = True
@@ -117,7 +132,7 @@ class AzureService:
                 "granularity": "Phoneme",
                 "phonemeAlphabet": "IPA",
                 "nBestPhonemeCount": 5,
-                "enableMiscue": False
+                "enableMiscue": True
             })
         )
         if enable_prosody_assessment:
@@ -128,6 +143,7 @@ class AzureService:
             print("LANG: ", self.__lang)    
         language = 'en-US'
         speech_recognizer = speechsdk.SpeechRecognizer(speech_config=speech_config, language=language, audio_config=audio_config)
+        
         
         # apply pronunciation assessment config to speech recognizer
         pronunciation_config.apply_to(speech_recognizer)
@@ -178,21 +194,21 @@ class AzureService:
 
         speech_recognizer.stop_continuous_recognition()
 
-        # we need to convert the reference text to lower case, and split to words, then remove the punctuations.
-        import string
-        reference_words = [w.strip(string.punctuation) for w in self.__reference_passage_text.lower().split()]
-
         # For continuous pronunciation assessment mode, the service won't return the words with `Insertion` or `Omission`
         # even if miscue is enabled.
         # We need to compare with the reference text after received all recognized words to get these error words.
         if enable_miscue:
-            diff = difflib.SequenceMatcher(None, reference_words, [x.word.lower() for x in recognized_words])
+            diff = difflib.SequenceMatcher(None, reference_words, actual_words)
             final_words = []
             for tag, i1, i2, j1, j2 in diff.get_opcodes():
                 if tag in ['insert', 'replace']:
-                    for word in recognized_words[j1:j2]:
-                        if word.error_type == 'None':
-                            word._error_type = 'Insertion'
+                    for word_text in actual_words[j1:j2]:
+                        word = speechsdk.PronunciationAssessmentWordResult({
+                            'Word': word_text,
+                            'PronunciationAssessment': {
+                                'ErrorType': 'Insertion'
+                            }
+                        })
                         final_words.append(word)
                 if tag in ['delete', 'replace']:
                     for word_text in reference_words[i1:i2]:
@@ -235,62 +251,44 @@ class AzureService:
         if raw_results:
             print("RAW RESULTS")
             ## Prints refined json, when scoring has been implemented this can be removed.
-            #print_azure_subset(raw_results[-1])
-            scoring_service = AzureScoringService(reference_passage_id=self.__reference_passage_id, user_audio_json=raw_results[-1], reference_passage_text=self.__reference_passage_text)
+            output = combine_final_raw(final_words, raw_results[-1])
+            scoring_service = AzureScoringService(reference_passage_id=self.__reference_passage_id, user_audio_json=output, reference_passage_text=self.__reference_passage_text)
             scoring_service.getScore()
 
 
-def print_azure_subset(data):
+def combine_final_raw(final_words, raw_json):
+    import json
 
-    # If it's a list
-    if isinstance(data, list):
-        data = data[0]
+    # Build lookup from Azure words
+    azure_words = raw_json["NBest"][0]["Words"]
+    azure_map = {}
 
-    #Outer
-    print("\n=== ROOT ===")
-    print("Id:", data.get("Id"))
-    print("Offset:", data.get("Offset"))
-    print("Duration:", data.get("Duration"))
-    print("DisplayText:", data.get("DisplayText"))
+    for w in azure_words:
+        word = w["Word"].lower()
+        azure_map.setdefault(word, []).append(w)
 
-    for nbest in data.get("NBest", []):
-        #NBest
-        print("\n--- NBest ---")
-        print("Confidence:", nbest.get("Confidence"))
-        print("Display:", nbest.get("Display"))
+    output = []
 
-        #PronunciationAssessment
-        pa = nbest.get("PronunciationAssessment", {})
-        print("\n--- PronunciationAssessment ---")
-        print("AccuracyScore:", pa.get("AccuracyScore"))
-        print("FluencyScore:", pa.get("FluencyScore"))
-        print("CompletenessScore:", pa.get("CompletenessScore"))
-        print("PronScore:", pa.get("PronScore"))
+    for fw in final_words:
+        word_text = fw.word.lower()
 
-        #Words
-        for word in nbest.get("Words", []):
-            print("\n>>> WORD:", word.get("Word"))
-            print("Offset:", word.get("Offset"))
-            print("Duration:", word.get("Duration"))
+        azure_info = None
 
-            #Word PronunciationAssessment
-            wpa = word.get("PronunciationAssessment", {})
-            print("  AccuracyScore:", wpa.get("AccuracyScore"))
-            print("  ErrorType:", wpa.get("ErrorType"))
+        
+        if word_text in azure_map and azure_map[word_text]:
+            azure_info = azure_map[word_text].pop(0)
 
-            #Phonemes
-            for phoneme in word.get("Phonemes", []):
-                print("\n   PHONEME:", phoneme.get("Phoneme"))
-                print("   Offset:", phoneme.get("Offset"))
-                print("   Duration:", phoneme.get("Duration"))
+        output.append({
+            "word": fw.word,
+            "error_type": getattr(fw, "error_type", None),
+            "accuracy_score": getattr(fw, "accuracy_score", None),
+            "duration": azure_info["Duration"] if azure_info else None,
+            "phonemes": azure_info["Phonemes"] if azure_info else None,
+        })
+    return output
 
-                #Phoneme PronunciationAssessment
-                ppa = phoneme.get("PronunciationAssessment", {})
-                print("     AccuracyScore:", ppa.get("AccuracyScore"))
-
-                #NBestPhonemes
-                for alt in ppa.get("NBestPhonemes", []):
-                    print("       Spoken Phoneme:", alt.get("Phoneme"), "Conf Score:", alt.get("Score"))
+    
+    
 
 #azure for the reference audio -Sarah
 #builds the payload stored in the reference_azure table in JSON format
