@@ -116,7 +116,7 @@ async def audio_stream(
         # reference_text = "Hi i am testing uploaded custom passages"
         lang_code = "en-US"
         
-        service = AzureService(file=audio_file, reference_passage_text=passage_text, lang=lang_code, session_id=session_id, reference_passage_id=reference_passage_id, isRef=False)
+        service = AzureService(file=audio_file, reference_passage_text=passage_text, lang=lang_code, session_id=session_id, reference_passage_id=reference_passage_id)
         result = await service.assess()
         
         return result

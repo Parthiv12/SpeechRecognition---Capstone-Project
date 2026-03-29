@@ -235,7 +235,9 @@ class AzureService:
         if raw_results:
             print("RAW RESULTS")
             ## Prints refined json, when scoring has been implemented this can be removed.
-            print_azure_subset(raw_results[-1])
+            #print_azure_subset(raw_results[-1])
+            scoring_service = AzureScoringService(reference_passage_id=self.__reference_passage_id, user_audio_json=raw_results[-1], reference_passage_text=self.__reference_passage_text)
+            scoring_service.getScore()
 
 
 def print_azure_subset(data):
