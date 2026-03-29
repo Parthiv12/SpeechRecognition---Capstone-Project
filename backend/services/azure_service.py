@@ -10,6 +10,7 @@ from backend.services.audio_preprocess_service import *
 from backend.db_connection.db import *
 
 import string
+from backend.services.azure_scoring_service import *
 
 #File implemented by Ariq Chowdhury
 #Sarah added functions: run_azure_on_reference(), and build_reference_azure_payload() to the file 
@@ -234,11 +235,14 @@ class AzureService:
         if raw_results:
             print("RAW RESULTS")
             ## Prints refined json, when scoring has been implemented this can be removed.
-            print_azure_subset(raw_results[-1])
+            #print_azure_subset(raw_results[-1])
+            scoring_service = AzureScoringService(reference_passage_id=self.__reference_passage_id, user_audio_json=raw_results[-1], reference_passage_text=self.__reference_passage_text)
+            scoring_service.getScore()
+
 
 def print_azure_subset(data):
 
-    # If it's a list (like your raw_results[-1])
+    # If it's a list
     if isinstance(data, list):
         data = data[0]
 
