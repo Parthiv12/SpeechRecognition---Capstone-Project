@@ -14,7 +14,7 @@ from backend.services.azure_scoring_service import *
 
 #File implemented by Ariq Chowdhury
 #Sarah added functions: run_azure_on_reference(), and build_reference_azure_payload() to the file 
-#to extend Rico's Azure pronounciation assessment logic for reference audio processing 
+#to extend Ariq's Azure pronounciation assessment logic for reference audio processing 
 
 
 ENV_PATH = Path(__file__).resolve().parent.parent / ".env"   # backend/.env
@@ -252,7 +252,7 @@ class AzureService:
             print("RAW RESULTS")
             ## Prints refined json, when scoring has been implemented this can be removed.
             output = combine_final_raw(final_words, raw_results[-1])
-            scoring_service = AzureScoringService(reference_passage_id=self.__reference_passage_id, user_audio_json=output, reference_passage_text=self.__reference_passage_text)
+            scoring_service = AzureScoringService(reference_passage_id=self.__reference_passage_id, user_audio_json=output, reference_passage_text=self.__reference_passage_text, actual_text=actual_words)
             scoring_service.getScore()
 
 
@@ -471,8 +471,6 @@ async def run_azure_on_reference(audio_path: str, reference_text: str, lang: str
 
     #for printing terminal output
     if raw_results:
-        print("REFERENCE RAW RESULTS")
-        print_azure_subset(raw_results[-1])
         print("REFERENCE TERMINAL VIEW:")
         print(json.dumps(terminal_view, indent=2, ensure_ascii=False))
 
