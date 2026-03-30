@@ -86,7 +86,7 @@ class AzureScoringService:
             if output['error_type'] == "Insertion" and output['phonemes'] == None:
                 self.added_amt += 1
                 self.added_lst.append(output['word'])
-            if output['error_type'] == "Omission" and output['phonemes'] == None or output['word'] not in self.actual_text :
+            if output['error_type'] == "Omission" and output['phonemes'] == None:
                 self.skipped_amt += 1
                 self.skipped_lst.append(output['word'])
             
@@ -99,15 +99,35 @@ class AzureScoringService:
     # Angelo
     def __mispronunciation(self):
         ## Pass 1: words Azure explicitly tagged as mispronunciation
-        for output in self.user_audio_json:
-            if output["error_type"] == "Mispronunciation":
-                self.mispronunciation_lst.append({
-                    "expected": output["word"],
-                    "said": None, # Azure knows what was expected, not what was said
-                    "phonemes": output["phonemes"],
-                    "source": "azure",
-                })
-                self.mispronunciation_amt += 1
+        for i, output in enumerate(self.user_audio_json):
+            if output["error_type"] != "Mispronunciation":
+                continue
+
+            phonemes = output.get("phonemes") or []
+
+            # AZURE BOUNDARY ABSORPTION ARTIFACT: when an Insertion immediately
+            # follows this word, Azure absorbs the insertion's leading sound into
+            # this word's last phoneme, extending its duration and tanking the score.
+            # Next word is Insertion AND last phoneme duration > 2x the
+            # average duration of the other phonemes
+            next_word = self.user_audio_json[i + 1] if i + 1 < len(self.user_audio_json) else None
+            if (next_word and next_word.get("error_type") == "Insertion"
+                    and len(phonemes) >= 2):
+                last_dur = phonemes[-1].get("Duration", 0)
+                other_durs = [p.get("Duration", 0) for p in phonemes[:-1]]
+                avg_other = sum(other_durs) / len(other_durs)
+                if avg_other > 0 and last_dur / avg_other > 2.0:
+                    print(f"Suppressed absorption artifact mispronunciation: {output['word']!r} "
+                          f"(last phoneme {last_dur} vs avg others {avg_other:.0f})")
+                    continue
+
+            self.mispronunciation_lst.append({
+                "expected": output["word"],
+                "said": None, # Azure knows what was expected, not what was said
+                "phonemes": phonemes,
+                "source": "azure",
+            })
+            self.mispronunciation_amt += 1
 
         ## Pass 2: words Azure passed no error but with at least one badly scored phoneme
         already_flagged = {m["expected"].lower() for m in self.mispronunciation_lst}
@@ -170,6 +190,54 @@ class AzureScoringService:
 
         self.skipped_lst = remaining_skipped
         self.skipped_amt = len(self.skipped_lst)
+
+        # Omission+phonemes words — Azure had phoneme data but still marked
+        # the word as Omission because the actual utterance diverged too far.
+        # These words are NOT in skipped_lst but the user did say something in that
+        # position, so try to match them against remaining added words.
+        for user_word in self.user_audio_json:
+            if user_word.get("error_type") != "Omission":
+                continue
+            phonemes = user_word.get("phonemes")
+            if not phonemes:
+                continue  # truly not spoken — already in skipped_lst
+
+            expected_word = user_word["word"]
+            expected_meta = jellyfish.metaphone(expected_word)
+
+            # Average phoneme accuracy for this word. If it's high the user said
+            # the word correctly then Azure's phoneme assessment is more reliable than
+            # plain ASR here
+            scores = [
+                p.get("PronunciationAssessment", {}).get("AccuracyScore", 100)
+                for p in phonemes
+            ]
+            avg_phoneme_accuracy = sum(scores) / len(scores) if scores else 100
+
+            for added_word in self.added_lst:
+                if added_word in reclassified_added:
+                    continue
+
+                added_meta = jellyfish.metaphone(added_word)
+                phonetic_match = (expected_meta == added_meta)
+                jaro_score = jellyfish.jaro_winkler_similarity(
+                    expected_word.lower(), added_word.lower()
+                )
+
+                if phonetic_match or jaro_score >= MISPRONUNCIATION_THRESHOLD:
+                    reclassified_added.add(added_word)
+                    if avg_phoneme_accuracy < PHONEME_LOW_ACCURACY_THRESHOLD:
+                        # Phonemes are ACTUALLY bad — genuine mispronunciation
+                        self.mispronunciation_lst.append({
+                            "expected": expected_word,
+                            "said": added_word,
+                            "phonetic_match": phonetic_match,
+                            "jaro_winkler": round(jaro_score, 2),
+                            "source": "reclassified",
+                        })
+                        self.mispronunciation_amt += 1
+                    break
+
         self.added_lst = [w for w in self.added_lst if w not in reclassified_added]
         self.added_amt = len(self.added_lst)
 
@@ -191,7 +259,7 @@ class AzureScoringService:
         # Words already classified as added or skipped have no timing comparison to make
         excluded = set(w.strip().lower() for w in self.added_lst + self.skipped_lst)
 
-        for user_word in self.user_audio_json:
+        for i, user_word in enumerate(self.user_audio_json):
             error_type = (user_word.get("error_type") or "").strip()
             # Insertions have no reference counterpart so skip them
             # Omissions with phonemes were actually spoken
@@ -200,6 +268,20 @@ class AzureScoringService:
                 continue
             if error_type == "Omission" and not user_word.get("phonemes"):
                 continue
+
+            # Skip words immediately followed by an Insertion whose last phoneme is
+            # disproportionately long — same boundary absorption artifact suppressed
+            # in __mispronunciation: Azure absorbs the insertion's leading sound into
+            # this word's last phoneme, inflating its duration and the timing ratio.
+            next_word = self.user_audio_json[i + 1] if i + 1 < len(self.user_audio_json) else None
+            if next_word and next_word.get("error_type") == "Insertion":
+                phonemes = user_word.get("phonemes") or []
+                if len(phonemes) >= 2:
+                    last_dur = phonemes[-1].get("Duration", 0)
+                    other_durs = [p.get("Duration", 0) for p in phonemes[:-1]]
+                    avg_other = sum(other_durs) / len(other_durs)
+                    if avg_other > 0 and last_dur / avg_other > 2.0:
+                        continue
 
             word_text = str(user_word.get("word") or "").strip().lower()
             user_duration = user_word.get("duration")

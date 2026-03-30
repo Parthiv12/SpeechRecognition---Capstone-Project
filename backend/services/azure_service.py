@@ -20,6 +20,26 @@ from backend.services.azure_scoring_service import *
 ENV_PATH = Path(__file__).resolve().parent.parent / ".env"   # backend/.env
 load_dotenv(dotenv_path=ENV_PATH)
 
+# Added by Angelo: Normalizes a single word by removing punctuation and converting to lowercase
+def _norm_word(text):
+    return str(text or "").strip(string.punctuation).lower()
+
+# Added by Angelo: Normalizes a list of words or Azure object into a lowercase word list
+# so that alignment logix can compare reference, ASR, and pronunciation assessment output well
+def _normalize_word_list(words):
+    normalized = []
+    for w in words:
+        if hasattr(w, "word"):
+            w = w.word
+        w = _norm_word(w)
+        if w:
+            normalized.append(w)
+    return normalized
+
+# Added by Angelo: Safely get Azure error type from word object
+def _get_error_type(word_obj):
+    return getattr(word_obj, "error_type", None) or getattr(word_obj, "_error_type", None)
+
 class AzureService:
     def __init__(self, lang, file, reference_passage_text, session_id, reference_passage_id):
         self.__file = file
@@ -32,7 +52,6 @@ class AzureService:
     async def assess(self):
         await self.__preprocess()
         return await self.__pronunciation_assessment_continuous_from_file()
-        return scoring_service.getScore()
     
     async def __preprocess(self):
         conn = get_conn()
@@ -109,6 +128,42 @@ class AzureService:
         audio_config = speechsdk.audio.AudioConfig(filename=self.processed)
         reference_words = [w.strip(string.punctuation) for w in self.__reference_passage_text.lower().split()]
         print("REFERENCE:", reference_words)
+
+        # Added by Angelo: Runs plain ASR pass first to capture extra spoken words 
+        # that pronunciation assessment absorbs into neighboring words instead
+        # of correctly returning insertions
+        language = 'en-US' if (self.__lang or '').upper() == 'EN' else 'es-ES'
+        asr_recognizer = speechsdk.SpeechRecognizer(
+            speech_config=speech_config,
+            language=language,
+            audio_config=speechsdk.audio.AudioConfig(filename=self.processed),
+        )
+        asr_texts = []
+        asr_done = False
+
+        def asr_recognized(evt):
+            if evt.result.text:
+                asr_texts.append(evt.result.text)
+
+        def asr_stop(_):
+            nonlocal asr_done
+            asr_done = True
+
+        asr_recognizer.recognized.connect(asr_recognized)
+        asr_recognizer.session_stopped.connect(asr_stop)
+        asr_recognizer.canceled.connect(asr_stop)
+        asr_recognizer.start_continuous_recognition()
+        while not asr_done:
+            time.sleep(0.5)
+        asr_recognizer.stop_continuous_recognition()
+
+        actual_words = [
+            w.strip(string.punctuation).lower()
+            for text in asr_texts
+            for w in text.split()
+            if w.strip(string.punctuation)
+        ]
+        print("ACTUAL (ASR pass):", actual_words)
         
         # create pronunciation assessment config, set grading system, granularity and if enable miscue based on your requirement.
         enable_miscue = True
@@ -182,48 +237,79 @@ class AzureService:
             time.sleep(.5)
 
         speech_recognizer.stop_continuous_recognition()
-        # Derive actual_words from the continuous recognizer to cover all utterances
-        actual_words = [w.word.strip(string.punctuation).lower() for w in recognized_words]
-        print("ACTUAL:", actual_words)
 
-        # For continuous pronunciation assessment mode, the service won't return the words with `Insertion` or `Omission`
-        # even if miscue is enabled.
-        # We need to compare with the reference text after received all recognized words to get these error words.
+        # Added by Angelo: Uses pronunciation assessment words as main alignment
+        # b/c they are usually more stable than the plain ASR transcript
+        pa_words = _normalize_word_list(recognized_words)
+        if not actual_words and pa_words:
+            actual_words = pa_words
+
+        print("ACTUAL (PA backbone):", pa_words)
+        print("ACTUAL (final):", actual_words)
+
         if enable_miscue:
-            diff = difflib.SequenceMatcher(None, reference_words, actual_words)
             final_words = []
-            for tag, i1, i2, j1, j2 in diff.get_opcodes():
-                if tag in ['insert', 'replace']:
-                    for word_text in actual_words[j1:j2]:
-                        word = speechsdk.PronunciationAssessmentWordResult({
-                            'Word': word_text,
-                            'PronunciationAssessment': {
-                                'ErrorType': 'Insertion'
-                            }
-                        })
-                        final_words.append(word)
-                if tag in ['delete', 'replace']:
-                    for word_text in reference_words[i1:i2]:
-                        word = speechsdk.PronunciationAssessmentWordResult({
-                            'Word': word_text,
-                            'PronunciationAssessment': {
-                                'ErrorType': 'Omission',
-                            }
-                        })
-                        final_words.append(word)
-                if tag == 'equal':
-                    final_words += recognized_words[j1:j2]
+            # Added by Angelo:
+            # Builds insertion/omission miscues from the pronunciation-assessment word sequence first
+            # and only falls back to the plain ASR transcript if pronunciation-assessment words are unavailable
+            if pa_words:
+                diff = difflib.SequenceMatcher(None, reference_words, pa_words)
+                for tag, i1, i2, j1, j2 in diff.get_opcodes():
+                    if tag in ("insert", "replace"):
+                        for word_obj in recognized_words[j1:j2]:
+                            if _get_error_type(word_obj) in (None, "None"):
+                                word_obj._error_type = "Insertion"
+                            final_words.append(word_obj)
+
+                    if tag in ("delete", "replace"):
+                        for word_text in reference_words[i1:i2]:
+                            final_words.append(
+                                speechsdk.PronunciationAssessmentWordResult({
+                                    "Word": word_text,
+                                    "PronunciationAssessment": {
+                                        "ErrorType": "Omission",
+                                    }
+                                })
+                            )
+
+                    if tag == "equal":
+                        final_words += recognized_words[j1:j2]
+            else:
+                diff = difflib.SequenceMatcher(None, reference_words, actual_words)
+                for tag, i1, i2, j1, j2 in diff.get_opcodes():
+                    if tag in ("insert", "replace"):
+                        for word_text in actual_words[j1:j2]:
+                            final_words.append(
+                                speechsdk.PronunciationAssessmentWordResult({
+                                    "Word": word_text,
+                                    "PronunciationAssessment": {
+                                        "ErrorType": "Insertion"
+                                    }
+                                })
+                            )
+
+                    if tag in ("delete", "replace"):
+                        for word_text in reference_words[i1:i2]:
+                            final_words.append(
+                                speechsdk.PronunciationAssessmentWordResult({
+                                    "Word": word_text,
+                                    "PronunciationAssessment": {
+                                        "ErrorType": "Omission",
+                                    }
+                                })
+                            )
         else:
             final_words = recognized_words
 
         # We can calculate whole accuracy by averaging
         final_accuracy_scores = []
         for word in final_words:
-            if word.error_type == 'Insertion':
+            error_type = _get_error_type(word)
+            accuracy = getattr(word, "accuracy_score", None)
+            if error_type == "Insertion" or accuracy is None:
                 continue
-            else:
-                final_accuracy_scores.append(word.accuracy_score)
-        accuracy_score = sum(final_accuracy_scores) / len(final_accuracy_scores)
+            final_accuracy_scores.append(accuracy)
+        accuracy_score = sum(final_accuracy_scores) / len(final_accuracy_scores) if final_accuracy_scores else 0.0
         # Re-calculate fluency score
         fluency_score = sum([x * y for (x, y) in zip(fluency_scores, durations)]) / sum(durations)
         total_duration = sum(durations)
@@ -245,35 +331,47 @@ class AzureService:
             print("RAW RESULTS")
             ## Prints refined json, when scoring has been implemented this can be removed.
             output = combine_final_raw(final_words, raw_results[-1])
-            scoring_service = AzureScoringService(reference_passage_id=self.__reference_passage_id, user_audio_json=output, reference_passage_text=self.__reference_passage_text, actual_text=actual_words)
-            scoring_service.getScore()
+            scoring_service = AzureScoringService(
+                reference_passage_id=self.__reference_passage_id,
+                user_audio_json=output,
+                reference_passage_text=self.__reference_passage_text,
+                actual_text=actual_words,
+            )
+            return scoring_service.getScore() # Added by Angelo
+
+        return None
 
 
 def combine_final_raw(final_words, raw_json):
-    import json
-
-    # Build lookup from Azure words
-    azure_words = raw_json["NBest"][0]["Words"]
-    azure_map = {}
-
-    for w in azure_words:
-        word = w["Word"].lower()
-        azure_map.setdefault(word, []).append(w)
-
+    azure_words = list(raw_json["NBest"][0]["Words"])
+    azure_idx = 0
     output = []
 
-    for fw in final_words:
-        word_text = fw.word.lower()
+    def _lower_raw(word_info):
+        return str(word_info.get("Word") or "").strip().lower()
 
+    for fw in final_words:
+        word_text = _norm_word(getattr(fw, "word", ""))
+        error_type = _get_error_type(fw)
         azure_info = None
 
-        
-        if word_text in azure_map and azure_map[word_text]:
-            azure_info = azure_map[word_text].pop(0)
+        if error_type != "Omission":
+            # Final_words and raw Azure words stay in the same order
+            if azure_idx < len(azure_words) and _lower_raw(azure_words[azure_idx]) == word_text:
+                azure_info = azure_words[azure_idx]
+                azure_idx += 1
+            else:
+                # Recovery if synthetic words or repeated tokens shifted alignment
+                lookahead_limit = len(azure_words) if error_type != "Insertion" else min(azure_idx + 3, len(azure_words))
+                for k in range(azure_idx, lookahead_limit):
+                    if _lower_raw(azure_words[k]) == word_text:
+                        azure_info = azure_words[k]
+                        azure_idx = k + 1
+                        break
 
         output.append({
-            "word": fw.word,
-            "error_type": getattr(fw, "error_type", None),
+            "word": getattr(fw, "word", None),
+            "error_type": error_type,
             "accuracy_score": getattr(fw, "accuracy_score", None),
             "duration": azure_info["Duration"] if azure_info else None,
             "phonemes": azure_info["Phonemes"] if azure_info else None,
