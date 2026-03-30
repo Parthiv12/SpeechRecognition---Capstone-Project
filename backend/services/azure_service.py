@@ -109,7 +109,11 @@ class AzureService:
         audio_config = speechsdk.audio.AudioConfig(filename=self.processed)
         if self.__lang == "EN":
             print("LANG: ", self.__lang)    
-        language = 'en-US'
+            language = 'en-US'
+        else: 
+            print("LANG: ", self.__lang) 
+            language = 'es-ES'
+
         speech_recognizer_plain = speechsdk.SpeechRecognizer(
             speech_config=speech_config,
             language=language,
@@ -142,7 +146,11 @@ class AzureService:
         # Creates a speech recognizer using a file as audio input.
         if self.__lang == "EN":
             print("LANG: ", self.__lang)    
-        language = 'en-US'
+            language = 'en-US'
+        else: 
+            print("LANG: ", self.__lang) 
+            language = 'es-ES'
+            
         speech_recognizer = speechsdk.SpeechRecognizer(speech_config=speech_config, language=language, audio_config=audio_config)
         
         
@@ -245,7 +253,8 @@ class AzureService:
         completeness_score = len([w for w in recognized_words if w.error_type == "None"]) / len(reference_words) * 100
         completeness_score = completeness_score if completeness_score <= 100 else 100
         # Re-calculate prosody score
-        prosody_score = sum(prosody_scores) / len(prosody_scores)
+        valid_prosody_scores = [p for p in prosody_scores if p is not None] #sarah- prevents azure from crashing if no prosody score is returned
+        prosody_score = sum(valid_prosody_scores) / len(valid_prosody_scores) if valid_prosody_scores else 0.0  
         pron_score = accuracy_score * 0.4 + prosody_score * 0.2 + fluency_score * 0.2 + completeness_score * 0.2
 
             
