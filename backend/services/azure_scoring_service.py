@@ -5,7 +5,7 @@ import jellyfish # pip install jellyfish
 #Implemented by Ariq Chowdhury
 
 MISPRONUNCIATION_THRESHOLD = 0.6
-PHONEME_LOW_ACCURACY_THRESHOLD = 70.0 # phoneme accuracy below this triggers mispronunciation
+PHONEME_LOW_ACCURACY_THRESHOLD = 65.0 # phoneme accuracy below this triggers mispronunciation
 TIMING_TOO_SHORT_RATIO = 0.15 # user spoke word in < 15% of reference duration
 TIMING_TOO_LONG_RATIO = 3.0 # user spoke word in > 3x reference duration
 

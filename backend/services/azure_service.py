@@ -129,10 +129,7 @@ class AzureService:
         # Creates a speech recognizer using a file as audio input.
         if self.__lang == "EN":
             print("LANG: ", self.__lang)    
-            language = 'en-US'
-        else: 
-            print("LANG: ", self.__lang) 
-            language = 'es-ES'
+        language = 'en-US'
             
         speech_recognizer = speechsdk.SpeechRecognizer(speech_config=speech_config, language=language, audio_config=audio_config)
         
