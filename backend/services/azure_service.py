@@ -107,21 +107,8 @@ class AzureService:
         
         # provide a WAV file as an example. Replace it with your own.
         audio_config = speechsdk.audio.AudioConfig(filename=self.processed)
-        if self.__lang == "EN":
-            print("LANG: ", self.__lang)    
-        language = 'en-US'
-        speech_recognizer_plain = speechsdk.SpeechRecognizer(
-            speech_config=speech_config,
-            language=language,
-            audio_config=audio_config
-        )
-        result = speech_recognizer_plain.recognize_once()
-        actual_text = result.text
-        actual_words = actual_text.lower().split()
-        actual_words = [w.strip(string.punctuation) for w in actual_text.lower().split()]
         reference_words = [w.strip(string.punctuation) for w in self.__reference_passage_text.lower().split()]
         print("REFERENCE:", reference_words)
-        print("ACTUAL:", actual_words)
         
         # create pronunciation assessment config, set grading system, granularity and if enable miscue based on your requirement.
         enable_miscue = True
@@ -194,6 +181,9 @@ class AzureService:
             time.sleep(.5)
 
         speech_recognizer.stop_continuous_recognition()
+        # Derive actual_words from the continuous recognizer to cover all utterances
+        actual_words = [w.word.strip(string.punctuation).lower() for w in recognized_words]
+        print("ACTUAL:", actual_words)
 
         # For continuous pronunciation assessment mode, the service won't return the words with `Insertion` or `Omission`
         # even if miscue is enabled.
