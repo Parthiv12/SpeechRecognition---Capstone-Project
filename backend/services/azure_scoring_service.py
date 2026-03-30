@@ -79,8 +79,6 @@ class AzureScoringService:
         print("skipped words amt: ", self.skipped_amt)
         print("skipped words: ", self.skipped_lst)
 
-    
-    
     #Angelo
     def __mispronunciation(self):
         pass
