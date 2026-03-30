@@ -5,6 +5,9 @@ import jellyfish # pip install jellyfish
 #Implemented by Ariq Chowdhury
 
 MISPRONUNCIATION_THRESHOLD = 0.6
+PHONEME_LOW_ACCURACY_THRESHOLD = 70.0 # phoneme accuracy below this triggers mispronunciation
+TIMING_TOO_SHORT_RATIO = 0.15 # user spoke word in < 15% of reference duration
+TIMING_TOO_LONG_RATIO = 3.0 # user spoke word in > 3x reference duration
 
 class AzureScoringService:
     def __init__(self, reference_passage_id, reference_passage_text, user_audio_json, actual_text):
@@ -61,6 +64,8 @@ class AzureScoringService:
                     "skipped_amt": self.skipped_amt,
                     "added": self.added_lst,
                     "added_amt": self.added_amt,
+                    "timing": self.timing_deviation_lst,
+                    "timing_amt": self.timing_deviation_amt,
                 }
                 
                 
@@ -93,8 +98,7 @@ class AzureScoringService:
     
     # Angelo
     def __mispronunciation(self):
-        ## Catch words Azure explicitly tagged as mispronunciation
-        ## These have phoneme data meaning Azure heard SOMETHING but scored it poorly
+        ## Pass 1: words Azure explicitly tagged as mispronunciation
         for output in self.user_audio_json:
             if output["error_type"] == "Mispronunciation":
                 self.mispronunciation_lst.append({
@@ -105,7 +109,29 @@ class AzureScoringService:
                 })
                 self.mispronunciation_amt += 1
 
-        print(f"Mispronounced after Pass 1 ({self.mispronunciation_amt}): {self.mispronunciation_lst}")
+        ## Pass 2: words Azure passed no error but with at least one badly scored phoneme
+        already_flagged = {m["expected"].lower() for m in self.mispronunciation_lst}
+        for output in self.user_audio_json:
+            if output["error_type"] != "None":
+                continue
+            word = output["word"].lower()
+            if word in already_flagged:
+                continue
+            phonemes = output.get("phonemes") or []
+            low = [
+                p for p in phonemes
+                if p.get("PronunciationAssessment", {}).get("AccuracyScore", 100) < PHONEME_LOW_ACCURACY_THRESHOLD
+            ]
+            if low:
+                self.mispronunciation_lst.append({
+                    "expected": output["word"],
+                    "said": None,
+                    "phonemes": phonemes,
+                    "source": "phoneme_score",
+                })
+                self.mispronunciation_amt += 1
+
+        print(f"Mispronounced after Pass 1+2 ({self.mispronunciation_amt}): {self.mispronunciation_lst}")
 
     # Angelo
     def __reclassify_mispronunciations(self):
@@ -154,9 +180,44 @@ class AzureScoringService:
     
     #Parthiv
     def __timing_deviation(self):
-        pass
-    
-        
-                
-            
-        
+        ref_words = (self.reference_audio_json or {}).get("words", [])
+        ref_durations = {}
+        for w in ref_words:
+            word_text = str(w.get("Word") or "").strip().lower()
+            duration = w.get("Duration")
+            if word_text and duration and word_text not in ref_durations:
+                ref_durations[word_text] = int(duration)
+
+        # Words already classified as added or skipped have no timing comparison to make
+        excluded = set(w.strip().lower() for w in self.added_lst + self.skipped_lst)
+
+        for user_word in self.user_audio_json:
+            error_type = (user_word.get("error_type") or "").strip()
+            # Insertions have no reference counterpart so skip them
+            # Omissions with phonemes were actually spoken
+            # Omissions without phonemes were truly not spoken so skip them
+            if error_type == "Insertion":
+                continue
+            if error_type == "Omission" and not user_word.get("phonemes"):
+                continue
+
+            word_text = str(user_word.get("word") or "").strip().lower()
+            user_duration = user_word.get("duration")
+
+            if not word_text or not user_duration or word_text in excluded:
+                continue
+
+            ref_duration = ref_durations.get(word_text)
+            if not ref_duration:
+                continue
+
+            ratio = int(user_duration) / int(ref_duration)
+
+            if ratio < TIMING_TOO_SHORT_RATIO:
+                self.timing_deviation_lst.append({"word": word_text, "detail": "too_short", "ratio": round(ratio, 3)})
+                self.timing_deviation_amt += 1
+            elif ratio > TIMING_TOO_LONG_RATIO:
+                self.timing_deviation_lst.append({"word": word_text, "detail": "too_long", "ratio": round(ratio, 3)})
+                self.timing_deviation_amt += 1
+
+        print(f"Timing deviation ({self.timing_deviation_amt}): {self.timing_deviation_lst}")
