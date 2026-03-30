@@ -1,11 +1,86 @@
 # file for creating a new session made by Sarah
 # gets the user_id and inserts it into sessions, then returns the created sessions table row
 
+
 from backend.db_connection.db import *
 from backend.models.models import *
 from fastapi import HTTPException, status
 import os
 from jose import jwt
+import re
+
+# Helper for word-level alignment and deviation scoring
+def calculate_deviation(reference_text: str, spoken_text: str) -> dict:
+    """
+    Aligns reference and spoken text at the word level and computes deviation metrics.
+    Uses a simple edit distance (Levenshtein) alignment.
+    """
+    def tokenize(text):
+        # Lowercase, remove punctuation, split on whitespace
+        return re.findall(r'\b\w+\b', text.lower())
+
+    ref_words = tokenize(reference_text)
+    spoken_words = tokenize(spoken_text)
+    n, m = len(ref_words), len(spoken_words)
+
+    # DP table for edit distance
+    dp = [[0] * (m + 1) for _ in range(n + 1)]
+    for i in range(n + 1):
+        dp[i][0] = i
+    for j in range(m + 1):
+        dp[0][j] = j
+
+    for i in range(1, n + 1):
+        for j in range(1, m + 1):
+            if ref_words[i - 1] == spoken_words[j - 1]:
+                dp[i][j] = dp[i - 1][j - 1]
+            else:
+                dp[i][j] = 1 + min(
+                    dp[i - 1][j],    # deletion
+                    dp[i][j - 1],    # insertion
+                    dp[i - 1][j - 1] # substitution
+                )
+
+    # Backtrack to get alignment
+    i, j = n, m
+    matched, missing, extra, substituted = 0, [], [], []
+    while i > 0 or j > 0:
+        if i > 0 and j > 0 and ref_words[i - 1] == spoken_words[j - 1]:
+            matched += 1
+            i -= 1
+            j -= 1
+        elif i > 0 and j > 0 and dp[i][j] == 1 + dp[i - 1][j - 1]:
+            substituted.append((ref_words[i - 1], spoken_words[j - 1]))
+            i -= 1
+            j -= 1
+        elif j > 0 and dp[i][j] == 1 + dp[i][j - 1]:
+            extra.append(spoken_words[j - 1])
+            j -= 1
+        else:
+            missing.append(ref_words[i - 1])
+            i -= 1
+
+    missing_count = len(missing)
+    extra_count = len(extra)
+    substitution_count = len(substituted)
+    deviation_score = max(
+        0.0,
+        100.0 * (
+            1.0 - (
+                missing_count + extra_count + substitution_count
+            ) / max(1, len(ref_words))
+        )
+    )
+
+    return {
+        "reference_word_count": len(ref_words),
+        "spoken_word_count": len(spoken_words),
+        "matched_words": matched,
+        "missing_words": missing[::-1],
+        "extra_words": extra[::-1],
+        "substituted_words": substituted[::-1],
+        "deviation_score": deviation_score
+    }
 
 
 # Added by Angelo: safely resolve current user's id from auth dependency
@@ -70,6 +145,9 @@ def _build_passage_payload(
     final_scoring_id,
 ):
     tokens = []
+    reference_text = title or ""
+    # For demonstration, let's assume spoken_text is available (replace with actual transcript)
+    spoken_text = title or ""  # TODO: Replace with actual spoken transcript
 
     if final_scoring_id:
         cursor.execute(
@@ -91,6 +169,29 @@ def _build_passage_payload(
             for word_text, status_value in token_rows
         ]
 
+
+    # --- Timing calculation (replace with real values if available) ---
+    speech_duration = 0.0  # TODO: Replace with actual duration
+    expected_duration = 0.5 * max(1, len(reference_text.split()))  # 0.5s per word as a simple estimate
+    pace_ratio = speech_duration / expected_duration if expected_duration else 0.0
+    timing_score = max(0, 100 - abs(pace_ratio - 1) * 100)  # 100 if perfect pace, less if too fast/slow
+    pause_count = 0  # TODO: Replace with actual pause count if available
+    timing_words = []  # TODO: Fill with per-word timing if available
+
+    # --- Deviation calculation ---
+    deviation = calculate_deviation(reference_text, spoken_text)
+
+    # Log timing and deviation for debugging
+    print("[DEBUG] Timing:", {
+        "speech_duration_s": speech_duration,
+        "expected_duration_s": expected_duration,
+        "pace_ratio": pace_ratio,
+        "timing_score": timing_score,
+        "pause_count": pause_count,
+        "timing_words": timing_words,
+    })
+    print("[DEBUG] Deviation:", deviation)
+
     return {
         "id": int(attempt_id),
         "title": title or "Untitled Passage",
@@ -102,7 +203,16 @@ def _build_passage_payload(
         "mispronounced": int(mispronounced_words or 0),
         "skipped": int(skipped_words or 0),
         "added": int(added_words or 0),
-        "timing": int(timing_words or 0),
+        "completeness": deviation["deviation_score"],
+        "timing": {
+            "speech_duration_s": speech_duration,
+            "expected_duration_s": expected_duration,
+            "pace_ratio": pace_ratio,
+            "timing_score": timing_score,
+            "pause_count": pause_count,
+            "timing_words": timing_words,
+        },
+        "deviation": deviation,
         "tokens": tokens,
     }
 
