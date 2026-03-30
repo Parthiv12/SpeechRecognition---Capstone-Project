@@ -32,6 +32,7 @@ class AzureService:
     async def assess(self):
         await self.__preprocess()
         return await self.__pronunciation_assessment_continuous_from_file()
+        return scoring_service.getScore()
     
     async def __preprocess(self):
         conn = get_conn()
