@@ -72,6 +72,7 @@ def _build_passage_payload(
     added_words,
     timing_words,
     final_scoring_id,
+    reference_audio_url,
 ):
     tokens = []
     reference_text = title or ""
@@ -121,7 +122,27 @@ def _build_passage_payload(
     })
     print("[DEBUG] Deviation:", deviation)
 
-    return {
+
+    # --- User audio URL ---
+    # Fetch from user_audio_url if available, else user_audio, and always prepend path if needed
+    user_audio_url = None
+    try:
+        cursor.execute(
+            "SELECT user_audio_url FROM attempts WHERE id = %s",
+            (attempt_id,)
+        )
+        row = cursor.fetchone()
+        audio_val = row[0] if row else None
+        if audio_val:
+            # If the value is just a filename, prepend the static path
+            if not audio_val.startswith("/user_audio_upload/") and not audio_val.startswith("http"):
+                user_audio_url = f"/user_audio_upload/{audio_val}"
+            else:
+                user_audio_url = audio_val
+    except Exception as e:
+        print(f"[DEBUG] Could not fetch user audio for attempt {attempt_id}: {e}")
+
+    passage_dict = {
         "id": int(attempt_id),
         "title": title or "Untitled Passage",
         "languageTag": language_tag or "EN",
@@ -143,7 +164,11 @@ def _build_passage_payload(
         },
         "deviation": deviation,
         "tokens": tokens,
+        "userAudioUrl": user_audio_url,
+        "referenceAudioUrl": reference_audio_url,
     }
+    print("[DEBUG] Passage payload:", passage_dict)
+    return passage_dict
 
 
 # Added by Angelo: load every attempt for a session with real final scoring data
@@ -162,10 +187,13 @@ def _load_session_passages(cursor, session_id, fallback_language_code):
             COALESCE(fs.mispronounced_words, 0) AS mispronounced_words,
             COALESCE(fs.skipped_words, 0) AS skipped_words,
             COALESCE(fs.added_words, 0) AS added_words,
-            COALESCE(fs.timing_words, 0) AS timing_words
+            COALESCE(fs.timing_words, 0) AS timing_words,
+            ra.audio_url AS reference_audio_url
         FROM attempts a
         LEFT JOIN reference_passages rp
             ON rp.id = a.reference_passage_id
+        LEFT JOIN reference_audio ra
+            ON ra.reference_passage_id = rp.id
         LEFT JOIN final_scoring fs
             ON fs.attempt_id = a.id
         WHERE a.session_id = %s
@@ -190,6 +218,7 @@ def _load_session_passages(cursor, session_id, fallback_language_code):
             skipped_words,
             added_words,
             timing_words,
+            reference_audio_url,
         ) = row
 
         passages.append(
@@ -207,6 +236,7 @@ def _load_session_passages(cursor, session_id, fallback_language_code):
                 added_words=added_words,
                 timing_words=timing_words,
                 final_scoring_id=final_scoring_id,
+                reference_audio_url=reference_audio_url,
             )
         )
 
@@ -214,54 +244,63 @@ def _load_session_passages(cursor, session_id, fallback_language_code):
 
 
 def _compute_session_duration_minutes(cursor, session_id, start_time, end_time):
-    cursor.execute(
-        """
-        SELECT
-            SUM(span_seconds) AS total_seconds,
-            COUNT(*)::int AS attempts_with_span
-        FROM (
+    try:
+        cursor.execute(
+            """
             SELECT
-                fs.attempt_id,
-                (
-                    MAX(fsw.attempt_end)::double precision
-                    - MIN(fsw.attempt_start)::double precision
-                ) AS span_seconds
-            FROM final_scoring fs
-            INNER JOIN final_scoring_words fsw
-                ON fsw.final_scoring_id = fs.id
-            INNER JOIN attempts a
-                ON a.id = fs.attempt_id
-            WHERE a.session_id = %s
-              AND fsw.attempt_start IS NOT NULL
-              AND fsw.attempt_end IS NOT NULL
-            GROUP BY fs.attempt_id
-            HAVING MAX(fsw.attempt_end)::double precision >= MIN(fsw.attempt_start)::double precision
-        ) spans
-        """,
-        (session_id,),
-    )
-    scoring_row = cursor.fetchone()
-    scoring_total_seconds = float(scoring_row[0]) if scoring_row and scoring_row[0] is not None else None
+                SUM(span_seconds) AS total_seconds,
+                COUNT(*)::int AS attempts_with_span
+            FROM (
+                SELECT
+                    fs.attempt_id,
+                    (
+                        MAX(fsw.attempt_end)::double precision
+                        - MIN(fsw.attempt_start)::double precision
+                    ) AS span_seconds
+                FROM final_scoring fs
+                INNER JOIN final_scoring_words fsw
+                    ON fsw.final_scoring_id = fs.id
+                INNER JOIN attempts a
+                    ON a.id = fs.attempt_id
+                WHERE a.session_id = %s
+                  AND fsw.attempt_start IS NOT NULL
+                  AND fsw.attempt_end IS NOT NULL
+                GROUP BY fs.attempt_id
+                HAVING MAX(fsw.attempt_end)::double precision >= MIN(fsw.attempt_start)::double precision
+            ) spans
+            """,
+            (session_id,),
+        )
+        scoring_row = cursor.fetchone()
+        scoring_total_seconds = float(scoring_row[0]) if scoring_row and scoring_row[0] is not None else None
 
-    if scoring_total_seconds is not None and scoring_total_seconds > 0:
-        return max(0.0, scoring_total_seconds / 60.0)
+        if scoring_total_seconds is not None and scoring_total_seconds > 0:
+            return max(0.0, scoring_total_seconds / 60.0)
 
-    cursor.execute(
-        """
-        SELECT EXTRACT(EPOCH FROM (MAX(created_at) - MIN(created_at)))
-        FROM attempts
-        WHERE session_id = %s
-        """,
-        (session_id,),
-    )
-    attempt_timeline_seconds = cursor.fetchone()[0]
-    if attempt_timeline_seconds is not None:
-        return max(0.0, float(attempt_timeline_seconds) / 60.0)
+        cursor.execute(
+            """
+            SELECT EXTRACT(EPOCH FROM (MAX(created_at) - MIN(created_at)))
+            FROM attempts
+            WHERE session_id = %s
+            """,
+            (session_id,),
+        )
+        attempt_timeline_seconds = cursor.fetchone()[0]
+        if attempt_timeline_seconds is not None:
+            return max(0.0, float(attempt_timeline_seconds) / 60.0)
 
-    if start_time and end_time:
-        return max(0.0, (end_time - start_time).total_seconds() / 60.0)
+        if start_time and end_time:
+            return max(0.0, (end_time - start_time).total_seconds() / 60.0)
 
-    return 0.0
+        return 0.0
+    except Exception as e:
+        # Rollback the transaction to recover from failed state
+        try:
+            cursor.connection.rollback()
+        except Exception:
+            pass
+        print(f"[ERROR] _compute_session_duration_minutes failed: {e}")
+        return 0.0
 
 
 # Added by Angelo: build one full session payload in the frontend shape
