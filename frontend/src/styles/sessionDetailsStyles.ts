@@ -102,7 +102,7 @@ export const makeSessionDetailsStyles = (t: Theme) =>
     breakValue: { fontSize: 14, fontWeight: "900" },
     breakLabel: { marginTop: 4, fontSize: 11, fontWeight: "800" },
 
-    toneMis: { backgroundColor: "rgba(210,75,75,0.10)" },
+    toneMis: { backgroundColor: "rgba(210, 75, 75, 0.1)" },
     toneSkip: { backgroundColor: "rgba(216,107,0,0.10)" },
     toneAdd: { backgroundColor: "rgba(106,61,255,0.10)" },
     toneTime: { backgroundColor: "rgba(176,137,0,0.12)" },

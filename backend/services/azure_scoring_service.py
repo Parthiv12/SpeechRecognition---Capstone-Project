@@ -1,13 +1,144 @@
 from backend.db_connection.db import *
 import json
+import difflib
 import jellyfish # pip install jellyfish
+import string
 
-#Implemented by Ariq Chowdhury
+#Implemented by Ariq Chowdhury, Sarah Shishani, and Angelo Kodra
 
 MISPRONUNCIATION_THRESHOLD = 0.6
 PHONEME_LOW_ACCURACY_THRESHOLD = 65.0 # phoneme accuracy below this triggers mispronunciation
 TIMING_TOO_SHORT_RATIO = 0.15 # user spoke word in < 15% of reference duration
 TIMING_TOO_LONG_RATIO = 3.0 # user spoke word in > 3x reference duration
+
+# Added by Angelo: Phoneme comparison constants for reference-vs-user comparison
+PHONEME_NBEST_TOLERANCE_SCORE = 50  # min score to accept a phoneme from NBest list
+PHONEME_MISMATCH_RATIO_THRESHOLD = 0.4  # flag if > 40% of phonemes mismatch
+PHONEME_MISMATCH_MIN_COUNT = 2  # require at least 2 mismatches regardless of ratio
+
+# Added by Angelo: Get the phonemes that were actually spoken from an Azure phoneme entry
+def _get_actual_phoneme(phoneme_entry, is_reference=False):
+    # Reference stored format has NBestPhonemes at top level
+    # User raw format has them under PronunciationAssessment
+    if is_reference:
+        nbest = phoneme_entry.get("NBestPhonemes", [])
+    else:
+        nbest = phoneme_entry.get("PronunciationAssessment", {}).get("NBestPhonemes", [])
+    if nbest:
+        return nbest[0].get("Phoneme", "")
+    return phoneme_entry.get("Phoneme", "")
+
+# Added by Angelo: Get the set of phonemes from the NBest list that meet the score threshold
+def _get_nbest_set(phoneme_entry, is_reference=False, min_score=PHONEME_NBEST_TOLERANCE_SCORE):
+    if is_reference:
+        nbest = phoneme_entry.get("NBestPhonemes", [])
+    else:
+        nbest = phoneme_entry.get("PronunciationAssessment", {}).get("NBestPhonemes", [])
+    return {
+        e.get("Phoneme") for e in nbest
+        if e.get("Score", 0) >= min_score and e.get("Phoneme")
+    }
+
+# Added by Angelo: Check if a phoneme string appears in any of the NBest lists of a set of phoneme entries
+def _phoneme_in_any_nbest(phoneme_str, phoneme_entries, is_reference, min_score=PHONEME_NBEST_TOLERANCE_SCORE):
+    for entry in phoneme_entries:
+        if phoneme_str in _get_nbest_set(entry, is_reference=is_reference, min_score=min_score):
+            return True
+    return False
+
+# Added by Angelo: Compare user phoneme sequence against reference phoneme sequence 
+# returns a list of mismatches with NBest tolerance handling
+def _compare_phoneme_sequences(user_phonemes, ref_phonemes):
+    user_actual = [_get_actual_phoneme(p, is_reference=False) for p in user_phonemes]
+    ref_actual = [_get_actual_phoneme(p, is_reference=True) for p in ref_phonemes]
+
+    # Align sequences using SequenceMatcher to handle length differences
+    matcher = difflib.SequenceMatcher(None, ref_actual, user_actual)
+    mismatched = []
+
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag == "equal":
+            continue
+
+        if tag == "replace":
+            # Pair up replaced phonemes and check NBest tolerance
+            for offset in range(max(i2 - i1, j2 - j1)):
+                ri = i1 + offset if i1 + offset < i2 else None
+                ui = j1 + offset if j1 + offset < j2 else None
+
+                if ri is not None and ui is not None:
+                    ref_nbest = _get_nbest_set(ref_phonemes[ri], is_reference=True)
+                    user_nbest = _get_nbest_set(user_phonemes[ui], is_reference=False)
+                    u_actual = user_actual[ui]
+                    r_actual = ref_actual[ri]
+
+                    if u_actual in ref_nbest or r_actual in user_nbest:
+                        continue  # close enough
+
+                    mismatched.append({
+                        "ref_phoneme": r_actual,
+                        "user_phoneme": u_actual,
+                    })
+                elif ri is not None:
+                    # Extra ref phoneme — check if it appears in nearby user NBest
+                    # (Azure may have merged it into an adjacent user phoneme)
+                    r_actual_ph = ref_actual[ri]
+                    nearby_user = user_phonemes[max(0, j1 - 1):j2 + 1]
+                    if not _phoneme_in_any_nbest(r_actual_ph, nearby_user, is_reference=False):
+                        mismatched.append({"ref_phoneme": r_actual_ph, "user_phoneme": None})
+                else:
+                    # Extra user phoneme — check if it appears in nearby ref NBest
+                    u_actual_ph = user_actual[ui]
+                    nearby_ref = ref_phonemes[max(0, i1 - 1):i2 + 1]
+                    if not _phoneme_in_any_nbest(u_actual_ph, nearby_ref, is_reference=True):
+                        mismatched.append({"ref_phoneme": None, "user_phoneme": u_actual_ph})
+
+        elif tag == "delete":
+            nearby_user = user_phonemes[max(0, j1 - 1):j1 + 1]
+            for ri in range(i1, i2):
+                r_ph = ref_actual[ri]
+                if not _phoneme_in_any_nbest(r_ph, nearby_user, is_reference=False):
+                    mismatched.append({"ref_phoneme": r_ph, "user_phoneme": None})
+
+        elif tag == "insert":
+            nearby_ref = ref_phonemes[max(0, i1 - 1):i1 + 1]
+            for ui in range(j1, j2):
+                u_ph = user_actual[ui]
+                if not _phoneme_in_any_nbest(u_ph, nearby_ref, is_reference=True):
+                    mismatched.append({"ref_phoneme": None, "user_phoneme": u_ph})
+
+    return mismatched
+
+
+def _is_severe_phoneme_mismatch(mismatched, user_phonemes, ref_phonemes):
+    total_phonemes = max(len(user_phonemes), len(ref_phonemes))
+    mismatch_ratio = len(mismatched) / total_phonemes if total_phonemes else 0
+    substitution_count = sum(
+        1 for item in mismatched
+        if item.get("ref_phoneme") is not None and item.get("user_phoneme") is not None
+    )
+    phoneme_scores = [
+        p.get("PronunciationAssessment", {}).get("AccuracyScore", 100)
+        for p in user_phonemes
+    ]
+    avg_phoneme_accuracy = (
+        sum(phoneme_scores) / len(phoneme_scores)
+        if phoneme_scores else 100
+    )
+
+    if (len(mismatched) >= PHONEME_MISMATCH_MIN_COUNT
+            and mismatch_ratio >= PHONEME_MISMATCH_RATIO_THRESHOLD):
+        return True
+
+    # Catch short words where one strong internal substitution can be very important
+    if substitution_count >= PHONEME_MISMATCH_MIN_COUNT:
+        return True
+
+    # Catch ONE phoneme substitutions when Azure phoneme confidence is poor
+    if substitution_count >= 1 and avg_phoneme_accuracy < PHONEME_LOW_ACCURACY_THRESHOLD:
+        return True
+
+    return False
 
 class AzureScoringService:
     def __init__(self, reference_passage_id, reference_passage_text, user_audio_json, actual_text):
@@ -27,6 +158,58 @@ class AzureScoringService:
     
     def getScore(self):
         return self.__calculate_score()
+
+    def __normalize_word_text(self, text):
+        return str(text or "").strip(string.punctuation).lower()
+
+    def __build_word_results(self):
+        reference_tokens = [
+            str(word).strip(string.punctuation)
+            for word in self.reference_passage_text.split()
+            if str(word).strip(string.punctuation)
+        ]
+
+        word_results = [
+            {
+                "word_index": idx,
+                "word_text": word,
+                "status": "correct",
+            }
+            for idx, word in enumerate(reference_tokens)
+        ]
+
+        index_queue = {}
+        for idx, word in enumerate(reference_tokens):
+            norm = self.__normalize_word_text(word)
+            index_queue.setdefault(norm, []).append(idx)
+
+        def mark_words(words, status, key="word"):
+            for item in words:
+                raw_word = item.get(key) if isinstance(item, dict) else item
+                norm = self.__normalize_word_text(raw_word)
+                if not norm:
+                    continue
+                queue = index_queue.get(norm, [])
+                if not queue:
+                    continue
+                word_index = queue.pop(0)
+                word_results[word_index]["status"] = status
+
+        # skipped > mispronounced > timing > correct
+        mark_words(self.timing_deviation_lst, "timing")
+        mark_words(self.mispronunciation_lst, "mispronounced", key="expected")
+        mark_words(self.skipped_lst, "skipped")
+
+        total_words = len(word_results)
+        correct_words = sum(1 for item in word_results if item["status"] == "correct")
+        overall_accuracy = (correct_words / total_words * 100) if total_words else 0.0
+
+        return {
+            "words": word_results,
+            "correct_words": correct_words,
+            "total_words": total_words,
+            "overall_accuracy": round(overall_accuracy, 1),
+        }
     
     
     def __calculate_score(self):
@@ -51,6 +234,7 @@ class AzureScoringService:
                 self.__mispronunciation()
                 self.__reclassify_mispronunciations()
                 self.__timing_deviation()
+                word_summary = self.__build_word_results()
                 
                 if not self.reference_audio_json:
                     print("SELF REF AUDIO IS EMPTY WHEN GRABBED FROM DB")
@@ -60,12 +244,20 @@ class AzureScoringService:
                 return {
                     "mispronounced": self.mispronunciation_lst,
                     "mispronounced_amt": self.mispronunciation_amt,
+                    "mispronounced_words": self.mispronunciation_amt,
                     "skipped": self.skipped_lst,
                     "skipped_amt": self.skipped_amt,
+                    "skipped_words": self.skipped_amt,
                     "added": self.added_lst,
                     "added_amt": self.added_amt,
+                    "added_words": self.added_amt,
                     "timing": self.timing_deviation_lst,
                     "timing_amt": self.timing_deviation_amt,
+                    "timing_words": self.timing_deviation_amt,
+                    "correct_words": word_summary["correct_words"],
+                    "total_words": word_summary["total_words"],
+                    "overall_accuracy": word_summary["overall_accuracy"],
+                    "words": word_summary["words"],
                 }
                 
                 
@@ -80,12 +272,18 @@ class AzureScoringService:
     def __added_skipped(self):
         # print("PASSED IN OUTPUT: ")
         for output in self.user_audio_json:
-            # print("Word: ", output["word"])
-            # print("Error: ", output['error_type'])
-            # print("phonemes: ", output['phonemes'])
-            if output['error_type'] == "Insertion" and output['phonemes'] == None:
+            print("Word: ", output["word"])
+            print("Error: ", output['error_type'])
+            print("phonemes: ", output['phonemes'])
+            # Insertions are extra spoken words, regardless of whether Azure
+            # attached phoneme detail to that inserted token.
+            if output['error_type'] == "Insertion":
                 self.added_amt += 1
                 self.added_lst.append(output['word'])
+                continue
+
+            # Omission without phonemes means the word was truly not spoken.
+            # Omission with phonemes is handled later as a possible substitution.
             if output['error_type'] == "Omission" and output['phonemes'] == None:
                 self.skipped_amt += 1
                 self.skipped_lst.append(output['word'])
@@ -98,125 +296,69 @@ class AzureScoringService:
     
     # Angelo
     def __mispronunciation(self):
-        ## Pass 1: words Azure explicitly tagged as mispronunciation
-        for i, output in enumerate(self.user_audio_json):
-            if output["error_type"] != "Mispronunciation":
-                continue
-            else:
-                print("In first loop: ", output['word'])
+        # Build reference phoneme lookup from reference audio (audio-to-audio)
+        # Uses a consumable queue per word so repeated words are matched in order
+        ref_words_data = (self.reference_audio_json or {}).get("words", [])
+        ref_phoneme_queue = {}
+        for rw in ref_words_data:
+            word_key = str(rw.get("Word") or "").strip().lower()
+            if word_key:
+                ref_phoneme_queue.setdefault(word_key, []).append(rw.get("Phonemes", []))
 
-            phonemes = output.get("phonemes") or []
+        for i, output in enumerate(self.user_audio_json):
+            error_type = output.get("error_type", "")
+            if error_type in ("Insertion", "Omission"):
+                continue
+
+            user_phonemes = output.get("phonemes") or []
+            if not user_phonemes:
+                continue
+
+            word_text = str(output.get("word") or "").strip().lower()
 
             # AZURE BOUNDARY ABSORPTION ARTIFACT: when an Insertion immediately
             # follows this word, Azure absorbs the insertion's leading sound into
             # this word's last phoneme, extending its duration and tanking the score.
-            # Next word is Insertion AND last phoneme duration > 2x the
-            # average duration of the other phonemes
             next_word = self.user_audio_json[i + 1] if i + 1 < len(self.user_audio_json) else None
             if (next_word and next_word.get("error_type") == "Insertion"
-                    and len(phonemes) >= 2):
-                last_dur = phonemes[-1].get("Duration", 0)
-                other_durs = [p.get("Duration", 0) for p in phonemes[:-1]]
+                    and len(user_phonemes) >= 2):
+                last_dur = user_phonemes[-1].get("Duration", 0)
+                other_durs = [p.get("Duration", 0) for p in user_phonemes[:-1]]
                 avg_other = sum(other_durs) / len(other_durs)
                 if avg_other > 0 and last_dur / avg_other > 2.0:
-                    print(f"Suppressed absorption artifact mispronunciation: {output['word']!r} "
+                    print(f"Suppressed absorption artifact: {output['word']!r} "
                           f"(last phoneme {last_dur} vs avg others {avg_other:.0f})")
                     continue
 
-            self.mispronunciation_lst.append({
-                "expected": output["word"],
-                "said": None, # Azure knows what was expected, not what was said
-                "phonemes": phonemes,
-                "source": "azure",
-            })
-            self.mispronunciation_amt += 1
+            # Compare user phonemes against reference audio phonemes
+            ref_phonemes = []
+            if word_text in ref_phoneme_queue and ref_phoneme_queue[word_text]:
+                ref_phonemes = ref_phoneme_queue[word_text].pop(0)
 
-        ## Pass 2: words Azure passed no error but with at least one badly scored phoneme
-        #
-        u = 0
-        r = 0
-        user_words = self.user_audio_json
-        ref_words = self.reference_audio_json['words']
-        already_flagged = {m["expected"].lower() for m in self.mispronunciation_lst}
-        
-        while u < len(user_words) or r < len(ref_words):
-            if u >= len(user_words):
-                r += 1
-                continue
-            if r >= len(ref_words):
-                u += 1
-                continue
-            output = user_words[u]
-            if output['error_type'] == "Insertion":
-                u += 1
-                continue
-            if output['error_type'] == "Omission":
-                r += 1
-                continue
-            print("ERROR TYPE:", output["word"], output["error_type"])
-            if output['error_type'] != ["None", "Success"]:
-                u += 1
-                r += 1
-                continue
-            word = output['word'].lower()
-            ref_word = ref_words[r]['Word'].lower()
-            if word in already_flagged:
-                u += 1
-                r += 1
-                continue
-            if word in self.added_lst and word != ref_word:
-                print("SKIPPING ADDED:", word)
-                u += 1
-                continue
-            if ref_word in self.skipped_lst and word != ref_word:
-                r += 1
-                continue
-            print("CHECKING:", word, "vs", ref_word)
-            phonemes = output.get("phonemes") or []
-            ref_phonemes = ref_words[r]["Phonemes"]
+            if ref_phonemes:
+                mismatched = _compare_phoneme_sequences(user_phonemes, ref_phonemes)
+                if _is_severe_phoneme_mismatch(mismatched, user_phonemes, ref_phonemes):
+                    self.mispronunciation_lst.append({
+                        "expected": output["word"],
+                        "said": None,
+                        "phonemes": user_phonemes,
+                        "ref_phonemes": ref_phonemes,
+                        "mismatched_phonemes": mismatched,
+                        "source": "phoneme_comparison",
+                    })
+                    self.mispronunciation_amt += 1
+            else:
+                # Fallback: no reference phoneme data, use Azure's text-based flag
+                if error_type == "Mispronunciation":
+                    self.mispronunciation_lst.append({
+                        "expected": output["word"],
+                        "said": None,
+                        "phonemes": user_phonemes,
+                        "source": "azure_fallback",
+                    })
+                    self.mispronunciation_amt += 1
 
-            print("COMPARING:", word, "vs", ref_word)
-
-            for k in range(min(len(phonemes), len(ref_phonemes))):
-                ref_ph = ref_phonemes[k]["NBestPhonemes"][0]["Phoneme"]
-                user_ph = phonemes[k]["PronunciationAssessment"]["NBestPhonemes"][0]["Phoneme"]
-
-                print("User phoneme:", user_ph)
-                print("Ref phoneme:", ref_ph)
-            if word == ref_word:
-                phonemes = output.get("phonemes") or []
-                ref_phonemes = ref_words[r]["Phonemes"]
-
-                for k in range(min(len(phonemes), len(ref_phonemes))):
-                    ref_ph = ref_phonemes[k]["NBestPhonemes"][0]["Phoneme"]
-                    user_ph = phonemes[k]["PronunciationAssessment"]["NBestPhonemes"][0]["Phoneme"]
-                    print("User phoneme: ", user_ph)
-                    print("ref phoneme: ", ref_ph)
-                    if ref_ph != user_ph:
-                        print("Mismatch:", word, ref_ph, user_ph)
-
-                u += 1
-                r += 1
-                continue
-            u += 1
-            r += 1
-            
-        
-        #     low = [
-        #         p for p in phonemes
-        #         if p.get("PronunciationAssessment", {}).get("AccuracyScore", 100) < PHONEME_LOW_ACCURACY_THRESHOLD
-        #     ]
-        #     if low:
-        #         self.mispronunciation_lst.append({
-        #             "expected": output["word"],
-        #             "said": None,
-        #             "phonemes": phonemes,
-        #             "source": "phoneme_score",
-        #         })
-        #         self.mispronunciation_amt += 1
-            
-
-        # print(f"Mispronounced after Pass 1+2 ({self.mispronunciation_amt}): {self.mispronunciation_lst}")
+        print(f"Mispronounced ({self.mispronunciation_amt}): {self.mispronunciation_lst}")
 
     # Angelo
     def __reclassify_mispronunciations(self):
@@ -236,15 +378,11 @@ class AzureScoringService:
                 jaro_score = jellyfish.jaro_winkler_similarity(
                     skipped_word.lower(), added_word.lower()
                 )
+
                 if phonetic_match or jaro_score >= MISPRONUNCIATION_THRESHOLD:
-                    print("---- RECLASSIFY HIT ----")
-                    print("EXPECTED:", expected_word)
-                    print("ADDED:", added_word)
                     self.mispronunciation_lst.append({
                         "expected": skipped_word,
                         "said": added_word,
-                        "expected_index": self._find_ref_index(skipped_word),
-                        "user_index": self._find_user_index(added_word),
                         "phonetic_match": phonetic_match,
                         "jaro_winkler": round(jaro_score, 2),
                         "source": "reclassified",
@@ -295,57 +433,11 @@ class AzureScoringService:
 
                 if phonetic_match or jaro_score >= MISPRONUNCIATION_THRESHOLD:
                     reclassified_added.add(added_word)
-                    ref_idx = self._find_ref_index(expected_word)
-
-                    if ref_idx is None:
-                        break
-
-                    ref_phonemes = self.reference_audio_json["words"][ref_idx]["Phonemes"]
-                    matched_user = None
-
-                    for uw in self.user_audio_json:
-                        if uw["word"].lower() == added_word.lower():
-                            matched_user = uw
-                            break
-
-                    if not matched_user:
-                        break
-
-                    user_phonemes = matched_user.get("phonemes") or []
-                    print("---- RECLASSIFY HIT ----")
-                    print("EXPECTED:", expected_word)
-                    print("ADDED:", added_word)
-                    print("REF IDX:", ref_idx)
-                    print("MATCHED USER:", matched_user["word"])
-
-                    print("REF PHONEMES:", [
-                        p["NBestPhonemes"][0]["Phoneme"]
-                        for p in ref_phonemes
-                    ])
-
-                    print("USER PHONEMES:", [
-                        p["PronunciationAssessment"]["NBestPhonemes"][0]["Phoneme"]
-                        for p in user_phonemes
-                    ])
-
-                    mismatch_found = False
-
-                    for k in range(min(len(ref_phonemes), len(user_phonemes))):
-                        ref_ph = ref_phonemes[k]["NBestPhonemes"][0]["Phoneme"]
-                        user_ph = user_phonemes[k]["PronunciationAssessment"]["NBestPhonemes"][0]["Phoneme"]
-
-                        if ref_ph != user_ph:
-                            mismatch_found = True
-                            print("mismatch ref p: ", ref_ph, "user p: ", user_ph)
-                            break
-                    if mismatch_found:
+                    if avg_phoneme_accuracy < PHONEME_LOW_ACCURACY_THRESHOLD:
                         # Phonemes are ACTUALLY bad — genuine mispronunciation
-                        print("MISPRONOUNCED second if: ", added_word)
                         self.mispronunciation_lst.append({
                             "expected": expected_word,
                             "said": added_word,
-                            "expected_index": self._find_ref_index(expected_word),
-                            "user_index": self._find_user_index(added_word),
                             "phonetic_match": phonetic_match,
                             "jaro_winkler": round(jaro_score, 2),
                             "source": "reclassified",
@@ -360,21 +452,8 @@ class AzureScoringService:
         print(f"Skipped ({self.skipped_amt}): {self.skipped_lst}")
         print(f"Added ({self.added_amt}): {self.added_lst}")
         print(f"Mispronounced ({self.mispronunciation_amt}): {self.mispronunciation_lst}")
-
-    def _find_ref_index(self, word):
-        for idx, w in enumerate(self.reference_audio_json["words"]):
-            if w["Word"].lower() == word.lower():
-                return idx
-        return None
-
-
-    def _find_user_index(self, word):
-        for idx, w in enumerate(self.user_audio_json):
-            if w["word"].lower() == word.lower():
-                return idx
-        return None
     
-    #Parthiv
+    # Angelo
     def __timing_deviation(self):
         ref_words = (self.reference_audio_json or {}).get("words", [])
         ref_durations = {}
@@ -431,5 +510,3 @@ class AzureScoringService:
                 self.timing_deviation_amt += 1
 
         print(f"Timing deviation ({self.timing_deviation_amt}): {self.timing_deviation_lst}")
-                
-        

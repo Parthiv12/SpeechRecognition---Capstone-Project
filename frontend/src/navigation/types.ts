@@ -105,7 +105,6 @@ export type AuthStackParams = {
   };
 
   ProgressAnalytics: {
-    overallAvgScore: number;
-    totalPassages: number;
+    sessions: PracticeSession[];
   };
 };

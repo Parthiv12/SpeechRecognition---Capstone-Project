@@ -362,6 +362,9 @@ class UploadCustomPassageService:
                 )
                 print("AZURE NORMAL FLOW FINISHED")
 
+                if azure_payload is None:
+                    raise Exception("Azure could not recognize the reference audio — check audio quality and language setting")
+
                 #stores the full Azure result in the reference_azure table
                 _save_reference_azure_result(
                     conn,
@@ -811,6 +814,9 @@ class UploadCustomPassageJobService:
             )
             print("AZURE JOB FLOW FINISHED")
 
+            if azure_payload is None:
+                raise Exception("Azure could not recognize the reference audio — check audio quality and language setting")
+
             _update_upload_job(
                 job_id,
                 status="processing",
@@ -942,7 +948,9 @@ class UploadCustomPassageJobService:
                 error_message=str(e.detail),
             )
         except Exception as e:
+            import traceback
             print("Upload Custom Passage Job Error:", repr(e))
+            traceback.print_exc()
             conn.rollback()
             self._cleanup_files(tmp_abs_path, processed_abs_path)
             _update_upload_job(
