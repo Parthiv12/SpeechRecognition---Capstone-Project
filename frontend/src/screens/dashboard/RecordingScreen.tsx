@@ -543,8 +543,14 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
           status: "correct",
         }));
 
-    const nextTokens: AttemptToken[] = Array.isArray(scoreData.words)
-      ? scoreData.words.map((item: any) => ({
+    const tokenSource = Array.isArray(scoreData.display_words)
+      ? scoreData.display_words
+      : Array.isArray(scoreData.words)
+      ? scoreData.words
+      : null;
+
+    const nextTokens: AttemptToken[] = tokenSource
+      ? tokenSource.map((item: any) => ({
           word: item?.word_text ?? "",
           status: item?.status ?? "correct",
         }))
@@ -880,11 +886,11 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
                         key={i}
                         style={[
                           styles.word,
-                          wordStatus[i] === "mispronounced" && styles.mispronounced,
-                          wordStatus[i] === "correct" && styles.wordCorrect,
-                          wordStatus[i] === "skipped" && styles.skipped,
-                          wordStatus[i] === "added" && styles.added,
-                          wordStatus[i] === "timing" && styles.timing,
+                          token.status === "mispronounced" && styles.mispronounced,
+                          token.status === "correct" && styles.wordCorrect,
+                          token.status === "skipped" && styles.skipped,
+                          token.status === "added" && styles.added,
+                          token.status === "timing" && styles.timing,
                         ]}
                       >
                         {token.word}
