@@ -1,3 +1,6 @@
+# Ignore user audio uploads
+backend/backend/user_audio_upload/
+backend/user_audio_upload/
 # Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
 
 # dependencies

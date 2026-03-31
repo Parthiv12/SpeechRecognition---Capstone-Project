@@ -23,6 +23,8 @@ export type PassageAttempt = {
   timing: number;
 
   tokens?: { word: string; status: WordStatus }[];
+  userAudioUrl?: string;
+  referenceAudioUrl?: string;
 };
 
 export type PracticeSession = {

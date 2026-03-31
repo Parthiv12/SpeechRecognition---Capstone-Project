@@ -438,12 +438,33 @@ class AzureService:
             ## Prints refined json, when scoring has been implemented this can be removed.
             output = combine_final_raw(final_words, raw_results[-1])
             scoring_service = AzureScoringService(
+                attempt_id=self.attempt_id,     #added for getting attempt id for db insert in azure scoring service -sarah
                 reference_passage_id=self.__reference_passage_id,
                 user_audio_json=output,
                 reference_passage_text=self.__reference_passage_text,
                 actual_text=actual_words,
             )
             result = scoring_service.getScore() # Added by Angelo
+            conn = get_conn()
+            try:
+                with conn.cursor() as cursor:
+                    cursor.execute(
+                        """
+                        UPDATE attempts
+                        SET score = %s
+                        WHERE id = %s
+                        """,
+                        (result['overall_accuracy'], self.attempt_id),
+                        
+                    )
+                conn.commit()
+            except Exception as e:
+                conn.rollback()
+                print("ERROR UPDATIN ATTEMPTS WITH SCORE: ", e)
+                raise
+            finally:
+                release_conn(conn)
+                    
             if isinstance(result, dict):
                 result["attempt_id"] = self.attempt_id
             return result

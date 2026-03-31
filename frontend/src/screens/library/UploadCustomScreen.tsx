@@ -358,6 +358,11 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
   };
 
   const handleImportTextImage = () => {
+    if (!passageText.trim()) {
+      // If no text, default to replace without prompt
+      chooseImageSource("replace");
+      return;
+    }
     Alert.alert("Import from image", "Choose OCR action.", [
       { text: "Replace text", onPress: () => chooseImageSource("replace") },
       { text: "Append text", onPress: () => chooseImageSource("append") },
