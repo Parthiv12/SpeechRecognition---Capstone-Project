@@ -68,6 +68,7 @@ def _build_passage_payload(
     added_words,
     timing_words,
     final_scoring_id,
+    reference_audio_url,
 ):
     tokens = []
 
@@ -91,6 +92,22 @@ def _build_passage_payload(
             for word_text, status_value in token_rows
         ]
 
+    user_audio_url = None
+    try:
+        cursor.execute(
+            "SELECT user_audio_url FROM attempts WHERE id = %s",
+            (attempt_id,)
+        )
+        row = cursor.fetchone()
+        audio_val = row[0] if row else None
+        if audio_val:
+            if not audio_val.startswith("/user_audio_upload/") and not audio_val.startswith("http"):
+                user_audio_url = f"/user_audio_upload/{audio_val}"
+            else:
+                user_audio_url = audio_val
+    except Exception as e:
+        print(f"[DEBUG] Could not fetch user audio for attempt {attempt_id}: {e}")
+
     return {
         "id": int(attempt_id),
         "title": title or "Untitled Passage",
@@ -104,6 +121,8 @@ def _build_passage_payload(
         "added": int(added_words or 0),
         "timing": int(timing_words or 0),
         "tokens": tokens,
+        "userAudioUrl": user_audio_url,
+        "referenceAudioUrl": reference_audio_url,
     }
 
 
@@ -123,10 +142,13 @@ def _load_session_passages(cursor, session_id, fallback_language_code):
             COALESCE(fs.mispronounced_words, 0) AS mispronounced_words,
             COALESCE(fs.skipped_words, 0) AS skipped_words,
             COALESCE(fs.added_words, 0) AS added_words,
-            COALESCE(fs.timing_words, 0) AS timing_words
+            COALESCE(fs.timing_words, 0) AS timing_words,
+            ra.audio_url AS reference_audio_url
         FROM attempts a
         LEFT JOIN reference_passages rp
             ON rp.id = a.reference_passage_id
+        LEFT JOIN reference_audio ra
+            ON ra.reference_passage_id = rp.id
         LEFT JOIN final_scoring fs
             ON fs.attempt_id = a.id
         WHERE a.session_id = %s
@@ -151,6 +173,7 @@ def _load_session_passages(cursor, session_id, fallback_language_code):
             skipped_words,
             added_words,
             timing_words,
+            reference_audio_url,
         ) = row
 
         passages.append(
@@ -168,6 +191,7 @@ def _load_session_passages(cursor, session_id, fallback_language_code):
                 added_words=added_words,
                 timing_words=timing_words,
                 final_scoring_id=final_scoring_id,
+                reference_audio_url=reference_audio_url,
             )
         )
 
