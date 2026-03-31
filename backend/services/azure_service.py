@@ -444,6 +444,26 @@ class AzureService:
                 actual_text=actual_words,
             )
             result = scoring_service.getScore() # Added by Angelo
+            conn = get_conn()
+            try:
+                with conn.cursor() as cursor:
+                    cursor.execute(
+                        """
+                        UPDATE attempts
+                        SET score = %s
+                        WHERE id = %s
+                        """,
+                        (result['overall_accuracy'], self.attempt_id),
+                        
+                    )
+                conn.commit()
+            except Exception as e:
+                conn.rollback()
+                print("ERROR UPDATIN ATTEMPTS WITH SCORE: ", e)
+                raise
+            finally:
+                release_conn(conn)
+                    
             if isinstance(result, dict):
                 result["attempt_id"] = self.attempt_id
             return result
