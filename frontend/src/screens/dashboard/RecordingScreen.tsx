@@ -446,7 +446,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       return false;
     }
     const formData = new FormData();
-    setDoneEvaluation(true);
+    setDoneEvaluation(false);
     formData.append("file", {
       uri,
       name: "audio.wav",
@@ -509,39 +509,54 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       setDoneEvaluation(true);
       return false;
     }
+    // Ariq's original implementation with restructuring for functionality for Azure by Angelo
+    const scoreData = data;
 
-    
-      
-      
-      
-      // if (!scoreData) {
-      //   Alert.alert("Recording Error", "Preprocessing and Alignment Error");
-      //   setDoneEvaluation(true);
-      //   refresh();
-      //   return false;
-      // }
+    if (!scoreData || scoreData.error) {
+      Alert.alert(
+        "Recording Error",
+        scoreData?.error || "Evaluation returned no usable results."
+      );
+      setDoneEvaluation(true);
+      return false;
+    }
 
-      // setAttemptid(scoreData.attempt_id);
-      // setCorrectWordAmt(scoreData.correct_words ?? 0);
-      // setTimingWordAmt(scoreData.timing_words ?? 0);
-      // setSkippedWordAmt(scoreData.skipped_words ?? 0);
-      // setAddedWordAmt(scoreData.added_words ?? 0);
-      // setAmtMispronounced(scoreData.mispronounced_words ?? 0);
-      // setAttemptScore(Math.floor(scoreData.overall_accuracy ?? 0));
-      // setTotalWords(scoreData.total_words ?? 0);
-      // setIsLoading(false);
+    setAttemptid(Number(scoreData.attempt_id ?? 0));
+    setCorrectWordAmt(Number(scoreData.correct_words ?? 0));
+    setTimingWordAmt(Number(scoreData.timing_words ?? scoreData.timing_amt ?? 0));
+    setSkippedWordAmt(Number(scoreData.skipped_words ?? scoreData.skipped_amt ?? 0));
+    setAddedWordAmt(Number(scoreData.added_words ?? scoreData.added_amt ?? 0));
+    setAmtMispronounced(
+      Number(scoreData.mispronounced_words ?? scoreData.mispronounced_amt ?? 0)
+    );
+    setAttemptScore(Math.floor(Number(scoreData.overall_accuracy ?? 0)));
+    setTotalWords(Number(scoreData.total_words ?? words.length));
+    setIsLoading(false);
 
-      // const nextTokens: AttemptToken[] = Array.isArray(scoreData.words)
-      //   ? scoreData.words.map((item: any) => ({
-      //       word: item?.word_text ?? "",
-      //       status: item?.status ?? "correct",
-      //     }))
-      //   : [];
-      
-      // highlightPassage(scoreData.words);
-      // setAttemptTokens(nextTokens);
-      // setDoneEvaluation(true);
-      return true;
+    const nextWordResults: WordResult[] = Array.isArray(scoreData.words)
+      ? scoreData.words.map((item: any, index: number) => ({
+          word_index: Number(item?.word_index ?? index),
+          status: item?.status ?? "correct",
+        }))
+      : words.map((_, index) => ({
+          word_index: index,
+          status: "correct",
+        }));
+
+    const nextTokens: AttemptToken[] = Array.isArray(scoreData.words)
+      ? scoreData.words.map((item: any) => ({
+          word: item?.word_text ?? "",
+          status: item?.status ?? "correct",
+        }))
+      : words.map((word) => ({
+          word,
+          status: "correct",
+        }));
+
+    highlightPassage(nextWordResults);
+    setAttemptTokens(nextTokens);
+    setDoneEvaluation(true);
+    return true;
     
     
     

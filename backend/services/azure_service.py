@@ -147,6 +147,7 @@ class AzureService:
     def __init__(self, lang, file, reference_passage_text, session_id, reference_passage_id):
         self.__file = file
         self.processed = None
+        self.attempt_id = None
         self.__lang = lang
         self.__reference_passage_text = reference_passage_text
         self.__session_id = session_id
@@ -209,6 +210,7 @@ class AzureService:
                 attempt_id = cursor.fetchone()[0]
                 conn.commit()
                 print("ATTEMPT ID: ", attempt_id)
+                self.attempt_id = attempt_id
             self.processed = processed_abs_path
         except Exception as e:
             conn.rollback()
@@ -283,9 +285,7 @@ class AzureService:
             pronunciation_config.enable_prosody_assessment()
 
         # Creates a speech recognizer using a file as audio input.
-        if self.__lang == "EN":
-            print("LANG: ", self.__lang)    
-        language = 'en-US'
+        print("LANG: ", self.__lang)
             
         speech_recognizer = speechsdk.SpeechRecognizer(speech_config=speech_config, language=language, audio_config=audio_config)
         
@@ -443,7 +443,10 @@ class AzureService:
                 reference_passage_text=self.__reference_passage_text,
                 actual_text=actual_words,
             )
-            return scoring_service.getScore() # Added by Angelo
+            result = scoring_service.getScore() # Added by Angelo
+            if isinstance(result, dict):
+                result["attempt_id"] = self.attempt_id
+            return result
 
         return None
 
@@ -521,12 +524,15 @@ def _build_reference_azure_payload(raw_results, recognized_words, reference_text
     else:
         final_words = recognized_words
     
-    #calculate the accuracy score but ignore scoring on extra inserted words
+    #calculate the accuracy score but ignore scoring on extra inserted words and omissions
     final_accuracy_scores = []
     for word in final_words:
         if word.error_type == "Insertion":
             continue
-        final_accuracy_scores.append(word.accuracy_score)
+        accuracy = getattr(word, "accuracy_score", None)
+        if accuracy is None:
+            continue
+        final_accuracy_scores.append(accuracy)
 
     accuracy_score = (
         sum(final_accuracy_scores) / len(final_accuracy_scores)
@@ -545,9 +551,10 @@ def _build_reference_azure_payload(raw_results, recognized_words, reference_text
     )
     completeness_score = completeness_score if completeness_score <= 100 else 100
 
+    valid_prosody = [p for p in prosody_scores if p is not None]
     prosody_score = (
-        sum(prosody_scores) / len(prosody_scores)
-        if prosody_scores else 0.0
+        sum(valid_prosody) / len(valid_prosody)
+        if valid_prosody else 0.0
     )
 
     pron_score = (
@@ -597,7 +604,8 @@ async def run_azure_on_reference(audio_path: str, reference_text: str, lang: str
     if enable_prosody_assessment:
         pronunciation_config.enable_prosody_assessment()
 
-    language = "en-US" if (lang or "").upper() == "EN" else "es-ES"  
+    language = "en-US" if (lang or "").upper() == "EN" else "es-ES"
+    print(f"REFERENCE AZURE: lang param={lang!r}, resolved={language}")
     speech_recognizer = speechsdk.SpeechRecognizer(
         speech_config=speech_config,
         language=language,
@@ -644,7 +652,10 @@ async def run_azure_on_reference(audio_path: str, reference_text: str, lang: str
     #debug logs
     speech_recognizer.session_started.connect(lambda evt: print("REFERENCE SESSION STARTED:", evt))
     speech_recognizer.session_stopped.connect(lambda evt: print("REFERENCE SESSION STOPPED:", evt))
-    speech_recognizer.canceled.connect(lambda evt: print("REFERENCE CANCELED:", evt))
+    def ref_canceled(evt):
+        details = evt.result.cancellation_details
+        print(f"REFERENCE CANCELED: reason={details.reason}, error={details.error_details}")
+    speech_recognizer.canceled.connect(ref_canceled)
     speech_recognizer.session_stopped.connect(stop_cb)
     speech_recognizer.canceled.connect(stop_cb)
 
@@ -652,6 +663,10 @@ async def run_azure_on_reference(audio_path: str, reference_text: str, lang: str
     while not done:
         time.sleep(0.5)
     speech_recognizer.stop_continuous_recognition()
+
+    if not raw_results:
+        print("WARNING: Azure recognized nothing for reference audio")
+        return None
 
     #build the payload for db table storage
     payload = _build_reference_azure_payload(
@@ -667,9 +682,8 @@ async def run_azure_on_reference(audio_path: str, reference_text: str, lang: str
     terminal_view = extract_terminal_view(payload, recognized_words)
 
     #for printing terminal output
-    if raw_results:
-        print("REFERENCE TERMINAL VIEW:")
-        print(json.dumps(terminal_view, indent=2, ensure_ascii=False))
+    print("REFERENCE TERMINAL VIEW:")
+    print(json.dumps(terminal_view, indent=2, ensure_ascii=False))
 
     return terminal_view
     
