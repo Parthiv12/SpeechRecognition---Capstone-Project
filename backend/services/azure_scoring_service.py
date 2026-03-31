@@ -275,9 +275,15 @@ class AzureScoringService:
             print("Word: ", output["word"])
             print("Error: ", output['error_type'])
             print("phonemes: ", output['phonemes'])
-            if output['error_type'] == "Insertion" and output['phonemes'] == None:
+            # Insertions are extra spoken words, regardless of whether Azure
+            # attached phoneme detail to that inserted token.
+            if output['error_type'] == "Insertion":
                 self.added_amt += 1
                 self.added_lst.append(output['word'])
+                continue
+
+            # Omission without phonemes means the word was truly not spoken.
+            # Omission with phonemes is handled later as a possible substitution.
             if output['error_type'] == "Omission" and output['phonemes'] == None:
                 self.skipped_amt += 1
                 self.skipped_lst.append(output['word'])
