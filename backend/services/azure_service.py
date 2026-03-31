@@ -438,6 +438,7 @@ class AzureService:
             ## Prints refined json, when scoring has been implemented this can be removed.
             output = combine_final_raw(final_words, raw_results[-1])
             scoring_service = AzureScoringService(
+                attempt_id=self.attempt_id,     #added for getting attempt id for db insert in azure scoring service -sarah
                 reference_passage_id=self.__reference_passage_id,
                 user_audio_json=output,
                 reference_passage_text=self.__reference_passage_text,

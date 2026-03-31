@@ -1,5 +1,6 @@
 from backend.db_connection.db import *
 import json
+from typing import Dict, Any, List, Optional
 import difflib
 import jellyfish # pip install jellyfish
 import string
@@ -141,7 +142,8 @@ def _is_severe_phoneme_mismatch(mismatched, user_phonemes, ref_phonemes):
     return False
 
 class AzureScoringService:
-    def __init__(self, reference_passage_id, reference_passage_text, user_audio_json, actual_text):
+    def __init__(self, attempt_id, reference_passage_id, reference_passage_text, user_audio_json, actual_text):
+        self.attempt_id = attempt_id #added for db -sarah
         self.reference_passage_id = reference_passage_id
         self.reference_passage_text = reference_passage_text
         self.user_audio_json = user_audio_json
@@ -257,7 +259,11 @@ class AzureScoringService:
                         self.reference_passage_id,
                     ),
                 )
-                self.reference_audio_json = cursor.fetchone()[3]
+                row = cursor.fetchone()
+                self.reference_azure_id = row[0]  #for db
+                self.reference_audio_json = row[3]
+                #self.reference_audio_json = cursor.fetchone()[3]
+
                 if isinstance(self.reference_audio_json, str):
                     self.reference_audio_json = json.loads(self.reference_audio_json)
                 self.__added_skipped()
@@ -271,7 +277,7 @@ class AzureScoringService:
                     raise
                 # print("REF AUDIO JSON: ", self.reference_audio_json)
                 # print("USER JSON: ", self.user_audio_json)
-                return {
+                result = {
                     "mispronounced": self.mispronunciation_lst,
                     "mispronounced_amt": self.mispronunciation_amt,
                     "mispronounced_words": self.mispronunciation_amt,
@@ -290,8 +296,44 @@ class AzureScoringService:
                     "words": word_summary["words"],
                     "display_words": word_summary["display_words"],
                 }
-                
-                
+                #sarah: lines from summary_for_db to return result
+                #summary object for db insert
+                summary_for_db = {
+                    "attempt_id": self.attempt_id,
+                    "reference_passage_id": self.reference_passage_id,
+                    "reference_azure_id": self.reference_azure_id,
+                    "overall_accuracy": result["overall_accuracy"],
+                    "total_words": result["total_words"],
+                    "correct_words": result["correct_words"],
+                    "mispronounced_words": result["mispronounced_words"],
+                    "timing_words": result["timing_words"],
+                    "skipped_words": result["skipped_words"],
+                    "added_words": result["added_words"],
+                 }
+                #insert summary row
+                final_scoring_azure_id = self._insert_final_scoring_azure(conn, summary_for_db)
+
+                # build word_status (from display_words)
+                word_status_payload = [
+                    {
+                        "word": item["word_text"],
+                        "status": item["status"]
+                    }
+                    for item in result["display_words"]
+                ]
+  
+                spoken_phonemes_payload = self._build_spoken_phonemes_payload()
+
+                self._insert_final_scoring_words_2(
+                    conn,
+                    final_scoring_azure_id,
+                    word_status_payload,
+                    spoken_phonemes_payload,
+                )
+
+                conn.commit()
+                return result
+          
         except Exception as e:
             conn.rollback()
             print("ERROR WHILE SELECTING AZURE REF AUDIO JSON: ", e)
@@ -541,3 +583,121 @@ class AzureScoringService:
                 self.timing_deviation_amt += 1
 
         print(f"Timing deviation ({self.timing_deviation_amt}): {self.timing_deviation_lst}")
+
+    #added by sarah
+    #inserts the overall scoring summary for a user attempt into the final_score_azure table
+    def _insert_final_scoring_azure(self, conn, summary: Dict[str, Any]) -> int:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                INSERT INTO final_scoring_azure
+                (
+                    attempt_id,
+                    reference_passage_id,
+                    reference_azure_id,
+                    overall_accuracy,
+                    total_words,
+                    correct_words,
+                    mispronounced_words,
+                    timing_words,
+                    skipped_words,
+                    added_words
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                RETURNING id;
+                """,
+                (
+                    summary["attempt_id"],
+                    summary["reference_passage_id"],
+                    summary.get("reference_azure_id"),
+                    summary["overall_accuracy"],
+                    summary["total_words"],
+                    summary["correct_words"],
+                    summary["mispronounced_words"],
+                    summary["timing_words"],
+                    summary["skipped_words"],
+                    summary["added_words"],
+                ),
+            )
+            return cursor.fetchone()[0]
+    
+    #added by sarah
+    #stores word level results for the final scoring
+    #word status: [{word: "cat", status: "correct"})
+    #spoken_phonemes: what phonemes were expected and what the user spoke instead (excluding added and skipped words)
+    #can potentially be used later for analytics
+    def _insert_final_scoring_words_2(
+        self,
+        conn,
+        final_scoring_azure_id: int,
+        word_status: List[Dict[str, Any]],
+        spoken_phonemes: Optional[List[Dict[str, Any]]],
+    ) -> int:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                INSERT INTO final_scoring_words_2
+                (
+                    final_scoring_azure_id,
+                    word_status,
+                    spoken_phonemes
+                )
+                VALUES (%s, %s::jsonb, %s::jsonb)
+                RETURNING id;
+                """,
+                (
+                    final_scoring_azure_id,
+                    json.dumps(word_status),
+                    json.dumps(spoken_phonemes) if spoken_phonemes is not None else None,
+                ),
+            )
+            return cursor.fetchone()[0]
+    
+    #sarah    
+    #extracting simple word-level results for storage
+    #important for session history and end session details word highlighting
+    def _build_word_status_payload(self, display_words: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        return [
+            {
+                "word": item.get("word_text"),
+                "status": item.get("status"),
+            }
+            for item in display_words
+        ]
+    
+    #sarah
+    #For generating expected phoneme (reference) vs spoken phoneme data (top Nbest result from Azure)
+    #returns non if no valid phoneme data exists
+    def _build_spoken_phonemes_payload(self) -> Optional[List[Dict[str, Any]]]:
+        spoken_phonemes = []
+
+        for item in self.user_audio_json:
+            word = item.get("word")
+            phonemes = item.get("phonemes")
+
+            if not word or not phonemes:
+                continue
+
+            phoneme_list = []
+            for phoneme in phonemes:
+                expected = phoneme.get("Phoneme")
+
+                nbest = phoneme.get("PronunciationAssessment", {}).get("NBestPhonemes", [])
+                spoken = None
+
+                if nbest:
+                    spoken = nbest[0].get("Phoneme") #takes the highest confidence phoneme
+
+                phoneme_list.append({
+                    "phoneme": expected,
+                    "spoken": spoken 
+                })
+
+            if phoneme_list:
+                spoken_phonemes.append({
+                    "word": word,
+                    "phonemes": phoneme_list,
+                })
+
+        return spoken_phonemes if spoken_phonemes else None
+                
