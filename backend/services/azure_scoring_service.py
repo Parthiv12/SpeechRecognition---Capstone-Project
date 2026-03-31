@@ -204,8 +204,38 @@ class AzureScoringService:
         correct_words = sum(1 for item in word_results if item["status"] == "correct")
         overall_accuracy = (correct_words / total_words * 100) if total_words else 0.0
 
+        # For display purposes, we want to add the added words into 
+        # the reference word list at their original positions
+        display_words = []
+        ref_index = 0
+        for item in self.user_audio_json:
+            error_type = item.get("error_type")
+            raw_word = item.get("word")
+
+            if error_type == "Insertion":
+                display_words.append({
+                    "word_text": raw_word,
+                    "status": "added",
+                })
+                continue
+
+            if ref_index < len(word_results):
+                display_words.append({
+                    "word_text": word_results[ref_index]["word_text"],
+                    "status": word_results[ref_index]["status"],
+                })
+                ref_index += 1
+
+        while ref_index < len(word_results):
+            display_words.append({
+                "word_text": word_results[ref_index]["word_text"],
+                "status": word_results[ref_index]["status"],
+            })
+            ref_index += 1
+
         return {
             "words": word_results,
+            "display_words": display_words,
             "correct_words": correct_words,
             "total_words": total_words,
             "overall_accuracy": round(overall_accuracy, 1),
@@ -258,6 +288,7 @@ class AzureScoringService:
                     "total_words": word_summary["total_words"],
                     "overall_accuracy": word_summary["overall_accuracy"],
                     "words": word_summary["words"],
+                    "display_words": word_summary["display_words"],
                 }
                 
                 
