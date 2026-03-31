@@ -301,7 +301,7 @@ class AzureScoringService:
             
     #Ariq
     def __added_skipped(self):
-        # print("PASSED IN OUTPUT: ")
+        print("PASSED IN OUTPUT: ")
         for output in self.user_audio_json:
             print("Word: ", output["word"])
             print("Error: ", output['error_type'])
