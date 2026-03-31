@@ -53,7 +53,80 @@ def _build_date_label(start_time):
     return "Unknown Date"
 
 
+# # Added by Angelo: convert one attempt row into the frontend passage shape
+# def _build_passage_payload(
+#     cursor,
+#     attempt_id,
+#     title,
+#     language_tag,
+#     score_percent,
+#     accuracy_percent,
+#     words_total,
+#     correct_words,
+#     mispronounced_words,
+#     skipped_words,
+#     added_words,
+#     timing_words,
+#     final_scoring_id,
+#     reference_audio_url,
+# ):
+#     tokens = []
+
+#     if final_scoring_id:
+#         cursor.execute(
+#             """
+#             SELECT word_text, status
+#             FROM final_scoring_words
+#             WHERE final_scoring_id = %s
+#             ORDER BY word_index ASC
+#             """,
+#             (final_scoring_id,),
+#         )
+#         token_rows = cursor.fetchall()
+
+#         tokens = [
+#             {
+#                 "word": str(word_text or ""),
+#                 "status": _safe_word_status(status_value),
+#             }
+#             for word_text, status_value in token_rows
+#         ]
+
+#     user_audio_url = None
+#     try:
+#         cursor.execute(
+#             "SELECT user_audio_url FROM attempts WHERE id = %s",
+#             (attempt_id,)
+#         )
+#         row = cursor.fetchone()
+#         audio_val = row[0] if row else None
+#         if audio_val:
+#             if not audio_val.startswith("/user_audio_upload/") and not audio_val.startswith("http"):
+#                 user_audio_url = f"/user_audio_upload/{audio_val}"
+#             else:
+#                 user_audio_url = audio_val
+#     except Exception as e:
+#         print(f"[DEBUG] Could not fetch user audio for attempt {attempt_id}: {e}")
+
+#     return {
+#         "id": int(attempt_id),
+#         "title": title or "Untitled Passage",
+#         "languageTag": language_tag or "EN",
+#         "scorePercent": int(round(score_percent or 0)),
+#         "accuracyPercent": int(round(accuracy_percent or 0)),
+#         "wordsMatched": int(correct_words or 0),
+#         "wordsTotal": int(words_total or 0),
+#         "mispronounced": int(mispronounced_words or 0),
+#         "skipped": int(skipped_words or 0),
+#         "added": int(added_words or 0),
+#         "timing": int(timing_words or 0),
+#         "tokens": tokens,
+#         "userAudioUrl": user_audio_url,
+#         "referenceAudioUrl": reference_audio_url,
+#     }
+
 # Added by Angelo: convert one attempt row into the frontend passage shape
+# Made small changes - Ariq
 def _build_passage_payload(
     cursor,
     attempt_id,
@@ -71,27 +144,35 @@ def _build_passage_payload(
     reference_audio_url,
 ):
     tokens = []
-
+    import json
     if final_scoring_id:
         cursor.execute(
             """
-            SELECT word_text, status
-            FROM final_scoring_words
-            WHERE final_scoring_id = %s
-            ORDER BY word_index ASC
+            SELECT word_status
+            FROM final_scoring_words_2
+            WHERE final_scoring_azure_id = %s
             """,
             (final_scoring_id,),
         )
-        token_rows = cursor.fetchall()
+        row = cursor.fetchone()
 
-        tokens = [
-            {
-                "word": str(word_text or ""),
-                "status": _safe_word_status(status_value),
-            }
-            for word_text, status_value in token_rows
-        ]
+        if row and row[0]:
+            try:
+                word_status_list = row[0]
+                if isinstance(word_status_list, str):
+                    word_status_list = json.loads(word_status_list)
 
+                tokens = [
+                    {
+                        "word": str(w.get("word", "")),
+                        "status": _safe_word_status(w.get("status")),
+                    }
+                    for w in word_status_list
+                ]
+
+            except Exception as e:
+                print(f"[DEBUG] Failed to parse word_status for {final_scoring_id}: {e}")
+                
     user_audio_url = None
     try:
         cursor.execute(
@@ -107,7 +188,6 @@ def _build_passage_payload(
                 user_audio_url = audio_val
     except Exception as e:
         print(f"[DEBUG] Could not fetch user audio for attempt {attempt_id}: {e}")
-
     return {
         "id": int(attempt_id),
         "title": title or "Untitled Passage",
@@ -135,7 +215,7 @@ def _load_session_passages(cursor, session_id, fallback_language_code):
             COALESCE(rp.title, 'Untitled Passage') AS title,
             COALESCE(rp.language, %s) AS language_tag,
             COALESCE(a.score, 0) AS score_percent,
-            fs.id AS final_scoring_id,
+            fs.id AS final_scoring_azure_id,
             COALESCE(fs.overall_accuracy, a.score, 0) AS accuracy_percent,
             COALESCE(fs.total_words, 0) AS words_total,
             COALESCE(fs.correct_words, 0) AS correct_words,
@@ -149,7 +229,7 @@ def _load_session_passages(cursor, session_id, fallback_language_code):
             ON rp.id = a.reference_passage_id
         LEFT JOIN reference_audio ra
             ON ra.reference_passage_id = rp.id
-        LEFT JOIN final_scoring fs
+        LEFT JOIN final_scoring_azure fs
             ON fs.attempt_id = a.id
         WHERE a.session_id = %s
         ORDER BY a.created_at ASC
