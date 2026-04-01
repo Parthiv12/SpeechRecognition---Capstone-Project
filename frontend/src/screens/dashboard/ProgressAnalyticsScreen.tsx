@@ -106,6 +106,17 @@ export default function ProgressAnalyticsScreen({ route }: Props) {
     return sessions.slice(0, 5);
   }, [sessions]);
 
+  // changed total session time duration format -sarah
+  // shows whole minutes/seconds instead of decimal minute values
+  const minutes = Math.floor(overallStats.totalPracticeMinutes);
+  const seconds = Math.round(
+    (overallStats.totalPracticeMinutes - minutes) * 60
+  );
+
+  const formattedDuration =
+    minutes > 0
+      ? `${minutes} min${seconds > 0 ? ` ${seconds} sec` : ""}`
+      : `${seconds} sec`;
   return (
     <SafeAreaView style={dashboardStyles.container} edges={["left", "right", "bottom"]}>
       <ScrollView
@@ -156,7 +167,8 @@ export default function ProgressAnalyticsScreen({ route }: Props) {
             t={t}
             icon="time-outline"
             label="Practice Time"
-            value={`${overallStats.totalPracticeMinutes} min`}
+            //value={`${overallStats.totalPracticeMinutes} min`} old decimal display
+            value={formattedDuration}
             bubbleStyle={styles.iconBubbleMuted}
           />
 
@@ -233,8 +245,9 @@ export default function ProgressAnalyticsScreen({ route }: Props) {
                 />
                 <MiniLanguageStat
                   styles={styles}
-                  label="Minutes"
-                  value={String(lang.totalDurationMin)}
+                  label="Time"
+                  //value={String(lang.totalDurationMin)}
+                  value={lang.totalDurationMin} //sarah
                 />
               </View>
             </View>
@@ -416,20 +429,48 @@ function buildLanguageStats(sessions: PracticeSession[]) {
     }
   });
 
+//  return Array.from(languageMap.values())   commented out in case we aren't happy with the changes
+//    .map((entry) => ({
+//      language: entry.language,
+//      totalPassages: entry.totalPassages,
+//      avgScore:
+//        entry.totalPassages > 0
+//          ? Math.round(entry.totalScore / entry.totalPassages)
+//          : 0,
+//      bestScore: entry.bestScore,
+//      totalDurationMin: entry.totalDurationMin,
+//      sessionCount: entry.sessionIds.size,
+//    }))
+//    .sort((a, b) => b.totalPassages - a.totalPassages);
+//}
+
   return Array.from(languageMap.values())
-    .map((entry) => ({
-      language: entry.language,
-      totalPassages: entry.totalPassages,
-      avgScore:
-        entry.totalPassages > 0
-          ? Math.round(entry.totalScore / entry.totalPassages)
-          : 0,
-      bestScore: entry.bestScore,
-      totalDurationMin: entry.totalDurationMin,
-      sessionCount: entry.sessionIds.size,
-    }))
+    .map((entry) => {
+      //adjusted to format each language's accumulated practice time
+      //to match the same min/sec display as the rest of the analytics page 
+      const minutes = Math.floor(Number(entry.totalDurationMin));
+      const seconds = Math.round((Number(entry.totalDurationMin) - minutes) * 60);
+
+      const formattedDuration =
+        minutes > 0
+          ? `${minutes} min${seconds > 0 ? ` ${seconds} sec` : ""}`
+          : `${seconds} sec`;
+
+      return {
+        language: entry.language,
+        totalPassages: entry.totalPassages,
+        avgScore:
+          entry.totalPassages > 0
+            ? Math.round(entry.totalScore / entry.totalPassages)
+            : 0,
+        bestScore: entry.bestScore,
+        totalDurationMin: formattedDuration,
+        sessionCount: entry.sessionIds.size,
+      };
+    })
     .sort((a, b) => b.totalPassages - a.totalPassages);
-}
+  }
+
 
 function scoreColor(score: number, t: Theme) {
   if (score >= 90) return { color: t.colors.success };
@@ -504,13 +545,16 @@ function makeStyles(t: Theme) {
       alignItems: "center",
     },
     breakdownExcellent: {
-      backgroundColor: t.colors.success,
+      //backgroundColor: t.colors.success,
+      backgroundColor: "rgba(46,125,50,0.15)",
     },
     breakdownGood: {
-      backgroundColor: t.colors.warning,
+      //backgroundColor: t.colors.warning,
+      backgroundColor: "rgba(245,158,11,0.15)",
     },
     breakdownNeedsWork: {
-      backgroundColor: t.colors.danger,
+      //backgroundColor: t.colors.danger,
+      backgroundColor: "rgba(239,68,68,0.15)",
     },
     breakdownValue: {
       fontSize: 20,
