@@ -331,9 +331,9 @@ def _compute_session_duration_minutes(cursor, session_id, start_time, end_time):
 
 # Added by Angelo: build one full session payload in the frontend shape
 def _build_session_payload(cursor, row):
-    session_id, session_name, language_code, start_time, end_time, avg_score, passages_count = row
-    duration_min = _compute_session_duration_minutes(cursor, session_id, start_time, end_time)
-
+    session_id, session_name, language_code, start_time, end_time, duration_ms, avg_score, passages_count = row
+    #duration_min = _compute_session_duration_minutes(cursor, session_id, start_time, end_time)  no longer using compute session duration function
+    duration_min = (float(duration_ms or 0) / 1000.0) / 60.0 #added -sarah
     passages = _load_session_passages(cursor, session_id, language_code or "EN")
 
     return {
@@ -387,7 +387,7 @@ class CreateSessionService:
                     """
                     INSERT INTO sessions (user_id, name, language_code, start_time)
                     VALUES (%s, %s, %s, now())
-                    RETURNING id, user_id, name, language_code, start_time, created_at, updated_at
+                    RETURNING id, user_id, name, language_code, start_time, created_at, updated_at, duration_ms
                     """,
                     (
                         user_id,
@@ -406,6 +406,7 @@ class CreateSessionService:
                     start_time=row[4],
                     created_at=row[5],
                     updated_at=row[6],
+                    duration_ms=row[7], 
                 )
 
         except Exception as e:
@@ -440,12 +441,13 @@ class SessionHistoryService:
                         s.language_code,
                         s.start_time,
                         s.end_time,
+                        s.duration_ms, 
                         COALESCE(NULLIF(s.score, 0), ROUND(AVG(a.score))::int, 0) AS avg_score_percent,
                         COUNT(a.id)::int AS passages_count
                     FROM sessions s
                     LEFT JOIN attempts a ON a.session_id = s.id
                     WHERE s.user_id = %s
-                    GROUP BY s.id, s.name, s.language_code, s.start_time, s.end_time, s.score
+                    GROUP BY s.id, s.name, s.language_code, s.start_time, s.end_time, s.duration_ms, s.score
                     ORDER BY s.start_time DESC
                     """,
                     (user_id,),
@@ -566,6 +568,46 @@ class SessionDeleteService:
                     WHERE id = %s AND user_id = %s
                     """,
                     (self.__session_id, user_id),
+                )
+
+                if cursor.rowcount != 1:
+                    conn.rollback()
+                    return "Session not found"
+
+            conn.commit()
+            return 1
+        finally:
+            release_conn(conn)
+class SessionDurationService:
+    #added by Sarah: updates session duration with the time spend on the recording screen
+    #it allows the session duration to update each time the user re-enters recording screen
+    #of the respective session
+    def __init__(self, current_user, session_id: int, payload):
+        self.__current_user = current_user
+        self.__session_id = session_id
+        self.__payload = payload
+
+    def update_duration(self):
+        delta_ms = int(self.__payload.delta_ms or 0)
+
+        if delta_ms <= 0:
+            return "delta_ms must be greater than 0"
+
+        conn = get_conn()
+        try:
+            user_id = _resolve_current_user_id(self.__current_user)
+            if not user_id:
+                return "User not found"
+
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    UPDATE sessions
+                    SET duration_ms = duration_ms + %s,
+                        updated_at = NOW()
+                    WHERE id = %s AND user_id = %s
+                    """,
+                    (delta_ms, self.__session_id, user_id),
                 )
 
                 if cursor.rowcount != 1:
