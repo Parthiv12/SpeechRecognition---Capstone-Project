@@ -16,16 +16,16 @@ from backend.services.azure_scoring_service import *
 #Sarah added functions: run_azure_on_reference(), and build_reference_azure_payload() to the file 
 #to extend Ariq's Azure pronounciation assessment logic for reference audio processing 
 
+RESCUE_INSERTION_SIM_THRESHOLD = 0.52 # Similarity threshold for rescuing ASR insertions that PA missed
 
 ENV_PATH = Path(__file__).resolve().parent.parent / ".env"   # backend/.env
 load_dotenv(dotenv_path=ENV_PATH)
 
-# Added by Angelo: Normalizes a single word by removing punctuation and converting to lowercase
+# Added by Angelo
 def _norm_word(text):
-    return str(text or "").strip(string.punctuation).lower()
+    return str(text or "").strip(string.punctuation).lower() # Removes punctuation and converting to lowercase
 
-# Added by Angelo: Normalizes a list of words or Azure object into a lowercase word list
-# so that alignment logix can compare reference, ASR, and pronunciation assessment output well
+# Added by Angelo
 def _normalize_word_list(words):
     normalized = []
     for w in words:
@@ -36,15 +36,11 @@ def _normalize_word_list(words):
             normalized.append(w)
     return normalized
 
-# Added by Angelo: Get the Azure error type
+# Added by Angelo
 def _get_error_type(word_obj):
     return getattr(word_obj, "error_type", None) or getattr(word_obj, "_error_type", None)
 
-
-# Added by Angelo: Similarity cutoff for rescue matching
-RESCUE_INSERTION_SIM_THRESHOLD = 0.52
-
-# Added by Angelo: Compare two words for similarity
+# Added by Angelo
 def _word_similarity(a, b):
     a = _norm_word(a)
     b = _norm_word(b)
@@ -52,7 +48,7 @@ def _word_similarity(a, b):
         return 0.0
     return difflib.SequenceMatcher(None, a, b).ratio()
 
-# Added by Angelo: Find the next close ASR match
+# Added by Angelo:
 def _find_next_similar_index(target_word, candidate_words, start_idx, threshold=RESCUE_INSERTION_SIM_THRESHOLD):
     best_idx = None
     best_score = threshold
@@ -65,7 +61,7 @@ def _find_next_similar_index(target_word, candidate_words, start_idx, threshold=
 
     return best_idx
 
-# Added by Angelo: Build a fake insertion word
+# Added by Angelo
 def _make_insertion_word(word_text):
     word = speechsdk.PronunciationAssessmentWordResult({
         "Word": word_text,
@@ -76,7 +72,7 @@ def _make_insertion_word(word_text):
     word._error_type = "Insertion"
     return word
 
-# Added by Angelo: Recover extra ASR words PA missed
+# Added by Angelo
 def _collect_asr_only_insertions(pa_words, asr_words):
     rescued = []
     diff = difflib.SequenceMatcher(None, pa_words, asr_words)
@@ -111,7 +107,7 @@ def _collect_asr_only_insertions(pa_words, asr_words):
 
     return rescued
 
-# Added by Angelo: Put rescued insertions back in
+# Added by Angelo
 def _inject_rescued_insertions(final_words, rescued_insertions):
     if not rescued_insertions:
         return final_words
@@ -126,7 +122,6 @@ def _inject_rescued_insertions(final_words, rescued_insertions):
     for fw in final_words:
         err = _get_error_type(fw)
 
-        # Omission placeholders do not consume a PA word position
         if err != "Omission":
             if pa_pos in by_pos:
                 out.extend(by_pos.pop(pa_pos))
@@ -234,7 +229,6 @@ class AzureService:
         reference_words = [w.strip(string.punctuation) for w in self.__reference_passage_text.lower().split()]
         print("REFERENCE:", reference_words)
 
-        # Added by Angelo: Run plain ASR first for extra words
         language = 'en-US' if (self.__lang or '').upper() == 'EN' else 'es-ES'
         asr_recognizer = speechsdk.SpeechRecognizer(
             speech_config=speech_config,
@@ -350,7 +344,6 @@ class AzureService:
 
         if enable_miscue:
             final_words = []
-            # Added by Angelo: Build miscues from PA firsts
             if pa_words:
                 diff = difflib.SequenceMatcher(None, reference_words, pa_words)
                 for tag, i1, i2, j1, j2 in diff.get_opcodes():
@@ -374,8 +367,6 @@ class AzureService:
                     if tag == "equal":
                         final_words += recognized_words[j1:j2]
 
-                # Added by Angelo:
-                # Rescue real extra words that plain ASR heard but PA absorbed
                 rescued_insertions = _collect_asr_only_insertions(pa_words, actual_words)
                 if rescued_insertions:
                     print("RESCUED ASR-ONLY INSERTIONS:", rescued_insertions)
@@ -444,7 +435,7 @@ class AzureService:
                 reference_passage_text=self.__reference_passage_text,
                 actual_text=actual_words,
             )
-            result = scoring_service.getScore() # Added by Angelo
+            result = scoring_service.getScore()
             conn = get_conn()
             try:
                 with conn.cursor() as cursor:

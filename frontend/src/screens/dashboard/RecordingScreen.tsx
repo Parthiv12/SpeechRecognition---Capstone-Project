@@ -4,7 +4,7 @@
 // Angelo Fixed: preserve prior passages across Library <-> RecordingScreen <-> SessionDetails
 
 import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import { AppState, AppStateStatus} from "react-native";
+import { AppState, AppStateStatus, TouchableOpacity} from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { api } from "../../api";
 import { View, Text, ScrollView, StyleSheet, Pressable, Animated, Modal, ActivityIndicator, Alert, Platform } from 'react-native';
@@ -27,12 +27,14 @@ import { API_URL } from "../../api";
 import { ACCESS_TOKEN } from "../../constants";
 import type { Theme } from "../../theme/theme";
 import { useTheme } from "../../theme/useTheme";
+import { Ionicons } from "@expo/vector-icons";
 
 type NavigationProp = NativeStackScreenProps<AuthStackParams, "RecordingScreen">;
 
 type AttemptToken = {
   word: string;
   status: "correct" | "mispronounced" | "skipped" | "timing" | "added";
+  word_index: number;
 };
 
 type WordResult = {
@@ -40,6 +42,18 @@ type WordResult = {
     status: "correct" | "mispronounced" | "skipped" | "timing" | "added";
 }
 
+type IncorrectWord = {
+  word_index: number;
+  word_text: string;
+}
+
+
+type RefWord = {
+  word_text: string;
+  word_index: number;
+  offset: number;
+  duration: number;
+}
 export default function RecordingScreen({ navigation, route }: NavigationProp) {
   const {
     title = "Testing title param",
@@ -69,10 +83,15 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
   const [attemptTokens, setAttemptTokens] = useState<AttemptToken[]>([]);
   const [doneEvaluation, setDoneEvaluation] = useState(false);
 
+  const [incWordList, setIncWordList] = useState<IncorrectWord[]>([]);
+  const [refAudioList, setRefAudioList] = useState<RefWord[]>([]);
+
   const [avgScore, setAvgScore] = useState(0);
   const [passageAttemptList, setPassageAttemptList] =
     useState<PassageAttempt[]>(initialPassages);
   const [attemptid, setAttemptid] = useState(0);
+
+  const refWordMapRef = useRef<Record<number, any>>({});
 
 
   useEffect(() => {
@@ -128,6 +147,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
     const [minutes, setMinutes] = useState(0);
     const [seconds, setSeconds] = useState<string | null>(null);
     const [isPlayingUser, setIsPlayingUser] = useState(false);
+    const [isPlayingWord, setIsPlayingWord] = useState(false);
     const [displaySeconds, setDisplaySeconds] = useState(0);
     const [displayMinutes, setDisplayMinutes] = useState(0);
     const [waveFill, setWaveFill] = useState(0);
@@ -518,6 +538,31 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
   //   }
   // };
 
+  const handlePlayWordAudio = async (word_index: number) => {
+    if (isPlayingWord || !reference_audio_uri) return;
+    setIsPlayingWord(true);
+   
+    const word = refWordMapRef.current[word_index];
+    const offset = word.offset / 10000;
+    const duration = word.duration / 10000;
+    const start = Math.max(offset - 40, 0);
+    const cutoff = Math.max(duration - 10, 50);
+    const word_text = word.word_text;
+    const uri = `${API_URL}${reference_audio_uri}`;
+    console.log("LOOKUP:", refWordMapRef.current[word_index]);
+
+    const { sound } = await Audio.Sound.createAsync({ uri }, {shouldPlay: false});
+    
+    await sound.setPositionAsync(start);
+    await sound.playAsync();
+
+    setTimeout(async () => {
+      await sound.pauseAsync();
+      await sound.unloadAsync();
+      setIsPlayingWord(false);
+    }, cutoff);
+  };
+
   const azureEvaluation = async (uri: string) => {
     if (!API_URL) {
       Alert.alert("Config Error", "API URL is missing.");
@@ -564,6 +609,31 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
     try {
       data = response.body ? JSON.parse(response.body) : null;
       console.log("response body parsed:", data);
+      console.log("\n\n\nWORD INDEX AND DATA: ", data.words);
+      console.log("\n\nREF WORDS: ", data.ref_audio_words);
+      const incorrectWords = []
+      const refWordInfo = []
+      for (let i = 0; i < data.words.length; i++) {
+        if (data.words[i]['status'] == 'mispronounced' || data.words[i]['status'] == 'timing') {
+          incorrectWords.push({
+            "word_index": data.words[i].word_index,
+            "word_text": data.words[i].word_text
+          });
+          refWordInfo.push({
+            "word_index": data.ref_audio_words[i].index,
+            "duration": data.ref_audio_words[i].duration,
+            "offset": data.ref_audio_words[i].offset,
+            "word_text": data.ref_audio_words[i].word,
+          })
+        }
+      }
+      refWordMapRef.current = Object.fromEntries(
+        refWordInfo.map((w) => [w.word_index, w])
+      );
+      setIncWordList(incorrectWords);
+      
+      
+      
     } catch (parseErr) {
       console.log("json parse error:", parseErr);
       Alert.alert(
@@ -629,13 +699,15 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       : null;
 
     const nextTokens: AttemptToken[] = tokenSource
-      ? tokenSource.map((item: any) => ({
+      ? tokenSource.map((item: any, i: number) => ({
           word: item?.word_text ?? "",
           status: item?.status ?? "correct",
+          word_index: item?.word_index ?? i
         }))
-      : words.map((word) => ({
+      : words.map((word, i) => ({
           word,
           status: "correct",
+          word_index: i,
         }));
 
     highlightPassage(nextWordResults);
@@ -785,6 +857,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
         setWordStatus(words.map(() => "pending" as wordStatus));
         setIsPlaying(false);
         setIsPlayingUser(false);
+        setIsPlayingWord(false);
         setState(initialScreen);
         setIsFinished(false);
         setDoneEvaluation(false);
@@ -929,6 +1002,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
     setWordStatus(words.map(() => "pending" as wordStatus));
     setIsPlaying(false);
     setIsPlayingUser(false);
+    setIsPlayingWord(false);
     setState(initialScreen);
     setIsFinished(false);
     setDoneEvaluation(false);
@@ -972,6 +1046,18 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
                           token.status === "timing" && styles.timing,
                         ]}
                       >
+                        {(token.status === "mispronounced" || token.status === "timing") && (
+                          <>
+                          
+                          <Ionicons
+                            name="volume-medium"
+                            size={15}
+                            color="black"
+                            onPress={() => handlePlayWordAudio(token.word_index)}
+                          />
+                          {" "}
+                          </>
+                        )}
                         {token.word}
                       </Text>
                     ))}
