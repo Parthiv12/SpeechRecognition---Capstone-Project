@@ -10,7 +10,7 @@ import string
 MISPRONUNCIATION_THRESHOLD = 0.6
 PHONEME_LOW_ACCURACY_THRESHOLD = 65.0 # phoneme accuracy below this triggers mispronunciation
 TIMING_TOO_SHORT_RATIO = 0.15 # user spoke word in < 15% of reference duration
-TIMING_TOO_LONG_RATIO = 3.0 # user spoke word in > 3x reference duration
+TIMING_TOO_LONG_RATIO = 2.0 # user spoke word in > 3x reference duration
 
 # Added by Angelo: Phoneme comparison constants for reference-vs-user comparison
 PHONEME_NBEST_TOLERANCE_SCORE = 50  # min score to accept a phoneme from NBest list
@@ -277,6 +277,16 @@ class AzureScoringService:
                     raise
                 # print("REF AUDIO JSON: ", self.reference_audio_json)
                 # print("USER JSON: ", self.user_audio_json)
+                word_and_duration = []
+                i = 0
+                for words in self.reference_audio_json['words']:
+                    word_and_duration.append({
+                        "word": words['Word'],
+                        "index": i,
+                        "duration": words['Duration'],
+                        "offset": words['Offset']
+                    })
+                    i += 1
                 result = {
                     "mispronounced": self.mispronunciation_lst,
                     "mispronounced_amt": self.mispronunciation_amt,
@@ -295,6 +305,7 @@ class AzureScoringService:
                     "overall_accuracy": word_summary["overall_accuracy"],
                     "words": word_summary["words"],
                     "display_words": word_summary["display_words"],
+                    "ref_audio_words": word_and_duration
                 }
                 #sarah: lines from summary_for_db to return result
                 #summary object for db insert
