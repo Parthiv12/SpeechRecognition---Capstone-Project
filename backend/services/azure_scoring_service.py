@@ -12,15 +12,14 @@ PHONEME_LOW_ACCURACY_THRESHOLD = 65.0 # phoneme accuracy below this triggers mis
 TIMING_TOO_SHORT_RATIO = 0.15 # user spoke word in < 15% of reference duration
 TIMING_TOO_LONG_RATIO = 2.0 # user spoke word in > 3x reference duration
 
-# Added by Angelo: Phoneme comparison constants for reference-vs-user comparison
 PHONEME_NBEST_TOLERANCE_SCORE = 50  # min score to accept a phoneme from NBest list
 PHONEME_MISMATCH_RATIO_THRESHOLD = 0.4  # flag if > 40% of phonemes mismatch
 PHONEME_MISMATCH_MIN_COUNT = 2  # require at least 2 mismatches regardless of ratio
+SHORT_WORD_MAX_PHONEMES = 4  # catch 1-phoneme substitutions in short words
+SINGLE_SUB_MIN_RATIO = 0.25  # catch meaningful substitutions without Azure confidence
 
-# Added by Angelo: Get the phonemes that were actually spoken from an Azure phoneme entry
+# Added by Angelo
 def _get_actual_phoneme(phoneme_entry, is_reference=False):
-    # Reference stored format has NBestPhonemes at top level
-    # User raw format has them under PronunciationAssessment
     if is_reference:
         nbest = phoneme_entry.get("NBestPhonemes", [])
     else:
@@ -29,7 +28,7 @@ def _get_actual_phoneme(phoneme_entry, is_reference=False):
         return nbest[0].get("Phoneme", "")
     return phoneme_entry.get("Phoneme", "")
 
-# Added by Angelo: Get the set of phonemes from the NBest list that meet the score threshold
+# Added by Angelo
 def _get_nbest_set(phoneme_entry, is_reference=False, min_score=PHONEME_NBEST_TOLERANCE_SCORE):
     if is_reference:
         nbest = phoneme_entry.get("NBestPhonemes", [])
@@ -40,20 +39,17 @@ def _get_nbest_set(phoneme_entry, is_reference=False, min_score=PHONEME_NBEST_TO
         if e.get("Score", 0) >= min_score and e.get("Phoneme")
     }
 
-# Added by Angelo: Check if a phoneme string appears in any of the NBest lists of a set of phoneme entries
+# Added by Angelo
 def _phoneme_in_any_nbest(phoneme_str, phoneme_entries, is_reference, min_score=PHONEME_NBEST_TOLERANCE_SCORE):
     for entry in phoneme_entries:
         if phoneme_str in _get_nbest_set(entry, is_reference=is_reference, min_score=min_score):
             return True
     return False
 
-# Added by Angelo: Compare user phoneme sequence against reference phoneme sequence 
-# returns a list of mismatches with NBest tolerance handling
+# Added by Angelo
 def _compare_phoneme_sequences(user_phonemes, ref_phonemes):
     user_actual = [_get_actual_phoneme(p, is_reference=False) for p in user_phonemes]
     ref_actual = [_get_actual_phoneme(p, is_reference=True) for p in ref_phonemes]
-
-    # Align sequences using SequenceMatcher to handle length differences
     matcher = difflib.SequenceMatcher(None, ref_actual, user_actual)
     mismatched = []
 
@@ -62,7 +58,6 @@ def _compare_phoneme_sequences(user_phonemes, ref_phonemes):
             continue
 
         if tag == "replace":
-            # Pair up replaced phonemes and check NBest tolerance
             for offset in range(max(i2 - i1, j2 - j1)):
                 ri = i1 + offset if i1 + offset < i2 else None
                 ui = j1 + offset if j1 + offset < j2 else None
@@ -81,14 +76,11 @@ def _compare_phoneme_sequences(user_phonemes, ref_phonemes):
                         "user_phoneme": u_actual,
                     })
                 elif ri is not None:
-                    # Extra ref phoneme — check if it appears in nearby user NBest
-                    # (Azure may have merged it into an adjacent user phoneme)
                     r_actual_ph = ref_actual[ri]
                     nearby_user = user_phonemes[max(0, j1 - 1):j2 + 1]
                     if not _phoneme_in_any_nbest(r_actual_ph, nearby_user, is_reference=False):
                         mismatched.append({"ref_phoneme": r_actual_ph, "user_phoneme": None})
                 else:
-                    # Extra user phoneme — check if it appears in nearby ref NBest
                     u_actual_ph = user_actual[ui]
                     nearby_ref = ref_phonemes[max(0, i1 - 1):i2 + 1]
                     if not _phoneme_in_any_nbest(u_actual_ph, nearby_ref, is_reference=True):
@@ -110,7 +102,7 @@ def _compare_phoneme_sequences(user_phonemes, ref_phonemes):
 
     return mismatched
 
-
+# Added by Angelo
 def _is_severe_phoneme_mismatch(mismatched, user_phonemes, ref_phonemes):
     total_phonemes = max(len(user_phonemes), len(ref_phonemes))
     mismatch_ratio = len(mismatched) / total_phonemes if total_phonemes else 0
@@ -118,27 +110,13 @@ def _is_severe_phoneme_mismatch(mismatched, user_phonemes, ref_phonemes):
         1 for item in mismatched
         if item.get("ref_phoneme") is not None and item.get("user_phoneme") is not None
     )
-    phoneme_scores = [
-        p.get("PronunciationAssessment", {}).get("AccuracyScore", 100)
-        for p in user_phonemes
-    ]
-    avg_phoneme_accuracy = (
-        sum(phoneme_scores) / len(phoneme_scores)
-        if phoneme_scores else 100
-    )
 
-    if (len(mismatched) >= PHONEME_MISMATCH_MIN_COUNT
-            and mismatch_ratio >= PHONEME_MISMATCH_RATIO_THRESHOLD):
+    if (len(mismatched) >= PHONEME_MISMATCH_MIN_COUNT and mismatch_ratio >= PHONEME_MISMATCH_RATIO_THRESHOLD):
         return True
-
-    # Catch short words where one strong internal substitution can be very important
     if substitution_count >= PHONEME_MISMATCH_MIN_COUNT:
         return True
-
-    # Catch ONE phoneme substitutions when Azure phoneme confidence is poor
-    if substitution_count >= 1 and avg_phoneme_accuracy < PHONEME_LOW_ACCURACY_THRESHOLD:
+    if (substitution_count >= 1 and total_phonemes <= SHORT_WORD_MAX_PHONEMES and mismatch_ratio >= SINGLE_SUB_MIN_RATIO):
         return True
-
     return False
 
 class AzureScoringService:
@@ -206,8 +184,6 @@ class AzureScoringService:
         correct_words = sum(1 for item in word_results if item["status"] == "correct")
         overall_accuracy = (correct_words / total_words * 100) if total_words else 0.0
 
-        # For display purposes, we want to add the added words into 
-        # the reference word list at their original positions
         display_words = []
         ref_index = 0
         for item in self.user_audio_json:
@@ -380,29 +356,44 @@ class AzureScoringService:
     
     # Angelo
     def __mispronunciation(self):
-        # Build reference phoneme lookup from reference audio (audio-to-audio)
-        # Uses a consumable queue per word so repeated words are matched in order
+        reference_tokens = [
+            str(word).strip(string.punctuation).lower()
+            for word in self.reference_passage_text.split()
+            if str(word).strip(string.punctuation)
+        ]
+
         ref_words_data = (self.reference_audio_json or {}).get("words", [])
-        ref_phoneme_queue = {}
+        ref_word_slots = []
         for rw in ref_words_data:
-            word_key = str(rw.get("Word") or "").strip().lower()
-            if word_key:
-                ref_phoneme_queue.setdefault(word_key, []).append(rw.get("Phonemes", []))
+            ref_word_slots.append({
+                "word": str(rw.get("Word") or "").strip().lower(),
+                "phonemes": rw.get("Phonemes", []) or [],
+            })
+
+        ref_index = 0
 
         for i, output in enumerate(self.user_audio_json):
             error_type = output.get("error_type", "")
-            if error_type in ("Insertion", "Omission"):
+            if error_type == "Insertion":
                 continue
 
             user_phonemes = output.get("phonemes") or []
+            word_text = str(output.get("word") or "").strip().lower()
+            expected_word = (
+                reference_tokens[ref_index] if ref_index < len(reference_tokens) else word_text
+            )
+            ref_slot = ref_word_slots[ref_index] if ref_index < len(ref_word_slots) else {}
+            ref_phonemes = ref_slot.get("phonemes", []) or []
+            ref_index += 1
+
+            # Nothing spoken in this reference slot
+            if error_type == "Omission" and not user_phonemes:
+                continue
             if not user_phonemes:
                 continue
 
-            word_text = str(output.get("word") or "").strip().lower()
-
-            # AZURE BOUNDARY ABSORPTION ARTIFACT: when an Insertion immediately
-            # follows this word, Azure absorbs the insertion's leading sound into
-            # this word's last phoneme, extending its duration and tanking the score.
+            # Azure bleeds the next inserted word's phoneme into this word's last phoneme
+            # Skip it
             next_word = self.user_audio_json[i + 1] if i + 1 < len(self.user_audio_json) else None
             if (next_word and next_word.get("error_type") == "Insertion"
                     and len(user_phonemes) >= 2):
@@ -414,17 +405,12 @@ class AzureScoringService:
                           f"(last phoneme {last_dur} vs avg others {avg_other:.0f})")
                     continue
 
-            # Compare user phonemes against reference audio phonemes
-            ref_phonemes = []
-            if word_text in ref_phoneme_queue and ref_phoneme_queue[word_text]:
-                ref_phonemes = ref_phoneme_queue[word_text].pop(0)
-
             if ref_phonemes:
                 mismatched = _compare_phoneme_sequences(user_phonemes, ref_phonemes)
                 if _is_severe_phoneme_mismatch(mismatched, user_phonemes, ref_phonemes):
                     self.mispronunciation_lst.append({
-                        "expected": output["word"],
-                        "said": None,
+                        "expected": expected_word,
+                        "said": word_text if word_text and word_text != expected_word else None,
                         "phonemes": user_phonemes,
                         "ref_phonemes": ref_phonemes,
                         "mismatched_phonemes": mismatched,
@@ -432,7 +418,6 @@ class AzureScoringService:
                     })
                     self.mispronunciation_amt += 1
             else:
-                # Fallback: no reference phoneme data, use Azure's text-based flag
                 if error_type == "Mispronunciation":
                     self.mispronunciation_lst.append({
                         "expected": output["word"],
@@ -547,7 +532,6 @@ class AzureScoringService:
             if word_text and duration and word_text not in ref_durations:
                 ref_durations[word_text] = int(duration)
 
-        # Words already classified as added or skipped have no timing comparison to make
         excluded = set(w.strip().lower() for w in self.added_lst + self.skipped_lst)
 
         for i, user_word in enumerate(self.user_audio_json):
@@ -560,10 +544,6 @@ class AzureScoringService:
             if error_type == "Omission" and not user_word.get("phonemes"):
                 continue
 
-            # Skip words immediately followed by an Insertion whose last phoneme is
-            # disproportionately long — same boundary absorption artifact suppressed
-            # in __mispronunciation: Azure absorbs the insertion's leading sound into
-            # this word's last phoneme, inflating its duration and the timing ratio.
             next_word = self.user_audio_json[i + 1] if i + 1 < len(self.user_audio_json) else None
             if next_word and next_word.get("error_type") == "Insertion":
                 phonemes = user_word.get("phonemes") or []
