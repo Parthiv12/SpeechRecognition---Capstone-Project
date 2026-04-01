@@ -53,3 +53,22 @@ def delete_session(session_id: int, current_user=Depends(get_current_user)):
 def get_session_details(session_id: int, current_user=Depends(get_current_user)):
     service = SessionDetailsService(current_user, session_id)
     return service.get_details()
+
+# Added by sarah: updating session time based off of the time spent on the recording screen.
+# This was chosen because the user may spend extra time reading and practicing in addition to recording audio.
+@router.patch("/sessions/{session_id}/duration")
+def update_session_duration(
+    session_id: int,
+    payload: SessionDurationUpdate,
+    current_user=Depends(get_current_user)
+):
+    service = SessionDurationService(current_user, session_id, payload)
+    result = service.update_duration()
+
+    if result != 1:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=result
+        )
+
+    return {"message": "Session duration updated successfully"}

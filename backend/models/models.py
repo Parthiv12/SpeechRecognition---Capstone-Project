@@ -48,6 +48,11 @@ class CreateSessionResponse(BaseModel):
     start_time: datetime
     created_at: datetime
     updated_at: datetime
+    duration_ms: int 
+
+#delta_ms represents the active time spent on the recording screen 
+class SessionDurationUpdate(BaseModel):
+    delta_ms: int
 
 # added upload custom passage class -sarah
 class UploadCustomPassageResponse(BaseModel):

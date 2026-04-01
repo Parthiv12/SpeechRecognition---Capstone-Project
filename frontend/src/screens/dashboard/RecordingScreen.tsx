@@ -3,7 +3,10 @@
 // Angelo Updated: evaluate upload now uses shared axios api client and validates local audio before upload
 // Angelo Fixed: preserve prior passages across Library <-> RecordingScreen <-> SessionDetails
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { AppState, AppStateStatus} from "react-native";
+import { useFocusEffect } from "@react-navigation/native";
+import { api } from "../../api";
 import { View, Text, ScrollView, StyleSheet, Pressable, Animated, Modal, ActivityIndicator, Alert, Platform } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
@@ -70,6 +73,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
   const [passageAttemptList, setPassageAttemptList] =
     useState<PassageAttempt[]>(initialPassages);
   const [attemptid, setAttemptid] = useState(0);
+
 
   useEffect(() => {
     const nextPassages =
@@ -143,13 +147,85 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [isFinished, setIsFinished] = useState(false);
 
+  //added these to track when active timing starts for the session duration 
+  const sessionActiveStartRef = useRef<number | null>(null);
+  const durationSyncInFlightRef = useRef(false);
+
   const words = text.split(" ");
   type wordStatus = "correct" | "mispronounced" | "timing" | "skipped" | "added" | "pending";
   const [wordStatus, setWordStatus] = useState<wordStatus[]>(
     words.map(() => "pending")
   );
 
+  //added sections pushDurationDelta through the use effects for session timer -Sarah
+  const pushDurationDelta = useCallback(async (): Promise<number> => {
+    if (durationSyncInFlightRef.current) return 0;
+    if (!sessionId) return 0;
+    if (sessionActiveStartRef.current == null) return 0;
+
+    const now = Date.now();
+    const delta = now - sessionActiveStartRef.current;
+
+    //handling in case time is negative for some reason
+    if (delta <= 0) {
+      sessionActiveStartRef.current = now;
+      return 0;
+    }
+
+    sessionActiveStartRef.current = null;
+    durationSyncInFlightRef.current = true;
+
+    try {
+      await api.patch(`/sessions/${sessionId}/duration`, {
+        delta_ms: delta,
+      });
+
+      //keep the local state in sync 
+      setDurationTotal((prev) => prev + delta);
+      return delta;
+    } catch (err) {
+      console.log("Failed to update session duration:", err);
+      return 0;
+    } finally {
+      durationSyncInFlightRef.current = false;
+    }
+  }, [sessionId]);
+
+  //start session duration timing when the recording screen is focused
+  //push the latest time when the user leaves the screen
+  const resumeSessionTimer = useCallback(() => {
+  if (sessionActiveStartRef.current == null) {
+    sessionActiveStartRef.current = Date.now();
+  }
+  }, []);
+
+    useFocusEffect(
+    useCallback(() => {
+      resumeSessionTimer();
+
+      return () => {
+        pushDurationDelta();
+      };
+    }, [resumeSessionTimer, pushDurationDelta])
+  );
+
+  //pause session timing if the app becomes inactive and resume when it returns
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", async (nextState: AppStateStatus) => {
+      if (nextState === "active") {
+        resumeSessionTimer();
+      } else {
+        await pushDurationDelta();
+      }
+    });
+
+    return () => {
+      sub.remove();
+    };
+  }, [resumeSessionTimer, pushDurationDelta]);
+
   const handleTryAnother = async () => {
+    await pushDurationDelta();
     const attempt: PassageAttempt = {
       id: attemptid,
       title,
@@ -184,6 +260,9 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
   };
 
   const handleEndSession = async () => {
+    const delta = await pushDurationDelta(); //added -sarah
+    const finalDuration = totalDuration + delta //added -sarah
+
     const attempt: PassageAttempt = {
       id: attemptid,
       title,
@@ -211,7 +290,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
     const session: PracticeSession = {
       id: sessionId,
       dateLabel,
-      durationMin: totalDuration / (60 * 1000),
+      durationMin: finalDuration / (60 * 1000), //added -sarah
       passagesCount: finalPassages.length,
       avgScorePercent: calculatedAvg,
       languageTags: [languageCode],
@@ -721,7 +800,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       }
 
       setDuration(audioDuration);
-      setDurationTotal((prev) => prev + audioDuration);
+      //setDurationTotal((prev) => prev + audioDuration);  commented out summed recording length in case it conflicts with session duration -sarah
       console.log("real duration: ", audioDuration);
       return true;
     }
