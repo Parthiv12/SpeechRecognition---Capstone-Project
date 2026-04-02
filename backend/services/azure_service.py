@@ -448,6 +448,8 @@ class AzureService:
                         (result['overall_accuracy'], self.attempt_id),
                         
                     )
+                #conn.commit()
+                _update_reference_passage_difficulty(conn, int(self.__reference_passage_id))
                 conn.commit()
             except Exception as e:
                 conn.rollback()
@@ -461,7 +463,54 @@ class AzureService:
             return result
 
         return None
+    
+#update reference passage difficulty based on attempt scores -sarah
+def _update_reference_passage_difficulty(conn, reference_passage_id: int):
+    with conn.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT source
+            FROM reference_passages
+            WHERE id = %s
+            """,
+            (reference_passage_id,),
+        )
+        row = cursor.fetchone()
+        if not row:
+            return
 
+        source = (row[0] or "").strip().lower()
+        if source != "user":
+            return
+        
+        cursor.execute(
+            """
+            SELECT AVG(score)
+            FROM attempts
+            WHERE reference_passage_id = %s
+              AND score IS NOT NULL
+            """,
+            (reference_passage_id,),
+        )
+        avg_row = cursor.fetchone()
+        avg_score = float(avg_row[0]) if avg_row and avg_row[0] is not None else None
+
+        if avg_score is None:
+            return
+
+        print("AVG SCORE:", avg_score)
+
+        new_difficulty = "easy" if avg_score >= 80 else "challenging"
+        print("NEW DIFFICULTY:", new_difficulty)
+
+        cursor.execute(
+            """
+            UPDATE reference_passages
+            SET difficulty = %s
+            WHERE id = %s
+            """,
+            (new_difficulty, reference_passage_id),
+        )
 
 def combine_final_raw(final_words, raw_json):
     azure_words = list(raw_json["NBest"][0]["Words"])
