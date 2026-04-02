@@ -554,69 +554,72 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       return;
     }
     
+    try{
+      console.log("Handle single word play called: ", word_index);
+      const word = refWordMapRef.current[word_index];
+      console.log("Duration before div: ", word.duration);
+      console.log("Offset before div: ", word.offset);
 
-    console.log("Handle single word play called: ", word_index);
-    const word = refWordMapRef.current[word_index];
-    console.log("Duration before div: ", word.duration);
-    console.log("Offset before div: ", word.offset);
+      const uri = `${API_URL}${reference_audio_uri}`;
+      console.log("LOOKUP:", refWordMapRef.current[word_index]);
 
-    const uri = `${API_URL}${reference_audio_uri}`;
-    console.log("LOOKUP:", refWordMapRef.current[word_index]);
-
-    const { sound } = await Audio.Sound.createAsync({ uri }, {shouldPlay: false});
-    const status = await sound.getStatusAsync();
-    if (!status.isLoaded || !status.durationMillis) {
-      console.log("STATUS ISSUE ");
-      return;
-    }
-    const offset = word.offset / 10000;
-    const duration = word.duration / 10000;
-
-    let startBuff;
-    let cutoff;
-    if (duration < 150) {
-      startBuff = 5;
-      cutoff = 0;
-    } else if (duration < 300) {
-      startBuff = 15;
-      cutoff = 20;
-    } else {
-      startBuff = 40;
-      cutoff = 80;
-    }
-
-    const start = Math.min(
-      Math.max(offset - startBuff, 0),
-      status.durationMillis - 50
-    );
-    const play = Math.min(
-      Math.max(duration + startBuff - cutoff, duration + 0.9),
-      status.durationMillis - start
-    );
-
-    const word_text = word.word_text;
-    console.log("REF WORD: ", offset, " ", duration, " ", word_text);
-    
-    setIsPlayingWord(true);
-
-    if (status.isPlaying) {
-      await sound.pauseAsync();
-    }
-    await new Promise(res => setTimeout(res, 50));
-
-    await sound.setPositionAsync(start);
-    await sound.playAsync();
-
-    currentTimeout = setTimeout(async () => {
+      const { sound } = await Audio.Sound.createAsync({ uri }, {shouldPlay: false});
       const status = await sound.getStatusAsync();
-      if (status.isLoaded && status.isPlaying) {
+      if (!status.isLoaded || !status.durationMillis) {
+        console.log("STATUS ISSUE ");
+        return;
+      }
+      const offset = word.offset / 10000;
+      const duration = word.duration / 10000;
+
+      let startBuff;
+      let cutoff;
+      if (duration < 150) {
+        startBuff = 60;
+        cutoff = 0;
+      } else if (duration < 300) {
+        startBuff = 15;
+        cutoff = 20;
+      } else {
+        startBuff = 40;
+        cutoff = 80;
+      }
+
+      const start = Math.min(
+        Math.max(offset - startBuff, 0),
+        status.durationMillis - 50
+      );
+      const play = Math.min(
+        Math.max(duration + startBuff - cutoff, 230),
+        status.durationMillis - start
+      );
+
+      const word_text = word.word_text;
+      console.log("REF WORD: ", offset, " ", duration, " ", word_text);
+      
+      setIsPlayingWord(true);
+
+      if (status.isPlaying) {
         await sound.pauseAsync();
       }
-      await sound.unloadAsync();
-      currentTimeout = null;
-      setIsPlayingWord(false);
-      
-    }, play);
+      await new Promise(res => setTimeout(res, 50));
+
+      await sound.setPositionAsync(start);
+      await sound.playAsync();
+
+      currentTimeout = setTimeout(async () => {
+        const status = await sound.getStatusAsync();
+        if (status.isLoaded && status.isPlaying) {
+          await sound.pauseAsync();
+        }
+        await sound.unloadAsync();
+        currentTimeout = null;
+        setIsPlayingWord(false);
+        
+      }, play);
+    } catch (error) {
+      console.log("ERROR IN PLAYBACK WORD: ", error);
+    }
   };
 
   const azureEvaluation = async (uri: string) => {
@@ -684,7 +687,14 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
         }
       }
       refWordMapRef.current = Object.fromEntries(
-        refWordInfo.map((w) => [w.word_index, w])
+        data.ref_audio_words.map((w: any) => [
+          w.index,
+          {
+            duration: w.duration,
+            offset: w.offset,
+            word_text: w.word,
+          },
+        ])
       );
       setIncWordList(incorrectWords);
       
@@ -754,17 +764,47 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       ? scoreData.words
       : null;
 
-    const nextTokens: AttemptToken[] = tokenSource
-      ? tokenSource.map((item: any, i: number) => ({
-          word: item?.word_text ?? "",
-          status: item?.status ?? "correct",
-          word_index: item?.word_index ?? i
-        }))
-      : words.map((word, i) => ({
-          word,
-          status: "correct",
-          word_index: i,
-        }));
+      let realIndex = 0;
+
+      const nextTokens: AttemptToken[] = tokenSource
+        ? tokenSource.map((item: any) => {
+            if (item?.status === "added") {
+              return {
+                word: item?.word_text ?? item?.word ?? "",
+                status: "added",
+                word_index: null,
+              };
+            }
+
+            const token = {
+              word: item?.word_text ?? item?.word ?? "",
+              status: item?.status ?? "correct",
+              word_index: realIndex,
+            };
+
+            realIndex++;
+
+            return token;
+          })
+        : words.map((word, i) => ({
+            word,
+            status: "correct",
+            word_index: i,
+          }));
+      // console.log("---- NEXT TOKENS ----");
+      // (nextTokens as any[]).forEach((t: any, i: number) => {
+      //   console.log(
+      //     `[i=${i}] word="${t.word}" | status=${t.status} | word_index=${t.word_index}`
+      //   );
+      // });
+      
+      // console.log("---- SCORE WORDS ----");
+      // (scoreData.words as any[]).forEach((w: any, i: number) => {
+      //   console.log(
+      //     `[i=${i}] word="${w.word_text}" | word_index=${w.word_index}`
+      //   );
+      //   });
+     
 
     highlightPassage(nextWordResults);
     setAttemptTokens(nextTokens);
