@@ -102,7 +102,7 @@ export const makeSessionDetailsStyles = (t: Theme) =>
     breakValue: { fontSize: 14, fontWeight: "900" },
     breakLabel: { marginTop: 4, fontSize: 11, fontWeight: "800" },
 
-    toneMis: { backgroundColor: "rgba(210,75,75,0.10)" },
+    toneMis: { backgroundColor: "rgba(210, 75, 75, 0.1)" },
     toneSkip: { backgroundColor: "rgba(216,107,0,0.10)" },
     toneAdd: { backgroundColor: "rgba(106,61,255,0.10)" },
     toneTime: { backgroundColor: "rgba(176,137,0,0.12)" },
@@ -118,4 +118,45 @@ export const makeSessionDetailsStyles = (t: Theme) =>
     tokensWrap: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
     tokenChip: { borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8 },
     tokenText: { fontSize: 12, fontWeight: "800", color: t.colors.text },
+
+    // Added for user audio playback waveform
+    waveForm: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      paddingVertical: 10,
+      paddingHorizontal: 10,
+      paddingLeft: 6,
+      borderRadius: 12,
+      backgroundColor: t.colors.surface2,
+      borderWidth: 1,
+      borderColor: t.colors.border,
+      height: 48,
+    },
+    audioTime: {
+      marginTop: 6,
+      fontSize: 10,
+      color: t.colors.primary,
+      alignSelf: "flex-end",
+    },
+    playButton: {
+      width: 34,
+      height: 34,
+      borderRadius: 22,
+      backgroundColor: t.colors.primary,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    waveContainer: {
+      flexDirection: "row",
+      alignItems: "flex-end",
+      flex: 1,
+      marginLeft: 18,
+    },
+    waveBar: {
+      width: 3,
+      backgroundColor: t.colors.primary,
+      marginHorizontal: 2,
+      borderRadius: 2,
+    },
   });

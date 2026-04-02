@@ -11,15 +11,16 @@ import {
   ScrollView,
   BackHandler,
   ActivityIndicator,
+  AppState,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import * as SecureStore from "expo-secure-store";
 
 import { loadSessionUI, saveSessionUI } from "../../state/sessionUIStore";
 import { ACCESS_TOKEN } from "../../constants";
-import { api } from "../../api";
+import { api, API_URL } from "../../api";
 
 // Navigation types
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
@@ -547,6 +548,22 @@ function PassageCard({
             />
           </View>
 
+          {/* Reference Audio Playback Dropdown */}
+          <AttemptAudioPlayer
+             url={passage.referenceAudioUrl}
+             title="Reference Audio"
+             styles={styles}
+             t={t}
+          />
+
+          {/* Your Audio Playback Dropdown */}
+          <AttemptAudioPlayer
+             url={passage.userAudioUrl}
+             title="Your Audio"
+             styles={styles}
+             t={t}
+          />
+
           <Pressable onPress={onToggleShowText} style={styles.toggle}>
             <Text style={styles.toggleText}>
               {showText ? "▼ Hide Passage Text" : "ᐅ Show Passage Text"}
@@ -567,6 +584,169 @@ function PassageCard({
               </View>
             </View>
           ) : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function AttemptAudioPlayer({ url, title, styles, t }: { url?: string; title: string; styles: any; t: Theme; }) {
+  const [showAudio, setShowAudio] = React.useState(false);
+  const [audioSound, setAudioSound] = React.useState<any>(null);
+  const [isPlaying, setIsPlaying] = React.useState(false);
+  const [waveFill, setWaveFill] = React.useState(0);
+  const [displaySeconds, setDisplaySeconds] = React.useState(0);
+  const [displayMinutes, setDisplayMinutes] = React.useState(0);
+  const [durationSecs, setDurationSecs] = React.useState(0);
+  const [durationMins, setDurationMins] = React.useState(0);
+  const [durationLoaded, setDurationLoaded] = React.useState(false);
+
+  // Load audio duration on mount
+  React.useEffect(() => {
+    const loadDuration = async () => {
+      if (!url) return;
+      try {
+        const finalUri = url.startsWith("http") ? url : `${API_URL}${url}`;
+        const { sound } = await import("expo-av").then((mod) => mod.Audio.Sound.createAsync({ uri: finalUri }));
+        const status = await sound.getStatusAsync();
+        if (status.isLoaded && status.durationMillis) {
+          const durSecs = Math.floor(status.durationMillis / 1000);
+          setDurationMins(Math.floor(durSecs / 60));
+          setDurationSecs(durSecs % 60);
+          setDurationLoaded(true);
+        }
+        await sound.unloadAsync();
+      } catch (e) {
+        console.log(`Error loading duration for ${title}:`, e);
+      }
+    };
+    loadDuration();
+  }, [url, title]);
+
+  const handlePlayAudio = async () => {
+    if (!url) return;
+    if (audioSound && isPlaying) {
+      await audioSound.pauseAsync();
+      setIsPlaying(false);
+      return;
+    }
+    if (audioSound) {
+      const status = await audioSound.getStatusAsync();
+      if (status.isLoaded && status.durationMillis && status.positionMillis >= status.durationMillis) {
+         await audioSound.replayAsync();
+      } else {
+         await audioSound.playAsync();
+      }
+      setIsPlaying(true);
+      return;
+    }
+    try {
+      const finalUri = url.startsWith("http") ? url : `${API_URL}${url}`;
+      const { sound } = await import("expo-av").then((mod) => mod.Audio.Sound.createAsync({ uri: finalUri }));
+      setAudioSound(sound);
+      setIsPlaying(true);
+      sound.setOnPlaybackStatusUpdate((status: any) => {
+        if (!status.isLoaded) return;
+        
+        if (status.durationMillis) {
+            const p = status.positionMillis / status.durationMillis;
+            setWaveFill(p);
+            
+            const positionSecs = Math.floor(status.positionMillis / 1000);
+            setDisplayMinutes(Math.floor(positionSecs / 60));
+            setDisplaySeconds(positionSecs % 60);
+            
+            const durSecs = Math.floor(status.durationMillis / 1000);
+            setDurationMins(Math.floor(durSecs / 60));
+            setDurationSecs(durSecs % 60);
+        }
+
+        if (status.didJustFinish) {
+          setIsPlaying(false);
+          setWaveFill(1);
+        }
+      });
+      await sound.playAsync();
+    } catch (e) {
+      console.log(`Error playing ${title}:`, e);
+      setIsPlaying(false);
+    }
+  };
+
+  React.useEffect(() => {
+    return () => {
+      if (audioSound) {
+        audioSound.pauseAsync().then(() => audioSound.unloadAsync());
+      }
+    };
+  }, [audioSound]);
+
+  const navigation = useNavigation();
+  React.useEffect(() => {
+    const unsubscribe = navigation.addListener('blur', () => {
+      if (audioSound && isPlaying) {
+        audioSound.pauseAsync();
+        setIsPlaying(false);
+      }
+    });
+    return unsubscribe;
+  }, [navigation, audioSound, isPlaying]);
+
+  React.useEffect(() => {
+    const subscription = AppState.addEventListener("change", (nextAppState) => {
+      if (nextAppState.match(/inactive|background/) && audioSound && isPlaying) {
+        audioSound.pauseAsync();
+        setIsPlaying(false);
+      }
+    });
+
+    return () => {
+      subscription.remove();
+    };
+  }, [audioSound, isPlaying]);
+
+  if (!url) return null;
+
+  return (
+    <View>
+      <Pressable onPress={() => setShowAudio((v) => !v)} style={styles.toggle}>
+        <Text style={styles.toggleText}>
+          {showAudio ? `▼ Hide ${title}` : `ᐅ Show ${title}`}
+        </Text>
+      </Pressable>
+      {showAudio ? (
+        <View style={{ marginTop: 10, marginBottom: 4 }}>
+          <View style={styles.waveForm}>
+            <Pressable style={styles.playButton} onPress={handlePlayAudio}>
+              <Ionicons name={isPlaying ? "pause" : "play"} size={18} color="#fff" style={{ marginLeft: isPlaying ? 0 : 3 }} />
+            </Pressable>
+
+            <View style={styles.waveContainer}>
+              {[
+                8, 14, 10, 18, 6, 16, 12, 9, 20, 7, 15, 11, 13, 6, 17, 8, 14,
+                10, 18, 6, 16, 12, 9, 20, 7, 15, 11, 13, 6, 17, 20, 7, 15, 11,
+                13, 6, 17,
+              ].map((h, i, arr) => {
+                const threshold = (i + 1) / arr.length;
+                return (
+                  <View
+                    key={i}
+                    style={[
+                      styles.waveBar,
+                      { height: h },
+                      {
+                        backgroundColor:
+                          waveFill >= threshold ? t.colors.primary : `${t.colors.primary}60`,
+                      },
+                    ]}
+                  />
+                );
+              })}
+            </View>
+          </View>
+          <Text style={styles.audioTime}>
+            {displayMinutes}:{displaySeconds.toString().padStart(2, "0")} / {durationMins}:{durationSecs.toString().padStart(2, "0")}
+          </Text>
         </View>
       ) : null}
     </View>
@@ -691,6 +871,8 @@ function normalizeSession(payload: any): PracticeSession {
               status: isValidWordStatus(tok?.status) ? tok.status : "correct",
             }))
           : [],
+        userAudioUrl: p?.userAudioUrl ? `${p.userAudioUrl}` : (p?.user_audio ? `${p.user_audio}` : (p?.user_audio_url ? `${p.user_audio_url}` : undefined)),
+        referenceAudioUrl: p?.referenceAudioUrl ? `${p.referenceAudioUrl}` : (p?.reference_audio_url ? `${p.reference_audio_url}` : undefined),
       }))
     : [];
 

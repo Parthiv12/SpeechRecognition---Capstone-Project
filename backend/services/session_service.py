@@ -53,7 +53,80 @@ def _build_date_label(start_time):
     return "Unknown Date"
 
 
+# # Added by Angelo: convert one attempt row into the frontend passage shape
+# def _build_passage_payload(
+#     cursor,
+#     attempt_id,
+#     title,
+#     language_tag,
+#     score_percent,
+#     accuracy_percent,
+#     words_total,
+#     correct_words,
+#     mispronounced_words,
+#     skipped_words,
+#     added_words,
+#     timing_words,
+#     final_scoring_id,
+#     reference_audio_url,
+# ):
+#     tokens = []
+
+#     if final_scoring_id:
+#         cursor.execute(
+#             """
+#             SELECT word_text, status
+#             FROM final_scoring_words
+#             WHERE final_scoring_id = %s
+#             ORDER BY word_index ASC
+#             """,
+#             (final_scoring_id,),
+#         )
+#         token_rows = cursor.fetchall()
+
+#         tokens = [
+#             {
+#                 "word": str(word_text or ""),
+#                 "status": _safe_word_status(status_value),
+#             }
+#             for word_text, status_value in token_rows
+#         ]
+
+#     user_audio_url = None
+#     try:
+#         cursor.execute(
+#             "SELECT user_audio_url FROM attempts WHERE id = %s",
+#             (attempt_id,)
+#         )
+#         row = cursor.fetchone()
+#         audio_val = row[0] if row else None
+#         if audio_val:
+#             if not audio_val.startswith("/user_audio_upload/") and not audio_val.startswith("http"):
+#                 user_audio_url = f"/user_audio_upload/{audio_val}"
+#             else:
+#                 user_audio_url = audio_val
+#     except Exception as e:
+#         print(f"[DEBUG] Could not fetch user audio for attempt {attempt_id}: {e}")
+
+#     return {
+#         "id": int(attempt_id),
+#         "title": title or "Untitled Passage",
+#         "languageTag": language_tag or "EN",
+#         "scorePercent": int(round(score_percent or 0)),
+#         "accuracyPercent": int(round(accuracy_percent or 0)),
+#         "wordsMatched": int(correct_words or 0),
+#         "wordsTotal": int(words_total or 0),
+#         "mispronounced": int(mispronounced_words or 0),
+#         "skipped": int(skipped_words or 0),
+#         "added": int(added_words or 0),
+#         "timing": int(timing_words or 0),
+#         "tokens": tokens,
+#         "userAudioUrl": user_audio_url,
+#         "referenceAudioUrl": reference_audio_url,
+#     }
+
 # Added by Angelo: convert one attempt row into the frontend passage shape
+# Made small changes - Ariq
 def _build_passage_payload(
     cursor,
     attempt_id,
@@ -68,29 +141,53 @@ def _build_passage_payload(
     added_words,
     timing_words,
     final_scoring_id,
+    reference_audio_url,
 ):
     tokens = []
-
+    import json
     if final_scoring_id:
         cursor.execute(
             """
-            SELECT word_text, status
-            FROM final_scoring_words
-            WHERE final_scoring_id = %s
-            ORDER BY word_index ASC
+            SELECT word_status
+            FROM final_scoring_words_2
+            WHERE final_scoring_azure_id = %s
             """,
             (final_scoring_id,),
         )
-        token_rows = cursor.fetchall()
+        row = cursor.fetchone()
 
-        tokens = [
-            {
-                "word": str(word_text or ""),
-                "status": _safe_word_status(status_value),
-            }
-            for word_text, status_value in token_rows
-        ]
+        if row and row[0]:
+            try:
+                word_status_list = row[0]
+                if isinstance(word_status_list, str):
+                    word_status_list = json.loads(word_status_list)
 
+                tokens = [
+                    {
+                        "word": str(w.get("word", "")),
+                        "status": _safe_word_status(w.get("status")),
+                    }
+                    for w in word_status_list
+                ]
+
+            except Exception as e:
+                print(f"[DEBUG] Failed to parse word_status for {final_scoring_id}: {e}")
+                
+    user_audio_url = None
+    try:
+        cursor.execute(
+            "SELECT user_audio_url FROM attempts WHERE id = %s",
+            (attempt_id,)
+        )
+        row = cursor.fetchone()
+        audio_val = row[0] if row else None
+        if audio_val:
+            if not audio_val.startswith("/user_audio_upload/") and not audio_val.startswith("http"):
+                user_audio_url = f"/user_audio_upload/{audio_val}"
+            else:
+                user_audio_url = audio_val
+    except Exception as e:
+        print(f"[DEBUG] Could not fetch user audio for attempt {attempt_id}: {e}")
     return {
         "id": int(attempt_id),
         "title": title or "Untitled Passage",
@@ -104,6 +201,8 @@ def _build_passage_payload(
         "added": int(added_words or 0),
         "timing": int(timing_words or 0),
         "tokens": tokens,
+        "userAudioUrl": user_audio_url,
+        "referenceAudioUrl": reference_audio_url,
     }
 
 
@@ -116,18 +215,21 @@ def _load_session_passages(cursor, session_id, fallback_language_code):
             COALESCE(rp.title, 'Untitled Passage') AS title,
             COALESCE(rp.language, %s) AS language_tag,
             COALESCE(a.score, 0) AS score_percent,
-            fs.id AS final_scoring_id,
+            fs.id AS final_scoring_azure_id,
             COALESCE(fs.overall_accuracy, a.score, 0) AS accuracy_percent,
             COALESCE(fs.total_words, 0) AS words_total,
             COALESCE(fs.correct_words, 0) AS correct_words,
             COALESCE(fs.mispronounced_words, 0) AS mispronounced_words,
             COALESCE(fs.skipped_words, 0) AS skipped_words,
             COALESCE(fs.added_words, 0) AS added_words,
-            COALESCE(fs.timing_words, 0) AS timing_words
+            COALESCE(fs.timing_words, 0) AS timing_words,
+            ra.audio_url AS reference_audio_url
         FROM attempts a
         LEFT JOIN reference_passages rp
             ON rp.id = a.reference_passage_id
-        LEFT JOIN final_scoring fs
+        LEFT JOIN reference_audio ra
+            ON ra.reference_passage_id = rp.id
+        LEFT JOIN final_scoring_azure fs
             ON fs.attempt_id = a.id
         WHERE a.session_id = %s
         ORDER BY a.created_at ASC
@@ -151,6 +253,7 @@ def _load_session_passages(cursor, session_id, fallback_language_code):
             skipped_words,
             added_words,
             timing_words,
+            reference_audio_url,
         ) = row
 
         passages.append(
@@ -168,6 +271,7 @@ def _load_session_passages(cursor, session_id, fallback_language_code):
                 added_words=added_words,
                 timing_words=timing_words,
                 final_scoring_id=final_scoring_id,
+                reference_audio_url=reference_audio_url,
             )
         )
 
@@ -227,9 +331,9 @@ def _compute_session_duration_minutes(cursor, session_id, start_time, end_time):
 
 # Added by Angelo: build one full session payload in the frontend shape
 def _build_session_payload(cursor, row):
-    session_id, session_name, language_code, start_time, end_time, avg_score, passages_count = row
-    duration_min = _compute_session_duration_minutes(cursor, session_id, start_time, end_time)
-
+    session_id, session_name, language_code, start_time, end_time, duration_ms, avg_score, passages_count = row
+    #duration_min = _compute_session_duration_minutes(cursor, session_id, start_time, end_time)  no longer using compute session duration function
+    duration_min = (float(duration_ms or 0) / 1000.0) / 60.0 #added -sarah
     passages = _load_session_passages(cursor, session_id, language_code or "EN")
 
     return {
@@ -283,7 +387,7 @@ class CreateSessionService:
                     """
                     INSERT INTO sessions (user_id, name, language_code, start_time)
                     VALUES (%s, %s, %s, now())
-                    RETURNING id, user_id, name, language_code, start_time, created_at, updated_at
+                    RETURNING id, user_id, name, language_code, start_time, created_at, updated_at, duration_ms
                     """,
                     (
                         user_id,
@@ -302,6 +406,7 @@ class CreateSessionService:
                     start_time=row[4],
                     created_at=row[5],
                     updated_at=row[6],
+                    duration_ms=row[7], 
                 )
 
         except Exception as e:
@@ -336,12 +441,13 @@ class SessionHistoryService:
                         s.language_code,
                         s.start_time,
                         s.end_time,
+                        s.duration_ms, 
                         COALESCE(NULLIF(s.score, 0), ROUND(AVG(a.score))::int, 0) AS avg_score_percent,
                         COUNT(a.id)::int AS passages_count
                     FROM sessions s
                     LEFT JOIN attempts a ON a.session_id = s.id
                     WHERE s.user_id = %s
-                    GROUP BY s.id, s.name, s.language_code, s.start_time, s.end_time, s.score
+                    GROUP BY s.id, s.name, s.language_code, s.start_time, s.end_time, s.duration_ms, s.score
                     ORDER BY s.start_time DESC
                     """,
                     (user_id,),
@@ -462,6 +568,46 @@ class SessionDeleteService:
                     WHERE id = %s AND user_id = %s
                     """,
                     (self.__session_id, user_id),
+                )
+
+                if cursor.rowcount != 1:
+                    conn.rollback()
+                    return "Session not found"
+
+            conn.commit()
+            return 1
+        finally:
+            release_conn(conn)
+class SessionDurationService:
+    #added by Sarah: updates session duration with the time spend on the recording screen
+    #it allows the session duration to update each time the user re-enters recording screen
+    #of the respective session
+    def __init__(self, current_user, session_id: int, payload):
+        self.__current_user = current_user
+        self.__session_id = session_id
+        self.__payload = payload
+
+    def update_duration(self):
+        delta_ms = int(self.__payload.delta_ms or 0)
+
+        if delta_ms <= 0:
+            return "delta_ms must be greater than 0"
+
+        conn = get_conn()
+        try:
+            user_id = _resolve_current_user_id(self.__current_user)
+            if not user_id:
+                return "User not found"
+
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    UPDATE sessions
+                    SET duration_ms = duration_ms + %s,
+                        updated_at = NOW()
+                    WHERE id = %s AND user_id = %s
+                    """,
+                    (delta_ms, self.__session_id, user_id),
                 )
 
                 if cursor.rowcount != 1:

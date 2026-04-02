@@ -358,6 +358,11 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
   };
 
   const handleImportTextImage = () => {
+    if (!passageText.trim()) {
+      // If no text, default to replace without prompt
+      chooseImageSource("replace");
+      return;
+    }
     Alert.alert("Import from image", "Choose OCR action.", [
       { text: "Replace text", onPress: () => chooseImageSource("replace") },
       { text: "Append text", onPress: () => chooseImageSource("append") },
@@ -655,7 +660,7 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
           onPress={handleStartPractice}
           disabled={isLoading}
         >
-          <Text style={styles.startBtnText}>{isLoading ? "Processing..." : "Start Practice"}</Text>
+          <Text style={styles.startBtnText}>{isLoading ? "Processing..." : "Upload"}</Text>
         </Pressable>
       </ScrollView>
 
@@ -663,7 +668,7 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
       <Modal visible={isLoading} transparent animationType="fade">
         <View style={styles.loadingOverlay}>
           <View style={styles.loadingCard}>
-            <Text style={styles.loadingTitle}>Starting Practice</Text>
+            <Text style={styles.loadingTitle}>Upload</Text>
             <Text style={styles.loadingStage}>
               {jobStatus?.message || "Preparing upload..."}
             </Text>

@@ -46,7 +46,7 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
     password: false,
     confirmPassword: false,
   });
-
+  
   //for the live field validation
   const errors = useMemo(() => {
     return{
@@ -62,6 +62,19 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
   const hasError =
     !!errors.firstName || !!errors.lastName || !!errors.email ||
     !!errors.password || !!errors.confirmPassword || !!emailExistsError;
+
+  //added startedTyping and canSubmit for button disabling when 
+  //the user starts typing but didnt complete the form requirements 
+  const startedTyping =
+    touched.firstName ||
+    touched.lastName ||
+    touched.email ||
+    touched.password ||
+    touched.confirmPassword;
+  
+  const canSubmit =
+    startedTyping &&
+    !hasError;
 
   const FieldError = ({ msg }: { msg: string | null}) =>
     msg ? (
@@ -282,7 +295,7 @@ const handleSignup = async () => {
         />
         <FieldError msg={touched.confirmPassword ? errors.confirmPassword : null} />
 
-        <PrimaryButton title="Sign Up" onPress={handleSignup} />
+        <PrimaryButton title="Sign Up" onPress={handleSignup} disabled={!canSubmit} />
 
         <View style={styles.footerRow}>
           <Text style={styles.footerText}>Already have an account? </Text>
