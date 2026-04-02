@@ -118,7 +118,10 @@ export default function ProgressAnalyticsScreen({ route }: Props) {
       ? `${minutes} min${seconds > 0 ? ` ${seconds} sec` : ""}`
       : `${seconds} sec`;
   return (
-    <SafeAreaView style={dashboardStyles.container} edges={["left", "right", "bottom"]}>
+    <SafeAreaView
+      style={[dashboardStyles.container, { paddingTop: 0 }]}
+      edges={["left", "right", "bottom"]}
+    >
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 24 }}
