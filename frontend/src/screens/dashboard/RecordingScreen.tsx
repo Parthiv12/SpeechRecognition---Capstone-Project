@@ -83,6 +83,8 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
   const [attemptTokens, setAttemptTokens] = useState<AttemptToken[]>([]);
   const [doneEvaluation, setDoneEvaluation] = useState(false);
 
+  let currentTimeout: NodeJS.Timeout | null = null;
+
   const [incWordList, setIncWordList] = useState<IncorrectWord[]>([]);
   const [refAudioList, setRefAudioList] = useState<RefWord[]>([]);
 
@@ -142,26 +144,28 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
   const t = useTheme();
   const styles = useMemo(() => makeStyles(t), [t]);
 
-    const [sound, setSound] = useState<Audio.Sound | null>(null);
-    const [duration, setDuration] = useState(0);
-    const [minutes, setMinutes] = useState(0);
-    const [seconds, setSeconds] = useState<string | null>(null);
-    const [isPlayingUser, setIsPlayingUser] = useState(false);
-    const [isPlayingWord, setIsPlayingWord] = useState(false);
-    const [displaySeconds, setDisplaySeconds] = useState(0);
-    const [displayMinutes, setDisplayMinutes] = useState(0);
-    const [waveFill, setWaveFill] = useState(0);
+  const [sound, setSound] = useState<Audio.Sound | null>(null);
+  const [duration, setDuration] = useState(0);
+  const [minutes, setMinutes] = useState(0);
+  const [seconds, setSeconds] = useState<string | null>(null);
+  const [isPlayingUser, setIsPlayingUser] = useState(false);
+  const [isPlayingWord, setIsPlayingWord] = useState(false);
+  const [displaySeconds, setDisplaySeconds] = useState(0);
+  const [displayMinutes, setDisplayMinutes] = useState(0);
+  const [waveFill, setWaveFill] = useState(0);
 
 
-    const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-    const [userAudioUri, setUserAudioUri] = useState<string | null>(null);
-    const insets = useSafeAreaInsets();
-    const [recording, setRecording] = useState(false);
-    const [isPlaying, setIsPlaying] = useState(false);
-    const [currentWord, setCurrentWord] = useState<number | null>(null);
-    const [progress, setProgress] = useState(0);
-    const [jobStatus, setJobStatus] = useState<any>(null);
-    const [isLoading, setIsLoading] = useState(false);
+  const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const [userAudioUri, setUserAudioUri] = useState<string | null>(null);
+  const insets = useSafeAreaInsets();
+  const [recording, setRecording] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentWord, setCurrentWord] = useState<number | null>(null);
+  const [progress, setProgress] = useState(0);
+  const [jobStatus, setJobStatus] = useState<any>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const refSoundRef = useRef<Audio.Sound | null>(null);
+  
 
 
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -539,28 +543,80 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
   // };
 
   const handlePlayWordAudio = async (word_index: number) => {
-    if (isPlayingWord || !reference_audio_uri) return;
-    setIsPlayingWord(true);
-   
+    if (currentTimeout) {
+      clearTimeout(currentTimeout);
+      currentTimeout = null;
+    }
+
+    setIsPlayingWord(false);
+    if (!reference_audio_uri) {
+      console.log("No ref audio: ", !reference_audio_uri);
+      return;
+    }
+    
+
+    console.log("Handle single word play called: ", word_index);
     const word = refWordMapRef.current[word_index];
-    const offset = word.offset / 10000;
-    const duration = word.duration / 10000;
-    const start = Math.max(offset - 40, 0);
-    const cutoff = Math.max(duration - 10, 50);
-    const word_text = word.word_text;
+    console.log("Duration before div: ", word.duration);
+    console.log("Offset before div: ", word.offset);
+
     const uri = `${API_URL}${reference_audio_uri}`;
     console.log("LOOKUP:", refWordMapRef.current[word_index]);
 
     const { sound } = await Audio.Sound.createAsync({ uri }, {shouldPlay: false});
+    const status = await sound.getStatusAsync();
+    if (!status.isLoaded || !status.durationMillis) {
+      console.log("STATUS ISSUE ");
+      return;
+    }
+    const offset = word.offset / 10000;
+    const duration = word.duration / 10000;
+
+    let startBuff;
+    let cutoff;
+    if (duration < 150) {
+      startBuff = 5;
+      cutoff = 0;
+    } else if (duration < 300) {
+      startBuff = 15;
+      cutoff = 20;
+    } else {
+      startBuff = 40;
+      cutoff = 80;
+    }
+
+    const start = Math.min(
+      Math.max(offset - startBuff, 0),
+      status.durationMillis - 50
+    );
+    const play = Math.min(
+      Math.max(duration + startBuff - cutoff, duration + 0.9),
+      status.durationMillis - start
+    );
+
+    const word_text = word.word_text;
+    console.log("REF WORD: ", offset, " ", duration, " ", word_text);
     
+    setIsPlayingWord(true);
+
+    if (status.isPlaying) {
+      await sound.pauseAsync();
+    }
+    await new Promise(res => setTimeout(res, 50));
+
     await sound.setPositionAsync(start);
     await sound.playAsync();
 
-    setTimeout(async () => {
-      await sound.pauseAsync();
+    currentTimeout = setTimeout(async () => {
+      const status = await sound.getStatusAsync();
+      if (status.isLoaded && status.isPlaying) {
+        await sound.pauseAsync();
+      }
       await sound.unloadAsync();
+      currentTimeout = null;
       setIsPlayingWord(false);
-    }, cutoff);
+      
+    }, play);
   };
 
   const azureEvaluation = async (uri: string) => {
