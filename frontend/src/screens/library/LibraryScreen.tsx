@@ -39,6 +39,7 @@ type LibraryPassageApi = {
   passage_text: string;
   language_code: string;
   source: string;
+  difficulty: "easy" | "challenging";
   audio_url?: string | null;
 };
 
@@ -136,7 +137,6 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
   const isUserUploadedPassage = (source: string) =>
     String(source || "").trim().toLowerCase() === "user";
 
-  const EASY_THRESHOLD = 80;
 
   const basePassages = useMemo(
     () => [
@@ -155,49 +155,23 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
   );
 
   const allPassages: Passage[] = useMemo(() => {
-    const attemptsByTitle = passageAttemptList.reduce<Record<string, number[]>>(
-      (acc, attempt) => {
-        if (!acc[attempt.title]) {
-          acc[attempt.title] = [];
-        }
-        acc[attempt.title].push(attempt.scorePercent);
-        return acc;
-      },
-      {}
-    );
+  return passagesFromApi.map((passage) => {
+    return {
+      id: passage.reference_passage_id,
+      title: passage.title,
+      languageCode: (passage.language_code || "").toUpperCase(),
+      reference_passage_id: passage.reference_passage_id,
+      source: passage.source,
+      excerpt: passage.passage_text,
+      fullText: passage.passage_text,
+      reference_audio_uri: passage.audio_url || "",
+      difficulty: passage.difficulty ?? "challenging",
+      accuracy: undefined,
+    };
+  });
+}, [passagesFromApi]);
 
-    return passagesFromApi.map((passage) => {
-      const scoresForPassage = attemptsByTitle[passage.title] ?? [];
-      const hasAttempts = scoresForPassage.length > 0;
-      
-      let difficulty: "easy" | "challenging";
-      let accuracy: number | undefined;
-      
-      if (hasAttempts) {
-        const performanceScore = 
-          scoresForPassage.reduce((sum, value) => sum + value, 0) / scoresForPassage.length;
-        accuracy = Math.round(performanceScore);
-        difficulty = performanceScore >= EASY_THRESHOLD ? "easy" : "challenging";
-      } else {
-        // Default new passages to "challenging"
-        difficulty = "challenging";
-        accuracy = undefined;
-      }
 
-      return {
-        id: passage.reference_passage_id,
-        title: passage.title,
-        languageCode: (passage.language_code || "").toUpperCase(),
-        reference_passage_id: passage.reference_passage_id,
-        source: passage.source,
-        excerpt: passage.passage_text,
-        fullText: passage.passage_text,
-        reference_audio_uri: passage.audio_url || "",
-        difficulty,
-        accuracy,
-      };
-    });
-  }, [avgScorePercent, passageAttemptList, passagesFromApi]);
 
   const filteredPassages = useMemo(() => {
     let list = allPassages;

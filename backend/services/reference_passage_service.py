@@ -108,6 +108,7 @@ class GetLibraryPassagesService:
                         rp.passage_text,
                         rp.language,
                         rp.source,
+                        rp.difficulty,
                         ra.audio_url
                     FROM sessions s
                     JOIN reference_passages rp
@@ -141,7 +142,8 @@ class GetLibraryPassagesService:
                             "passage_text": row[2],
                             "language_code": row[3],
                             "source": row[4],
-                            "audio_url": row[5],
+                            "difficulty": row[5],
+                            "audio_url": row[6],
                         }
                         for row in rows
                     ]
@@ -330,14 +332,15 @@ class UploadCustomPassageService:
                     
             #now the db stores the processed reference audio
             with conn.cursor() as cursor:
+                difficulty = "challenging" if len(passage_text) >= 100 else "easy"
                 cursor.execute(
                     """
                     INSERT INTO reference_passages
-                    (title, passage_text, language, owner_user_id, source)
-                    VALUES (%s, %s, %s, %s, 'user')
+                    (title, passage_text, language, owner_user_id, source, difficulty)
+                    VALUES (%s, %s, %s, %s, 'user', %s)
                     RETURNING id;
                     """,
-                    (title, passage_text, language_code, user_id),
+                    (title, passage_text, language_code, user_id, difficulty),
                 )
                 passage_id = cursor.fetchone()[0]
 
@@ -772,14 +775,15 @@ class UploadCustomPassageJobService:
             )
 
             with conn.cursor() as cursor:
+                difficulty = "challenging" if len(passage_text) >= 100 else "easy"
                 cursor.execute(
                     """
                     INSERT INTO reference_passages
-                    (title, passage_text, language, owner_user_id, source)
-                    VALUES (%s, %s, %s, %s, 'user')
+                    (title, passage_text, language, owner_user_id, source, difficulty)
+                    VALUES (%s, %s, %s, %s, 'user', %s)
                     RETURNING id;
                     """,
-                    (title, passage_text, language_code, user_id),
+                    (title, passage_text, language_code, user_id, difficulty),
                 )
                 passage_id = cursor.fetchone()[0]
 
