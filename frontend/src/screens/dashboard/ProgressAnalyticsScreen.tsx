@@ -367,6 +367,17 @@ function MiniLanguageStat({
   );
 }
 
+function getLanguageName(code: string) {
+  switch (code) {
+    case "EN":
+      return "English";
+    case "ES":
+      return "Spanish";
+    default:
+      return code; //fall back
+  }
+}
+
 // Added by Angelo: build analytics grouped by language
 function buildLanguageStats(sessions: PracticeSession[]) {
   const languageMap = new Map<string, LanguageStats>();
@@ -457,7 +468,7 @@ function buildLanguageStats(sessions: PracticeSession[]) {
           : `${seconds} sec`;
 
       return {
-        language: entry.language,
+        language: getLanguageName(entry.language),
         totalPassages: entry.totalPassages,
         avgScore:
           entry.totalPassages > 0
