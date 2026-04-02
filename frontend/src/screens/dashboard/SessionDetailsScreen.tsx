@@ -548,18 +548,18 @@ function PassageCard({
             />
           </View>
 
-          {/* User Audio Playback Dropdown */}
-          <AttemptAudioPlayer
-             url={passage.userAudioUrl}
-             title="User Audio"
-             styles={styles}
-             t={t}
-          />
-
           {/* Reference Audio Playback Dropdown */}
           <AttemptAudioPlayer
              url={passage.referenceAudioUrl}
              title="Reference Audio"
+             styles={styles}
+             t={t}
+          />
+
+          {/* Your Audio Playback Dropdown */}
+          <AttemptAudioPlayer
+             url={passage.userAudioUrl}
+             title="Your Audio"
              styles={styles}
              t={t}
           />
@@ -599,6 +599,29 @@ function AttemptAudioPlayer({ url, title, styles, t }: { url?: string; title: st
   const [displayMinutes, setDisplayMinutes] = React.useState(0);
   const [durationSecs, setDurationSecs] = React.useState(0);
   const [durationMins, setDurationMins] = React.useState(0);
+  const [durationLoaded, setDurationLoaded] = React.useState(false);
+
+  // Load audio duration on mount
+  React.useEffect(() => {
+    const loadDuration = async () => {
+      if (!url) return;
+      try {
+        const finalUri = url.startsWith("http") ? url : `${API_URL}${url}`;
+        const { sound } = await import("expo-av").then((mod) => mod.Audio.Sound.createAsync({ uri: finalUri }));
+        const status = await sound.getStatusAsync();
+        if (status.isLoaded && status.durationMillis) {
+          const durSecs = Math.floor(status.durationMillis / 1000);
+          setDurationMins(Math.floor(durSecs / 60));
+          setDurationSecs(durSecs % 60);
+          setDurationLoaded(true);
+        }
+        await sound.unloadAsync();
+      } catch (e) {
+        console.log(`Error loading duration for ${title}:`, e);
+      }
+    };
+    loadDuration();
+  }, [url, title]);
 
   const handlePlayAudio = async () => {
     if (!url) return;
