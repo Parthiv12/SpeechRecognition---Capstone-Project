@@ -158,27 +158,47 @@ class AzureScoringService:
             for idx, word in enumerate(reference_tokens)
         ]
 
-        index_queue = {}
-        for idx, word in enumerate(reference_tokens):
-            norm = self.__normalize_word_text(word)
-            index_queue.setdefault(norm, []).append(idx)
+        timing_queue = [
+            self.__normalize_word_text(item.get("word"))
+            for item in self.timing_deviation_lst
+            if isinstance(item, dict) and self.__normalize_word_text(item.get("word"))
+        ]
+        mispronounced_queue = [
+            self.__normalize_word_text(item.get("expected"))
+            for item in self.mispronunciation_lst
+            if isinstance(item, dict) and self.__normalize_word_text(item.get("expected"))
+        ]
+        skipped_queue = [
+            self.__normalize_word_text(word)
+            for word in self.skipped_lst
+            if self.__normalize_word_text(word)
+        ]
 
-        def mark_words(words, status, key="word"):
-            for item in words:
-                raw_word = item.get(key) if isinstance(item, dict) else item
-                norm = self.__normalize_word_text(raw_word)
-                if not norm:
-                    continue
-                queue = index_queue.get(norm, [])
-                if not queue:
-                    continue
-                word_index = queue.pop(0)
-                word_results[word_index]["status"] = status
+        ref_index = 0
+        for item in self.user_audio_json:
+            error_type = item.get("error_type")
 
-        # skipped > mispronounced > timing > correct
-        mark_words(self.timing_deviation_lst, "timing")
-        mark_words(self.mispronunciation_lst, "mispronounced", key="expected")
-        mark_words(self.skipped_lst, "skipped")
+            if error_type == "Insertion":
+                continue
+            if ref_index >= len(word_results):
+                break
+
+            current_norm = self.__normalize_word_text(word_results[ref_index]["word_text"])
+            status = "correct"
+
+            if error_type == "Omission" and not item.get("phonemes"):
+                status = "skipped"
+                if skipped_queue and skipped_queue[0] == current_norm:
+                    skipped_queue.pop(0)
+            elif mispronounced_queue and mispronounced_queue[0] == current_norm:
+                status = "mispronounced"
+                mispronounced_queue.pop(0)
+            elif timing_queue and timing_queue[0] == current_norm:
+                status = "timing"
+                timing_queue.pop(0)
+
+            word_results[ref_index]["status"] = status
+            ref_index += 1
 
         total_words = len(word_results)
         correct_words = sum(1 for item in word_results if item["status"] == "correct")
