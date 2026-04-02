@@ -44,6 +44,7 @@ export default function NewSessionSetupScreen({ navigation }: Props) {
   const [languageCode, setLanguageCode] = useState<string>("EN");
   const [langOpen, setLangOpen] = useState(false);
   const [saving, setSaving] = useState(false); //prevent double submit of new session
+  const [showLangInfo, setShowLangInfo] = useState(false); //for i icon
 
   const selectedLangLabel =
     LANG_OPTIONS.find((l) => l.code === languageCode)?.label ?? languageCode;
@@ -157,7 +158,18 @@ export default function NewSessionSetupScreen({ navigation }: Props) {
             maxLength={40}
           />
 
-          <Text style={[styles.label, { marginTop: 16 }]}>Language</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", marginTop: 16 }}>
+            <Text style={styles.label}>Language</Text>
+
+            <Pressable onPress={() => setShowLangInfo((v) => !v)} hitSlop={10}>
+              <MaterialIcons
+                name="info-outline"
+                size={16}
+                color={t.colors.textMuted}
+                style={{ marginLeft: 6, marginTop: -5 }}
+              />
+            </Pressable>
+          </View>
 
           <Pressable
             style={({ pressed }) => [styles.selectRow, pressed && { opacity: 0.85 }]}
@@ -169,10 +181,25 @@ export default function NewSessionSetupScreen({ navigation }: Props) {
               <MaterialIcons name="keyboard-arrow-down" size={22} color={t.colors.textMuted} />
             </View>
           </Pressable>
-
-          <Text style={styles.helperText}>
-            Available passages in the library will match the language of your new session.
-          </Text>
+          {showLangInfo && (
+            <Pressable
+              onPress={() => setShowLangInfo(false)}
+              style={{
+                backgroundColor: t.colors.surface2,
+                borderWidth: 1,
+                borderColor: t.colors.border,
+                borderRadius: 10,
+                padding: 10,
+                marginTop: 8,
+                borderLeftWidth: 3,
+                borderLeftColor: t.colors.textMuted,
+              }}
+            >
+              <Text style={{ fontSize: 12, color: t.colors.text, lineHeight: 18 }}>
+                Available passages in the library will match the language of your new session.
+              </Text>
+            </Pressable>
+          )}
         </View>
       </View>
 
