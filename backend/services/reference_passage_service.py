@@ -332,15 +332,15 @@ class UploadCustomPassageService:
                     
             #now the db stores the processed reference audio
             with conn.cursor() as cursor:
-                difficulty = "challenging" if len(passage_text) >= 100 else "easy"
+                #difficulty = "challenging" if len(passage_text) >= 100 else "easy" taking away default difficulty 
                 cursor.execute(
                     """
                     INSERT INTO reference_passages
-                    (title, passage_text, language, owner_user_id, source, difficulty)
-                    VALUES (%s, %s, %s, %s, 'user', %s)
+                    (title, passage_text, language, owner_user_id, source)
+                    VALUES (%s, %s, %s, %s, 'user')
                     RETURNING id;
                     """,
-                    (title, passage_text, language_code, user_id, difficulty),
+                    (title, passage_text, language_code, user_id),
                 )
                 passage_id = cursor.fetchone()[0]
 
@@ -775,15 +775,15 @@ class UploadCustomPassageJobService:
             )
 
             with conn.cursor() as cursor:
-                difficulty = "challenging" if len(passage_text) >= 100 else "easy"
+                #difficulty = "challenging" if len(passage_text) >= 100 else "easy"
                 cursor.execute(
                     """
                     INSERT INTO reference_passages
-                    (title, passage_text, language, owner_user_id, source, difficulty)
-                    VALUES (%s, %s, %s, %s, 'user', %s)
+                    (title, passage_text, language, owner_user_id, source)
+                    VALUES (%s, %s, %s, %s, 'user')
                     RETURNING id;
                     """,
-                    (title, passage_text, language_code, user_id, difficulty),
+                    (title, passage_text, language_code, user_id),
                 )
                 passage_id = cursor.fetchone()[0]
 
