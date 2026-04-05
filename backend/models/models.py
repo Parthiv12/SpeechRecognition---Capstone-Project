@@ -66,7 +66,7 @@ class LibraryPassage(BaseModel):
     passage_text: str
     language_code: str
     source: str
-    difficulty: str
+    difficulty: Optional[str] = None
     audio_url: Optional[str] = None
 
 class LibraryPassagesResponse(BaseModel):

@@ -24,7 +24,7 @@ type Passage = {
   languageCode: string;
   reference_passage_id: number;
   source: string;
-  difficulty: "easy" | "challenging";
+  difficulty?: "easy" | "challenging" | null;
   excerpt: string;
   reference_audio_uri?: string;
   fullText?: string;
@@ -39,7 +39,7 @@ type LibraryPassageApi = {
   passage_text: string;
   language_code: string;
   source: string;
-  difficulty: "easy" | "challenging";
+  difficulty?: "easy" | "challenging" | null;
   audio_url?: string | null;
 };
 
@@ -165,7 +165,7 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
       excerpt: passage.passage_text,
       fullText: passage.passage_text,
       reference_audio_uri: passage.audio_url || "",
-      difficulty: passage.difficulty ?? "challenging",
+      difficulty: passage.difficulty ?? null,
       accuracy: undefined,
     };
   });
@@ -205,9 +205,11 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
     >
       <View style={styles.passageHeader}>
         <Text style={styles.passageTitle}>{item.title}</Text>
-        <Text style={[styles.difficulty, styles[difficultyStyleMap[item.difficulty]]]}>
-          {item.difficulty.charAt(0).toUpperCase() + item.difficulty.slice(1)}
-        </Text>
+        {item.difficulty ? (
+          <Text style={[styles.difficulty, styles[difficultyStyleMap[item.difficulty]]]}>
+            {item.difficulty.charAt(0).toUpperCase() + item.difficulty.slice(1)}
+          </Text>
+        ) : null}
       </View>
 
       <Text style={styles.passageExcerpt} numberOfLines={2}>
