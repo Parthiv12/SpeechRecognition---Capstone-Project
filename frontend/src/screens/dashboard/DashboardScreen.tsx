@@ -313,6 +313,7 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
 
   return (
     <View style={dashboardStyles.container}>
+      <View style={styles.topSection}>
       <View style={styles.headerRow}>
         <Text style={styles.headerTitle}>
           {firstName ? `Hello, ${firstName}!` : "Welcome!"}
@@ -328,14 +329,14 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
           <Ionicons
             name="settings-outline"
             size={28}
-            color={t.colors.primary}
+            color="#fff"
           />
         </Pressable>
       </View>
-      <Text style={dashboardStyles.subtitle}>Track your progress and practice</Text>
+      <Text style={styles.headerSubtitle}>Track your progress and practice</Text>
 
       {/* Top stat cards row and pressable for the progress analytics*/}
-      <View style={[dashboardStyles.row, { marginTop: 18 }]}>
+      <View style={[dashboardStyles.row, { marginTop: 18, marginBottom: -28}]}>
         <Pressable
           onPress={() =>
             navigation.navigate("ProgressAnalytics", {
@@ -348,27 +349,28 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
             pressed && { opacity: 0.92 },
           ]}
         >
-          <Ionicons name="analytics-outline" size={18} color={t.colors.textMuted} style={styles.statIcon} />
+          <Ionicons name="analytics-outline" size={18} color="#fff" style={styles.statIcon} />
           <Text style={styles.statValue}>{stats.avg}%</Text>
           <Text style={styles.statLabel}>Avg Score</Text>
         </Pressable>
 
         <View style={[dashboardStyles.card, styles.statCard]}>
-          <Ionicons name="calendar-outline" size={18} color={t.colors.textMuted} style={styles.statIcon} />
+          <Ionicons name="calendar-outline" size={18} color="#fff" style={styles.statIcon} />
           <Text style={styles.statValue}>{stats.count}</Text>
           <Text style={styles.statLabel}>Sessions</Text>
         </View>
 
         <View style={[dashboardStyles.card, styles.statCard]}>
-          <Ionicons name="trophy-outline" size={18} color={t.colors.textMuted} style={styles.statIcon} />
+          <Ionicons name="trophy-outline" size={18} color="#fff" style={styles.statIcon} />
           <Text style={styles.statValue}>{stats.best}%</Text>
           <Text style={styles.statLabel}>Best</Text>
         </View>
+      </View> 
       </View>
 
       {/* Start new session button */}
       <Pressable
-        style={styles.startBtn}
+        style={[styles.startBtn, { marginTop: 18 }]}
         onPress={() => navigation.navigate("NewSessionSetup")}
       >
         <Text style={styles.startBtnText}>+  Start New Session</Text>
@@ -468,7 +470,23 @@ function scoreColor(score: number, t: any) {
 
 function makeStyles(t: any) {
   return StyleSheet.create({
-    headerTitle: { fontSize: 28, fontWeight: "800", color: t.colors.text },
+    topSection: {
+      backgroundColor: t.colors.primary,
+      paddingTop: 20,
+      paddingHorizontal: 16,
+      paddingBottom: 56,
+      borderBottomLeftRadius: 24,
+      borderBottomRightRadius: 24,
+    }, 
+
+    headerSubtitle: {
+      marginTop: 2,
+      fontSize: 13,
+      fontWeight: "500",
+      color: "rgba(255,255,255,0.85)",
+    },
+
+    headerTitle: { fontSize: 24, fontWeight: "800", color: "#fff"},
 
     headerRow: {
       flexDirection: "row",
