@@ -1,5 +1,5 @@
-import React, { useMemo } from "react";
-import { View, Text, StyleSheet, ScrollView } from "react-native";
+import React, { useMemo, useState } from "react";
+import { View, Text, StyleSheet, ScrollView, Pressable } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AuthStackParams, PracticeSession } from "../../navigation/types";
@@ -23,6 +23,7 @@ export default function ProgressAnalyticsScreen({ route }: Props) {
   const t = useTheme();
   const dashboardStyles = useMemo(() => makeDashboardStyles(t), [t]);
   const styles = useMemo(() => makeStyles(t), [t]);
+  const [trophyLanguageIndex, setTrophyLanguageIndex] = useState(0);
 
   // Added by Angelo: receive full session data so analytics can be more detailed
   const sessions = route.params?.sessions ?? [];
@@ -35,6 +36,7 @@ export default function ProgressAnalyticsScreen({ route }: Props) {
   // Added by Angelo: overall stats
   const overallStats = useMemo(() => {
     const totalSessions = sessions.length;
+    const builtLanguageStats = buildLanguageStats(sessions);
 
     const totalPracticeMinutes = sessions.reduce(
       (sum, session) => sum + (session.durationMin ?? 0),
@@ -46,33 +48,36 @@ export default function ProgressAnalyticsScreen({ route }: Props) {
         ? allPassages.length
         : sessions.reduce((sum, session) => sum + (session.passagesCount ?? 0), 0);
 
-    const overallAvgScore =
-      allPassages.length > 0
-        ? Math.round(
-            allPassages.reduce((sum, passage) => sum + (passage.scorePercent ?? 0), 0) /
-              allPassages.length
-          )
-        : totalSessions > 0
-        ? Math.round(
-            sessions.reduce((sum, session) => sum + (session.avgScorePercent ?? 0), 0) /
-              totalSessions
-          )
-        : 0;
+    const issueTotals = {
+      mispronounced: allPassages.reduce(
+        (sum, passage) => sum + (passage.mispronounced ?? 0),
+        0
+      ),
+      skipped: allPassages.reduce((sum, passage) => sum + (passage.skipped ?? 0), 0),
+      timing: allPassages.reduce((sum, passage) => sum + (passage.timing ?? 0), 0),
+      added: allPassages.reduce((sum, passage) => sum + (passage.added ?? 0), 0),
+    };
+    const topIssueEntry = Object.entries(issueTotals).sort((a, b) => b[1] - a[1])[0];
+    const topIssue =
+      topIssueEntry && topIssueEntry[1] > 0
+        ? {
+            label: formatIssueLabel(topIssueEntry[0]),
+            count: topIssueEntry[1],
+          }
+        : null;
 
-    const bestScore =
-      allPassages.length > 0
-        ? Math.max(...allPassages.map((passage) => passage.scorePercent ?? 0))
-        : totalSessions > 0
-        ? Math.max(...sessions.map((session) => session.avgScorePercent ?? 0))
-        : 0;
+    const strongestLanguage =
+      [...builtLanguageStats].sort((a, b) => b.avgScore - a.avgScore)[0] ?? null;
+    const mostPracticedLanguage =
+      [...builtLanguageStats].sort((a, b) => b.totalPassages - a.totalPassages)[0] ?? null;
 
     return {
       totalSessions,
       totalPracticeMinutes,
       totalPassages,
-      overallAvgScore,
-      bestScore,
-      languageCount: buildLanguageStats(sessions).length,
+      topIssue,
+      strongestLanguage,
+      mostPracticedLanguage,
     };
   }, [sessions, allPassages]);
 
@@ -100,6 +105,18 @@ export default function ProgressAnalyticsScreen({ route }: Props) {
   const languageStats = useMemo(() => {
     return buildLanguageStats(sessions);
   }, [sessions]);
+
+  const trophyLanguages = useMemo(() => {
+    return [...languageStats].sort((a, b) => a.language.localeCompare(b.language));
+  }, [languageStats]);
+
+  const activeTrophyLanguage =
+    trophyLanguages.length > 0
+      ? trophyLanguages[trophyLanguageIndex % trophyLanguages.length]
+      : null;
+  const activeTrophyTier = activeTrophyLanguage
+    ? getTrophyTier(activeTrophyLanguage.avgScore)
+    : null;
 
   // Added by Angelo: recent sessions quick view
   const recentSessions = useMemo(() => {
@@ -132,10 +149,72 @@ export default function ProgressAnalyticsScreen({ route }: Props) {
           <AnalyticsCard
             styles={styles}
             t={t}
-            icon="analytics-outline"
-            label="Overall Avg Score"
-            value={`${overallStats.overallAvgScore}%`}
+            icon="albums-outline"
+            label="Most Practiced"
+            value={overallStats.mostPracticedLanguage?.language ?? "--"}
+            sublabel={
+              overallStats.mostPracticedLanguage
+                ? `${overallStats.mostPracticedLanguage.totalPassages} passages`
+                : "No language data yet"
+            }
             bubbleStyle={styles.iconBubbleSuccess}
+            iconColor={t.colors.success}
+          />
+
+          <AnalyticsCard
+            styles={styles}
+            t={t}
+            icon="trophy-outline"
+            label={activeTrophyLanguage ? `${activeTrophyLanguage.language} Trophy` : "Trophy"}
+            value={activeTrophyTier?.label ?? "--"}
+            sublabel={
+              activeTrophyLanguage
+                ? `${activeTrophyLanguage.avgScore}% average`
+                : "No language data yet"
+            }
+            bubbleStyle={
+              activeTrophyTier
+                ? trophyBubbleStyleForTier(activeTrophyTier.tier, styles)
+                : styles.iconBubblePrimary
+            }
+            iconColor={activeTrophyTier ? activeTrophyTier.color : t.colors.primary}
+            valueStyle={activeTrophyTier ? { color: activeTrophyTier.color } : undefined}
+            onPress={
+              trophyLanguages.length > 1
+                ? () =>
+                    setTrophyLanguageIndex(
+                      (currentIndex) => (currentIndex + 1) % trophyLanguages.length
+                    )
+                : undefined
+            }
+          />
+
+          <AnalyticsCard
+            styles={styles}
+            t={t}
+            icon="alert-circle-outline"
+            label="Top Issue"
+            value={overallStats.topIssue?.label ?? "None"}
+            sublabel={
+              overallStats.topIssue
+                ? `${overallStats.topIssue.count} flagged words`
+                : "No reoccurring issue yet"
+            }
+            bubbleStyle={styles.iconBubbleWarning}
+            iconColor={t.colors.warning}
+          />
+
+          <AnalyticsCard
+            styles={styles}
+            t={t}
+            icon="time-outline"
+            label="Practice Time"
+            value={formattedDuration}
+            sublabel={
+              "Keep practicing!"
+            }
+            bubbleStyle={styles.iconBubbleMuted}
+            iconColor={t.colors.textMuted}
           />
 
           <AnalyticsCard
@@ -144,48 +223,28 @@ export default function ProgressAnalyticsScreen({ route }: Props) {
             icon="book-outline"
             label="Total Passages"
             value={String(overallStats.totalPassages)}
-            bubbleStyle={styles.iconBubblePrimary}
-          />
-
-          <AnalyticsCard
-            styles={styles}
-            t={t}
-            icon="calendar-outline"
-            label="Total Sessions"
-            value={String(overallStats.totalSessions)}
-            bubbleStyle={styles.iconBubblePrimary}
-          />
-
-          <AnalyticsCard
-            styles={styles}
-            t={t}
-            icon="trophy-outline"
-            label="Best Score"
-            value={`${overallStats.bestScore}%`}
-            bubbleStyle={styles.iconBubbleWarning}
-          />
-
-          <AnalyticsCard
-            styles={styles}
-            t={t}
-            icon="time-outline"
-            label="Practice Time"
-            //value={`${overallStats.totalPracticeMinutes} min`} old decimal display
-            value={formattedDuration}
-            bubbleStyle={styles.iconBubbleMuted}
+            sublabel={`${overallStats.totalSessions} total sessions`}
+            bubbleStyle={styles.iconBubbleInfo}
+            iconColor={t.colors.primary}
           />
 
           <AnalyticsCard
             styles={styles}
             t={t}
             icon="language-outline"
-            label="Languages Practiced"
-            value={String(overallStats.languageCount)}
-            bubbleStyle={styles.iconBubblePrimary}
+            label="Best Language"
+            value={overallStats.strongestLanguage?.language ?? "--"}
+            sublabel={
+              overallStats.strongestLanguage
+                ? `${overallStats.strongestLanguage.avgScore}% average`
+                : "No language data yet"
+            }
+            bubbleStyle={styles.iconBubblePurple}
+            iconColor="#7C3AED"
           />
         </View>
 
-        <Text style={dashboardStyles.sectionTitle}>Score Breakdown</Text>
+        <Text style={dashboardStyles.sectionTitle}>Passage Score Breakdown</Text>
 
         <View style={[dashboardStyles.card, styles.breakdownCard]}>
           <BreakdownPill
@@ -227,7 +286,7 @@ export default function ProgressAnalyticsScreen({ route }: Props) {
             <View key={lang.language} style={[dashboardStyles.card, styles.languageCard]}>
               <View style={styles.languageHeaderRow}>
                 <Text style={styles.languageTitle}>{lang.language}</Text>
-                <Text style={styles.languageAvg}>{lang.avgScore}% avg</Text>
+                <Text style={styles.languageAvg}>{lang.avgScore}% average</Text>
               </View>
 
               <View style={styles.languageStatRow}>
@@ -249,7 +308,6 @@ export default function ProgressAnalyticsScreen({ route }: Props) {
                 <MiniLanguageStat
                   styles={styles}
                   label="Time"
-                  //value={String(lang.totalDurationMin)}
                   value={lang.totalDurationMin} //sarah
                 />
               </View>
@@ -288,7 +346,7 @@ export default function ProgressAnalyticsScreen({ route }: Props) {
                 <Text style={[styles.recentScore, scoreColor(session.avgScorePercent, t)]}>
                   {session.avgScorePercent}%
                 </Text>
-                <Text style={styles.recentScoreLabel}>Avg</Text>
+                <Text style={styles.recentScoreLabel}>average</Text>
               </View>
             </View>
           ))
@@ -304,27 +362,89 @@ function AnalyticsCard({
   icon,
   label,
   value,
+  sublabel,
   bubbleStyle,
+  iconColor,
+  valueStyle,
+  onPress,
 }: {
   styles: ReturnType<typeof makeStyles>;
   t: Theme;
   icon: React.ComponentProps<typeof Ionicons>["name"];
   label: string;
   value: string;
+  sublabel?: string;
   bubbleStyle: object;
+  iconColor?: string;
+  valueStyle?: object;
+  onPress?: () => void;
 }) {
-  return (
-    <View style={styles.statCard}>
+  const content = (
+    <>
       <View style={[styles.iconBubble, bubbleStyle]}>
-        <Ionicons name={icon} size={18} color={t.colors.textMuted} />
+        <Ionicons name={icon} size={18} color={iconColor ?? t.colors.textMuted} />
       </View>
 
       <View style={{ flex: 1 }}>
-        <Text style={styles.value}>{value}</Text>
+        <Text
+          style={[styles.value, valueStyle]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.7}
+        >
+          {value}
+        </Text>
         <Text style={styles.label}>{label}</Text>
+        {sublabel ? <Text style={styles.sublabel}>{sublabel}</Text> : null}
       </View>
-    </View>
+    </>
   );
+
+  if (onPress) {
+    return (
+      <Pressable
+        onPress={onPress}
+        style={({ pressed }) => [styles.statCard, pressed && styles.statCardPressed]}
+      >
+        {content}
+      </Pressable>
+    );
+  }
+
+  return <View style={styles.statCard}>{content}</View>;
+}
+
+function getTrophyTier(score: number) {
+  if (score >= 90) {
+    return {
+      tier: "gold" as const,
+      label: "Gold",
+      color: "#B7791F",
+    };
+  }
+
+  if (score >= 75) {
+    return {
+      tier: "silver" as const,
+      label: "Silver",
+      color: "#64748B",
+    };
+  }
+
+  return {
+    tier: "bronze" as const,
+    label: "Bronze",
+    color: "#9A5B2E",
+  };
+}
+
+function trophyBubbleStyleForTier(
+  tier: "gold" | "silver" | "bronze",
+  styles: ReturnType<typeof makeStyles>
+) {
+  if (tier === "gold") return styles.iconBubbleGold;
+  if (tier === "silver") return styles.iconBubbleSilver;
+  return styles.iconBubbleBronze;
 }
 
 function BreakdownPill({
@@ -381,6 +501,21 @@ function getLanguageName(code: string) {
   }
 }
 
+function formatIssueLabel(issueKey: string) {
+  switch (issueKey) {
+    case "mispronounced":
+      return "Pronunciation";
+    case "skipped":
+      return "Skipped Words";
+    case "timing":
+      return "Timing";
+    case "added":
+      return "Extra Words";
+    default:
+      return issueKey;
+  }
+}
+
 // Added by Angelo: build analytics grouped by language
 function buildLanguageStats(sessions: PracticeSession[]) {
   const languageMap = new Map<string, LanguageStats>();
@@ -394,6 +529,8 @@ function buildLanguageStats(sessions: PracticeSession[]) {
     if (passages.length > 0) {
       passages.forEach((passage) => {
         const lang = passage.languageTag || fallbackLanguage;
+
+        if (lang === "__ARCHIVED__") return;
 
         if (!languageMap.has(lang)) {
           languageMap.set(lang, {
@@ -418,6 +555,8 @@ function buildLanguageStats(sessions: PracticeSession[]) {
         }
       });
     } else {
+      if (fallbackLanguage === "__ARCHIVED__") return;
+
       if (!languageMap.has(fallbackLanguage)) {
         languageMap.set(fallbackLanguage, {
           language: fallbackLanguage,
@@ -442,21 +581,6 @@ function buildLanguageStats(sessions: PracticeSession[]) {
       }
     }
   });
-
-//  return Array.from(languageMap.values())   commented out in case we aren't happy with the changes
-//    .map((entry) => ({
-//      language: entry.language,
-//      totalPassages: entry.totalPassages,
-//      avgScore:
-//        entry.totalPassages > 0
-//          ? Math.round(entry.totalScore / entry.totalPassages)
-//          : 0,
-//      bestScore: entry.bestScore,
-//      totalDurationMin: entry.totalDurationMin,
-//      sessionCount: entry.sessionIds.size,
-//    }))
-//    .sort((a, b) => b.totalPassages - a.totalPassages);
-//}
 
   return Array.from(languageMap.values())
     .map((entry) => {
@@ -488,8 +612,8 @@ function buildLanguageStats(sessions: PracticeSession[]) {
 
 function scoreColor(score: number, t: Theme) {
   if (score >= 90) return { color: t.colors.success };
-  if (score >= 75) return { color: t.colors.primary };
-  return { color: t.colors.warning };
+  if (score >= 75) return { color: t.colors.warning };
+  return { color: t.colors.danger };
 }
 
 function makeStyles(t: Theme) {
@@ -507,9 +631,13 @@ function makeStyles(t: Theme) {
       borderWidth: 1,
       borderColor: t.colors.border,
       padding: 10,
+      minHeight: 96,
       flexDirection: "row",
       alignItems: "center",
       gap: 10,
+    },
+    statCardPressed: {
+      opacity: 0.9,
     },
 
     iconBubble: {
@@ -525,21 +653,43 @@ function makeStyles(t: Theme) {
     iconBubblePrimary: {
       backgroundColor: t.colors.primarySoft,
     },
+    iconBubbleInfo: {
+      backgroundColor: "rgba(30,102,245,0.14)",
+    },
     iconBubbleWarning: {
       backgroundColor: "rgba(176,137,0,0.14)",
+    },
+    iconBubbleGold: {
+      backgroundColor: "rgba(245,158,11,0.22)",
+    },
+    iconBubbleSilver: {
+      backgroundColor: "rgba(148,163,184,0.22)",
+    },
+    iconBubbleBronze: {
+      backgroundColor: "rgba(180,83,9,0.18)",
+    },
+    iconBubblePurple: {
+      backgroundColor: "rgba(124,58,237,0.14)",
     },
     iconBubbleMuted: {
       backgroundColor: t.colors.surface2,
     },
 
     value: {
-      fontSize: 22,
+      fontSize: 20,
       fontWeight: "900",
       color: t.colors.text,
+      flexShrink: 1,
     },
     label: {
       marginTop: 2,
       fontSize: 12,
+      fontWeight: "600",
+      color: t.colors.textMuted,
+    },
+    sublabel: {
+      marginTop: 4,
+      fontSize: 11,
       fontWeight: "600",
       color: t.colors.textMuted,
     },
