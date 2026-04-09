@@ -5,7 +5,8 @@ from backend.services.auth_service import *
 oauth2 = OAuth2PasswordBearer(tokenUrl='auth/login')
 
 
-#Will be moved later, but this function calls current user to be able to display their information.
+# Calls current user information to be able to display their information.
+# Ariq
 def get_current_user(token: str = Depends(oauth2)):
     services = CurrentUserService(token)
     user = services.get_current_user()

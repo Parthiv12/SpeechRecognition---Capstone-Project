@@ -217,6 +217,9 @@ class AzureService:
                 os.remove(tmp_abs_path)
         
 
+    #Azure audio assessment
+    #Ariq
+    #Edited by Angelo
     async def __pronunciation_assessment_continuous_from_file(self):
         """Performs continuous pronunciation assessment asynchronously with input from an audio file.
             See more information at https://aka.ms/csspeech/pa"""
