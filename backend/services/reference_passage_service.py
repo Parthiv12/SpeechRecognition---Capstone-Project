@@ -27,7 +27,22 @@ RUN_MFA_ON_UPLOAD = False
 RUN_GOP_ON_UPLOAD = False
 
 
-def _ensure_deleted_at_column(conn):
+def get_user_id_from_token(token: str) -> int:
+    try:
+        payload = jwt.decode(
+            token,
+            os.environ["SECRET_KEY"],
+            algorithms=[os.environ["ALGORITHM"]],
+        )
+        user_id = payload.get("sub")
+        if user_id is None:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+        return int(user_id)
+    except Exception:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+
+
+def ensure_deleted_at_column(conn):
     try:
         with conn.cursor() as cursor:
             cursor.execute(
@@ -47,6 +62,31 @@ def _ensure_deleted_at_column(conn):
         conn.rollback()
         print("Ensure deleted_at column Error:", repr(e))
 
+
+def _normalize_title(title: str) -> str:
+    return (title or "").strip().lower()
+
+
+def _custom_passage_title_exists(conn, user_id: int, title: str) -> bool:
+    normalized_title = _normalize_title(title)
+    if not normalized_title:
+        return False
+
+    with conn.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT 1
+            FROM reference_passages
+            WHERE owner_user_id = %s
+              AND source = 'user'
+              AND deleted_at IS NULL
+              AND LOWER(TRIM(title)) = %s
+            LIMIT 1
+            """,
+            (user_id, normalized_title),
+        )
+        return cursor.fetchone() is not None
+
 class GetLibraryPassagesService:
     def __init__(self, token: str, session_id: int):
         self.__token = token
@@ -56,25 +96,14 @@ class GetLibraryPassagesService:
         return self.__get_library_passages()
 
     def __get_user_id_from_token(self) -> int:
-        try:
-            payload = jwt.decode(
-                self.__token,
-                os.environ["SECRET_KEY"],
-                algorithms=[os.environ["ALGORITHM"]],
-            )
-            user_id = payload.get("sub")
-            if user_id is None:
-                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
-            return int(user_id)
-        except Exception:
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+        return get_user_id_from_token(self.__token)
 
     def __get_library_passages(self):
         user_id = self.__get_user_id_from_token()
         conn = get_conn()
 
         try:
-            _ensure_deleted_at_column(conn)
+            ensure_deleted_at_column(conn)
             with conn.cursor() as cursor:
                 cursor.execute(
                     """
@@ -169,18 +198,7 @@ class DeleteCustomPassageService:
         return self.__delete_custom_passage()
 
     def __get_user_id_from_token(self) -> int:
-        try:
-            payload = jwt.decode(
-                self.__token,
-                os.environ["SECRET_KEY"],
-                algorithms=[os.environ["ALGORITHM"]],
-            )
-            user_id = payload.get("sub")
-            if user_id is None:
-                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
-            return int(user_id)
-        except Exception:
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+        return get_user_id_from_token(self.__token)
 
     def __delete_custom_passage(self):
         user_id = self.__get_user_id_from_token()
@@ -314,6 +332,12 @@ class UploadCustomPassageService:
                 language_code = (row[0] or "").strip().upper()
                 if not language_code:
                     raise HTTPException(status_code=400, detail="Session language is missing")
+
+                if _custom_passage_title_exists(conn, user_id, title):
+                    raise HTTPException(
+                        status_code=409,
+                        detail="A custom passage with that title already exists. Please choose a different title.",
+                    )
 
                 #preprocess the temp audio and save it as the reference audio
                 uploads_dir = os.path.join("backend", "uploads", "reference_audio")
@@ -676,6 +700,12 @@ class UploadCustomPassageJobService:
                 language_code = (row[0] or "").strip().upper()
                 if not language_code:
                     raise HTTPException(status_code=400, detail="Session language is missing")
+
+                if _custom_passage_title_exists(conn, user_id, title):
+                    raise HTTPException(
+                        status_code=409,
+                        detail="A custom passage with that title already exists. Please choose a different title.",
+                    )
         finally:
             release_conn(conn)
 
