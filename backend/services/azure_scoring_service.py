@@ -469,6 +469,7 @@ class AzureScoringService:
             })
 
         ref_index = 0
+        cooldown_remaining = 0 #added -sarah
 
         for i, output in enumerate(self.user_audio_json):
             error_type = output.get("error_type", "")
@@ -491,6 +492,30 @@ class AzureScoringService:
                 continue
             if not user_phonemes:
                 continue
+
+            #fixed issue of added words not properly recognized by Azure messing up the alignment  
+            #and marking everything else after as incorrect -sarah 
+            #creates a "cooldown" state if the user word doesnt match the reference word
+            #temporarily to prevent words to be mistakenly scored as mispronoucned
+            #exit cooldown if the spoken word matches the reference word
+            if cooldown_remaining > 0:
+                if word_text == expected_word:
+                    cooldown_remaining = 0
+                else:
+                    cooldown_remaining -= 1
+                    continue
+            #check if spoken and expected word are aligned
+            words_match_exact = bool(word_text and expected_word and word_text == expected_word)
+            #close match is still aligned
+            words_match_close = (
+                bool(word_text and expected_word)
+                and jellyfish.jaro_winkler_similarity(word_text, expected_word) >= 0.88
+            )
+            #if the user word is not exact or close, assume alignment has shifted because azure missed an added word
+            #instead of marking the word as mispronounced, start a cooldown
+            if not words_match_exact and not words_match_close:
+                cooldown_remaining = 2 #skip next 2 words to realign. consider changing it to 1
+                continue    
 
             # Azure bleeds the next inserted word's phoneme into this word's last phoneme
             # Skip it

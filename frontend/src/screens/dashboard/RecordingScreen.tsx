@@ -86,7 +86,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
   const [attemptTokens, setAttemptTokens] = useState<AttemptToken[]>([]);
   const [doneEvaluation, setDoneEvaluation] = useState(false);
 
-  let currentTimeout: NodeJS.Timeout | null = null;
+  const currentTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [incWordList, setIncWordList] = useState<IncorrectWord[]>([]);
   const [avgScore, setAvgScore] = useState(0);
@@ -365,9 +365,9 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
   // mispronounciation error or timing deviation error
   // Ariq
   const handlePlayWordAudio = async (word_index: number) => {
-    if (currentTimeout) {
-      clearTimeout(currentTimeout);
-      currentTimeout = null;
+    if (currentTimeoutRef.current) {
+      clearTimeout(currentTimeoutRef.current);
+      currentTimeoutRef.current = null;
     }
 
     setIsPlayingWord(false);
@@ -429,13 +429,13 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       await sound.setPositionAsync(start);
       await sound.playAsync();
 
-      currentTimeout = setTimeout(async () => {
+      currentTimeoutRef.current = setTimeout(async () => {
         const status = await sound.getStatusAsync();
         if (status.isLoaded && status.isPlaying) {
           await sound.pauseAsync();
         }
         await sound.unloadAsync();
-        currentTimeout = null;
+        currentTimeoutRef.current = null;
         setIsPlayingWord(false);
         
       }, play);
@@ -1079,13 +1079,13 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
               <View style={styles.waveForm}>
                 {!isPlayingUser && (
                   <Pressable style={styles.playButton} onPress={playUserAudio}>
-                    <MaterialIcons name="play-arrow" size={28} color="#fff" />
+                    <MaterialIcons name="play-arrow" size={24} color="#fff" style={styles.playIcon} />
                   </Pressable>
                 )}
 
                 {isPlayingUser && (
                   <Pressable style={styles.playButton} onPress={pauseUserAudio}>
-                    <MaterialIcons name="pause" size={28} color="#fff" />
+                    <MaterialIcons name="pause" size={24} color="#fff" />
                   </Pressable>
                 )}
 
@@ -1348,12 +1348,15 @@ function makeStyles(t: Theme) {
         color: t.colors.textMuted,
         },
     playButton: {
-      width: 34,
-      height: 34,
-      borderRadius: 22,
+      width: 36,
+      height: 36,
+      borderRadius: 18,
       backgroundColor: t.colors.primary,
       justifyContent: "center",
       alignItems: "center",
+    },
+    playIcon: {
+      marginLeft: 1,
     },
     waveContainer: {
       flexDirection: "row",
@@ -1431,7 +1434,7 @@ function makeStyles(t: Theme) {
       backgroundColor: "rgba(216,107,0,0.12)",
     },
     timing: {
-      backgroundColor: "rgba(176,137,0,0.14)",
+      backgroundColor: "rgba(37,99,235,0.14)",
     },
     added: {
       backgroundColor: "rgba(106,61,255,0.12)",
@@ -1465,7 +1468,7 @@ function makeStyles(t: Theme) {
     valueYellow: {
       fontSize: 22,
       fontWeight: "700",
-      color: t.colors.warning,
+      color: "#2563EB",
     },
     valuePurple: {
       fontSize: 22,
