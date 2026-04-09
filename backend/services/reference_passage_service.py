@@ -336,7 +336,7 @@ class UploadCustomPassageService:
                 if _custom_passage_title_exists(conn, user_id, title):
                     raise HTTPException(
                         status_code=409,
-                        detail="A custom passage with that title already exists. Please choose a different title.",
+                        detail="A custom passage with that title already exists.",
                     )
 
                 #preprocess the temp audio and save it as the reference audio
