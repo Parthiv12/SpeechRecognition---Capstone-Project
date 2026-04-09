@@ -35,6 +35,47 @@ async def upload_custom_passage(
     service = UploadCustomPassageService(token, session_id, title, passage_text, audio_file)
     return await service.upload_custom_passage()
 
+
+@router.get("/reference_passages/upload_custom/title_exists")
+def custom_passage_title_exists(
+    session_id: int,
+    title: str,
+    token: str = Depends(oauth2),
+):
+    user_id = get_user_id_from_token(token)
+
+    conn = get_conn()
+    try:
+        ensure_deleted_at_column(conn)
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT 1
+                FROM sessions
+                WHERE id = %s AND user_id = %s
+                """,
+                (session_id, user_id),
+            )
+            if cursor.fetchone() is None:
+                raise HTTPException(status_code=404, detail="Session not found")
+
+            cursor.execute(
+                """
+                SELECT 1
+                FROM reference_passages
+                WHERE owner_user_id = %s
+                  AND source = 'user'
+                  AND deleted_at IS NULL
+                  AND LOWER(TRIM(title)) = LOWER(TRIM(%s))
+                LIMIT 1
+                """,
+                (user_id, title),
+            )
+            exists = cursor.fetchone() is not None
+        return {"exists": exists}
+    finally:
+        release_conn(conn)
+
 # Added by Angelo: starts async upload/preprocess/alignment job and returns job id
 @router.post("/reference_passages/upload_custom/start", response_model=UploadJobCreateResponse)
 async def start_upload_custom_passage(
