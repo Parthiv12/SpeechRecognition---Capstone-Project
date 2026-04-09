@@ -1431,7 +1431,7 @@ function makeStyles(t: Theme) {
       backgroundColor: "rgba(216,107,0,0.12)",
     },
     timing: {
-      backgroundColor: "rgba(176,137,0,0.14)",
+      backgroundColor: "rgba(37,99,235,0.14)",
     },
     added: {
       backgroundColor: "rgba(106,61,255,0.12)",
@@ -1465,7 +1465,7 @@ function makeStyles(t: Theme) {
     valueYellow: {
       fontSize: 22,
       fontWeight: "700",
-      color: t.colors.warning,
+      color: "#2563EB",
     },
     valuePurple: {
       fontSize: 22,

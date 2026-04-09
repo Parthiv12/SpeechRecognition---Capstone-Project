@@ -105,12 +105,12 @@ export const makeSessionDetailsStyles = (t: Theme) =>
     toneMis: { backgroundColor: "rgba(210, 75, 75, 0.1)" },
     toneSkip: { backgroundColor: "rgba(216,107,0,0.10)" },
     toneAdd: { backgroundColor: "rgba(106,61,255,0.10)" },
-    toneTime: { backgroundColor: "rgba(176,137,0,0.12)" },
+    toneTime: { backgroundColor: "rgba(37,99,235,0.12)" },
 
     numMis: { color: t.colors.danger },
     numSkip: { color: t.colors.warning },
     numAdd: { color: "#6A3DFF" },
-    numTime: { color: "#B08900" },
+    numTime: { color: "#2563EB" },
 
     toggle: { marginTop: 10, paddingVertical: 8 },
     toggleText: { fontSize: 12, fontWeight: "900", color: t.colors.primary },

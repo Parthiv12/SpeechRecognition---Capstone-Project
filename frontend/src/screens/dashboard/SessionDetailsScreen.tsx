@@ -842,7 +842,7 @@ function tokenBg(t: Theme, status: WordStatus) {
     case "skipped":
       return { backgroundColor: "rgba(216,107,0,0.12)" };
     case "timing":
-      return { backgroundColor: "rgba(176,137,0,0.14)" };
+      return { backgroundColor: "rgba(37,99,235,0.14)" };
     case "added":
       return { backgroundColor: "rgba(106,61,255,0.12)" };
     default:
