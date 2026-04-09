@@ -35,16 +35,34 @@ def _resolve_tesseract_cmd() -> str | None:
     return None
 
 
+def _resolve_tessdata_prefix(tesseract_cmd: str | None) -> str | None:
+    env_prefix = os.getenv("TESSDATA_PREFIX")
+    if env_prefix and Path(env_prefix).exists():
+        return env_prefix
+
+    if tesseract_cmd:
+        cmd_path = Path(tesseract_cmd)
+        candidate = cmd_path.parent / "tessdata"
+        if candidate.exists():
+            return str(candidate)
+
+    return None
+
+
 def _configure_tesseract() -> None:
     cmd = _resolve_tesseract_cmd()
     if cmd:
         pytesseract.pytesseract.tesseract_cmd = cmd
 
+    tessdata_prefix = _resolve_tessdata_prefix(cmd)
+    if tessdata_prefix:
+        os.environ["TESSDATA_PREFIX"] = tessdata_prefix
+
 
 _configure_tesseract()
 
 
-def extract_text_from_image(image_bytes):
+def extract_text_from_image(image_bytes: bytes, lang: str = "eng") -> str:
     _configure_tesseract()
 
     nparr = np.frombuffer(image_bytes, np.uint8)
@@ -58,10 +76,14 @@ def extract_text_from_image(image_bytes):
     thresh = cv2.threshold(denoised, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)[1]
 
     try:
-        text = pytesseract.image_to_string(thresh, config="--oem 3 --psm 6")
+        text = pytesseract.image_to_string(thresh, lang=lang, config="--oem 3 --psm 6")
     except pytesseract.pytesseract.TesseractNotFoundError as exc:
         raise RuntimeError(
             "Tesseract OCR engine not found. Install Tesseract and set TESSERACT_CMD in backend/.env or add tesseract to PATH."
+        ) from exc
+    except pytesseract.pytesseract.TesseractError as exc:
+        raise RuntimeError(
+            f"OCR failed for lang='{lang}'. Ensure language data is installed (e.g., spa.traineddata for Spanish)."
         ) from exc
 
     # basic cleanup

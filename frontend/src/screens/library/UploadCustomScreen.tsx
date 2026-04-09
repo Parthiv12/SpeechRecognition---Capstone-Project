@@ -63,6 +63,7 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
   const [isOcrLoading, setIsOcrLoading] = useState(false);
   const [lastOcrImage, setLastOcrImage] = useState<PickedImage | null>(null);
   const [hasOcrImported, setHasOcrImported] = useState(false);
+  const [ocrLang, setOcrLang] = useState<"eng" | "spa" | "eng+spa">("eng");
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
 
   // Added by Angelo: real backend job status for upload/preprocess/alignment flow
@@ -271,6 +272,7 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
         "image",
         { uri: prepared.uri, name: prepared.name, type: prepared.type } as any
       );
+      form.append("lang", ocrLang);
 
       const res = await api.post("/ocr", form, {
         headers: {
@@ -353,6 +355,21 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
     Alert.alert("Image source", "Choose where to import image from.", [
       { text: "Camera", onPress: () => pickImageFromCamera(mode) },
       { text: "Files", onPress: () => pickImageFromFiles(mode) },
+      { text: "Cancel", style: "cancel" },
+    ]);
+  };
+
+  const getOcrLangLabel = () => {
+    if (ocrLang === "spa") return "Spanish";
+    if (ocrLang === "eng+spa") return "Auto (English + Spanish)";
+    return "English";
+  };
+
+  const chooseOcrLanguage = () => {
+    Alert.alert("OCR language", "Choose language for text detection.", [
+      { text: "English", onPress: () => setOcrLang("eng") },
+      { text: "Spanish", onPress: () => setOcrLang("spa") },
+      { text: "Auto (English + Spanish)", onPress: () => setOcrLang("eng+spa") },
       { text: "Cancel", style: "cancel" },
     ]);
   };
@@ -570,6 +587,14 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
               disabled={isLoading || isOcrLoading}
             >
               <Text style={styles.ocrActionText}>{isOcrLoading ? "Running OCR..." : "Import from Image"}</Text>
+            </Pressable>
+
+            <Pressable
+              style={[styles.retryTextBtn, (isLoading || isOcrLoading) && styles.startBtnDisabled]}
+              onPress={chooseOcrLanguage}
+              disabled={isLoading || isOcrLoading}
+            >
+              <Text style={styles.retryTextBtnText}>{getOcrLangLabel()}</Text>
             </Pressable>
           </View>
 
