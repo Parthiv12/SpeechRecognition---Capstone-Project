@@ -4,7 +4,10 @@ from typing import Dict, Any, List, Optional
 import difflib
 import jellyfish # pip install jellyfish
 import string
+import inflect
 
+
+_inflect = inflect.engine()
 #Implemented by Ariq Chowdhury, Sarah Shishani, and Angelo Kodra
 
 MISPRONUNCIATION_THRESHOLD = 0.6
@@ -17,6 +20,8 @@ PHONEME_MISMATCH_RATIO_THRESHOLD = 0.4  # flag if > 40% of phonemes mismatch
 PHONEME_MISMATCH_MIN_COUNT = 2  # require at least 2 mismatches regardless of ratio
 SHORT_WORD_MAX_PHONEMES = 4  # catch 1-phoneme substitutions in short words
 SINGLE_SUB_MIN_RATIO = 0.25  # catch meaningful substitutions without Azure confidence
+
+
 
 # Added by Angelo
 def _get_actual_phoneme(phoneme_entry, is_reference=False):
@@ -120,7 +125,7 @@ def _is_severe_phoneme_mismatch(mismatched, user_phonemes, ref_phonemes):
     return False
 
 class AzureScoringService:
-    def __init__(self, attempt_id, reference_passage_id, reference_passage_text, user_audio_json, actual_text):
+    def __init__(self, attempt_id, reference_passage_id, reference_passage_text, user_audio_json, actual_text, asr_pass):
         self.attempt_id = attempt_id #added for db -sarah
         self.reference_passage_id = reference_passage_id
         self.reference_passage_text = reference_passage_text
@@ -135,6 +140,7 @@ class AzureScoringService:
         self.mispronunciation_amt = 0
         self.mispronunciation_lst = []
         self.actual_text = actual_text
+        self.asr_pass = asr_pass
     
     def getScore(self):
         return self.__calculate_score()
@@ -184,6 +190,11 @@ class AzureScoringService:
                 break
 
             current_norm = self.__normalize_word_text(word_results[ref_index]["word_text"])
+            item_norm = self.__normalize_word_text(item.get("word"))
+            
+            
+            if item_norm != current_norm and error_type not in ("Omission",):
+                continue
             status = "correct"
 
             if error_type == "Omission" and not item.get("phonemes"):
@@ -206,23 +217,30 @@ class AzureScoringService:
 
         display_words = []
         ref_index = 0
+        added_indx = 0
         for item in self.user_audio_json:
             error_type = item.get("error_type")
             raw_word = item.get("word")
-
+            actual = self.added_lst[added_indx] if added_indx < len(self.added_lst) else raw_word
             if error_type == "Insertion":
                 display_words.append({
-                    "word_text": raw_word,
-                    "status": "added",
+                    "word_text": actual,
+                    "status": "added"
                 })
+                added_indx += 1
                 continue
-
             if ref_index < len(word_results):
+                current_norm = self.__normalize_word_text(word_results[ref_index]['word_text'])
+                item_norm = self.__normalize_word_text(raw_word)
+                
+                if item_norm != current_norm and error_type not in ("Omission",):
+                    continue
                 display_words.append({
                     "word_text": word_results[ref_index]["word_text"],
                     "status": word_results[ref_index]["status"],
                 })
                 ref_index += 1
+            
 
         while ref_index < len(word_results):
             display_words.append({
@@ -230,6 +248,7 @@ class AzureScoringService:
                 "status": word_results[ref_index]["status"],
             })
             ref_index += 1
+            
 
         return {
             "words": word_results,
@@ -348,31 +367,90 @@ class AzureScoringService:
             release_conn(conn)
             print("success")
             
+    def _reconcile_with_asr(self, pa_added, asr_added):
+        
+        result = []
+        pa_idx = 0
+        asr_idx = 0
+
+        while asr_idx < len(asr_added):
+            asr_word = asr_added[asr_idx]
+            
+            
+            matched = False
+            for window in range(1, 4):
+                pa_chunk = pa_added[pa_idx:pa_idx + window]
+                combined = "".join(pa_chunk)
+                
+                sim = jellyfish.jaro_winkler_similarity(combined, asr_word)
+                if sim >= 0.85 or combined == asr_word:
+                    result.append(asr_word)
+                    pa_idx += window
+                    matched = True
+                    break
+            
+            if not matched:
+                result.append(asr_word)
+                pa_idx += 1
+            
+            asr_idx += 1
+
+        return result
+    
+    def _asr_insertions(self):
+        
+        def normalize(w):
+            w = w.replace("\u2019", "'").replace("\u2018", "'").strip(string.punctuation).lower()
+            if w.isdigit():
+                return _inflect.number_to_words(w).replace("-", " ").replace(",", "")
+            return w
+
+        reference_tokens = [
+            normalize(w)
+            for w in self.reference_passage_text.split()
+            if normalize(w)
+        ]
+        asr_normalized = [normalize(w) for w in self.asr_pass]
+
+        matcher = difflib.SequenceMatcher(None, reference_tokens, asr_normalized)
+        insertions = []
+        for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+            if tag in ("insert", "replace"):
+                insertions.extend(self.asr_pass[j1:j2])
+        return insertions
+    
     #Ariq
     def __added_skipped(self):
         print("PASSED IN OUTPUT: ")
         for output in self.user_audio_json:
             print("Word: ", output["word"])
             print("Error: ", output['error_type'])
-            print("phonemes: ", output['phonemes'])
+            # print("phonemes: ", output['phonemes'])
             # Insertions are extra spoken words, regardless of whether Azure
             # attached phoneme detail to that inserted token.
+            
             if output['error_type'] == "Insertion":
                 self.added_amt += 1
                 self.added_lst.append(output['word'])
                 continue
-
+            
             # Omission without phonemes means the word was truly not spoken.
             # Omission with phonemes is handled later as a possible substitution.
             if output['error_type'] == "Omission" and output['phonemes'] == None:
                 self.skipped_amt += 1
                 self.skipped_lst.append(output['word'])
             
+        if self.asr_pass and self.added_lst:
+            asr_insertions = self._asr_insertions()
+            if asr_insertions:
+                self.added_lst = self._reconcile_with_asr(self.added_lst, asr_insertions)
+                self.added_amt = len(self.added_lst)
+            
         print("added words amt: ", self.added_amt)
         print("added words: ", self.added_lst)
         print("skipped words amt: ", self.skipped_amt)
         print("skipped words: ", self.skipped_lst)
-
+            
     
     # Angelo
     def __mispronunciation(self):
@@ -404,7 +482,9 @@ class AzureScoringService:
             )
             ref_slot = ref_word_slots[ref_index] if ref_index < len(ref_word_slots) else {}
             ref_phonemes = ref_slot.get("phonemes", []) or []
-            ref_index += 1
+            
+            if word_text != expected_word:
+                continue
 
             # Nothing spoken in this reference slot
             if error_type == "Omission" and not user_phonemes:
@@ -446,6 +526,8 @@ class AzureScoringService:
                         "source": "azure_fallback",
                     })
                     self.mispronunciation_amt += 1
+                    
+            ref_index += 1
 
         print(f"Mispronounced ({self.mispronunciation_amt}): {self.mispronunciation_lst}")
 
