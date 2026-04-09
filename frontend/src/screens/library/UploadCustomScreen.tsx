@@ -562,7 +562,7 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
 
         if (String(msg).toLowerCase().includes("already exists")) {
           Alert.alert("Title already exists", String(msg));
-          setTitleDuplicateWarning(String(msg));
+          setTitleDuplicateWarning("Title already exists");
           setIsLoading(false);
           return;
         }
@@ -621,12 +621,16 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
             maxLength={TITLE_MAX_CHARS}
             editable={!isLoading}
           />
-          <Text style={[styles.counterText, { color: titleCountColor }]}>
-            {passageTitle.length}/{TITLE_MAX_CHARS}
-          </Text>
-          {titleDuplicateWarning ? (
-            <Text style={styles.titleWarningText}>{titleDuplicateWarning}</Text>
-          ) : null}
+          <View style={styles.titleMetaRow}>
+            {titleDuplicateWarning ? (
+              <Text style={styles.titleWarningText}>{titleDuplicateWarning}</Text>
+            ) : (
+              <View />
+            )}
+            <Text style={[styles.counterText, { color: titleCountColor }]}>
+              {passageTitle.length}/{TITLE_MAX_CHARS}
+            </Text>
+          </View>
         </View>
 
         {/* Passage Text */}
@@ -873,12 +877,20 @@ function makeStyles(t: any) {
       color: t.colors.textMuted,
     },
 
-    counterText: { alignSelf: "flex-end", marginTop: 6 },
+    titleMetaRow: {
+      marginTop: 8,
+      flexDirection: "row",
+      alignItems: "flex-start",
+      justifyContent: "space-between",
+    },
+    counterText: { marginLeft: 8, marginTop: 1 },
     titleWarningText: {
-      marginTop: 6,
       fontSize: 12,
-      color: t.colors.danger,
-      fontWeight: "600",
+      color: t.colors.textMuted,
+      fontWeight: "500",
+      flexShrink: 1,
+      lineHeight: 14,
+      marginTop: 4,
     },
 
     uploadArea: {
