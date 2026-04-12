@@ -266,6 +266,7 @@ class AzureService:
         print("ACTUAL (ASR pass):", actual_words)
         
         # create pronunciation assessment config, set grading system, granularity and if enable miscue based on your requirement.
+        
         enable_miscue = True
         enable_prosody_assessment = True
         pronunciation_config = speechsdk.PronunciationAssessmentConfig(
@@ -315,7 +316,10 @@ class AzureService:
             fluency_scores.append(pronunciation_result.fluency_score)
             prosody_scores.append(pronunciation_result.prosody_score)
             json_result = evt.result.properties.get(speechsdk.PropertyId.SpeechServiceResponse_JsonResult)
-            jo = json.loads(json_result)
+            print("RAW JSON SAMPLE: ", json_result[:2000] if json_result else "NONE")
+            if isinstance(json_result, bytes):
+                json_result = json_result.decode("utf-8")
+            jo = json.loads(json_result, strict=False)
             raw_results.append(jo)
             nb = jo['NBest'][0]
             durations.append(sum([int(w['Duration']) for w in nb['Words']]))
@@ -461,7 +465,6 @@ class AzureService:
                 raise
             finally:
                 release_conn(conn)
-                    
             if isinstance(result, dict):
                 result["attempt_id"] = self.attempt_id
             return result
@@ -527,6 +530,7 @@ def combine_final_raw(final_words, raw_json):
     for fw in final_words:
         word_text = _norm_word(getattr(fw, "word", ""))
         error_type = _get_error_type(fw)
+        
         azure_info = None
 
         if error_type != "Omission":
@@ -542,6 +546,8 @@ def combine_final_raw(final_words, raw_json):
                         azure_info = azure_words[k]
                         azure_idx = k + 1
                         break
+        
+
 
         output.append({
             "word": getattr(fw, "word", None),
@@ -655,6 +661,7 @@ async def run_azure_on_reference(audio_path: str, reference_text: str, lang: str
     enable_prosody_assessment = True
 
     #configure azure assessment to return phoneme level deails and miscue detection
+    language = "en-US" if (lang or "").upper() == "EN" else "es-ES"
     pronunciation_config = speechsdk.PronunciationAssessmentConfig(
         json_string=json.dumps({
             "referenceText": reference_text,
@@ -705,8 +712,10 @@ async def run_azure_on_reference(audio_path: str, reference_text: str, lang: str
         json_result = evt.result.properties.get(
             speechsdk.PropertyId.SpeechServiceResponse_JsonResult
         )
+        if isinstance(json_result, bytes):
+            json_result = json_result.decode("utf-8")
         if json_result:
-            jo = json.loads(json_result)
+            jo = json.loads(json_result, strict=False)
             raw_results.append(jo)
 
             nb = jo["NBest"][0]

@@ -22,7 +22,6 @@ SHORT_WORD_MAX_PHONEMES = 4  # catch 1-phoneme substitutions in short words
 SINGLE_SUB_MIN_RATIO = 0.25  # catch meaningful substitutions without Azure confidence
 
 
-
 # Added by Angelo
 def _get_actual_phoneme(phoneme_entry, is_reference=False):
     if is_reference:
@@ -218,16 +217,17 @@ class AzureScoringService:
         display_words = []
         ref_index = 0
         added_indx = 0
-        for item in self.user_audio_json:
+        for i, item in enumerate(self.user_audio_json):
             error_type = item.get("error_type")
             raw_word = item.get("word")
-            actual = self.added_lst[added_indx] if added_indx < len(self.added_lst) else raw_word
+            #actual = self.added_lst[added_indx] if added_indx < len(self.added_lst) else raw_word
             if error_type == "Insertion":
+                actual = self.insertion_map.get(i, raw_word)
                 display_words.append({
                     "word_text": actual,
                     "status": "added"
                 })
-                added_indx += 1
+                # added_indx += 1
                 continue
             if ref_index < len(word_results):
                 current_norm = self.__normalize_word_text(word_results[ref_index]['word_text'])
@@ -240,6 +240,7 @@ class AzureScoringService:
                     "status": word_results[ref_index]["status"],
                 })
                 ref_index += 1
+            #print(f"Insertion slot #{added_indx}: raw_word='{raw_word}', actual='{actual}'")
             
 
         while ref_index < len(word_results):
@@ -393,6 +394,7 @@ class AzureScoringService:
                 result.append(asr_word)
                 pa_idx += 1
             
+            print(f"ASR '{asr_word}' matched to PA chunk {pa_chunk} (combined='{combined}', sim={sim:.2f})")
             asr_idx += 1
 
         return result
@@ -445,11 +447,23 @@ class AzureScoringService:
             if asr_insertions:
                 self.added_lst = self._reconcile_with_asr(self.added_lst, asr_insertions)
                 self.added_amt = len(self.added_lst)
+                
+        print("Original PA added order:", [item.get("word") for item in self.user_audio_json if item.get("error_type") == "Insertion"])
+        print("After reconciliation added_lst:", self.added_lst)
+        
+        insertion_positions = [
+            i for i, item in enumerate(self.user_audio_json)
+            if item.get("error_type") == "Insertion"
+        ]
+        self.insertion_map = {
+            pos: word
+            for pos, word in zip(insertion_positions, self.added_lst)
+        }
             
-        print("added words amt: ", self.added_amt)
-        print("added words: ", self.added_lst)
-        print("skipped words amt: ", self.skipped_amt)
-        print("skipped words: ", self.skipped_lst)
+        # print("added words amt: ", self.added_amt)
+        # print("added words: ", self.added_lst)
+        # print("skipped words amt: ", self.skipped_amt)
+        # print("skipped words: ", self.skipped_lst)
             
     
     # Angelo
@@ -498,24 +512,24 @@ class AzureScoringService:
             #creates a "cooldown" state if the user word doesnt match the reference word
             #temporarily to prevent words to be mistakenly scored as mispronoucned
             #exit cooldown if the spoken word matches the reference word
-            if cooldown_remaining > 0:
-                if word_text == expected_word:
-                    cooldown_remaining = 0
-                else:
-                    cooldown_remaining -= 1
-                    continue
-            #check if spoken and expected word are aligned
-            words_match_exact = bool(word_text and expected_word and word_text == expected_word)
-            #close match is still aligned
-            words_match_close = (
-                bool(word_text and expected_word)
-                and jellyfish.jaro_winkler_similarity(word_text, expected_word) >= 0.88
-            )
-            #if the user word is not exact or close, assume alignment has shifted because azure missed an added word
-            #instead of marking the word as mispronounced, start a cooldown
-            if not words_match_exact and not words_match_close:
-                cooldown_remaining = 2 #skip next 2 words to realign. consider changing it to 1
-                continue    
+            # if cooldown_remaining > 0:
+            #     if word_text == expected_word:
+            #         cooldown_remaining = 0
+            #     else:
+            #         cooldown_remaining -= 1
+            #         continue
+            # #check if spoken and expected word are aligned
+            # words_match_exact = bool(word_text and expected_word and word_text == expected_word)
+            # #close match is still aligned
+            # words_match_close = (
+            #     bool(word_text and expected_word)
+            #     and jellyfish.jaro_winkler_similarity(word_text, expected_word) >= 0.88
+            # )
+            # #if the user word is not exact or close, assume alignment has shifted because azure missed an added word
+            # #instead of marking the word as mispronounced, start a cooldown
+            # if not words_match_exact and not words_match_close:
+            #     cooldown_remaining = 2 #skip next 2 words to realign. consider changing it to 1
+            #     continue    
 
             # Azure bleeds the next inserted word's phoneme into this word's last phoneme
             # Skip it
@@ -818,4 +832,3 @@ class AzureScoringService:
                 })
 
         return spoken_phonemes if spoken_phonemes else None
-                
