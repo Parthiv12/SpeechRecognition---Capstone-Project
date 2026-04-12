@@ -52,6 +52,17 @@ type UploadJobStatus = {
   reference_passage_id?: number | null;
 };
 
+const mapSessionLanguageToOcrLang = (
+  languageCode?: string
+): "eng" | "spa" | "eng+spa" => {
+  const code = (languageCode || "").trim().toUpperCase();
+
+  if (code === "EN" || code === "ENG" || code === "ENGLISH") return "eng";
+  if (code === "ES" || code === "SPA" || code === "SPANISH") return "spa";
+
+  return "eng+spa";
+};
+
 export default function UploadCustomScreen({ navigation, route }: UploadCustomScreenProps) {
   const t = useTheme();
   const styles = useMemo(() => makeStyles(t), [t]);
@@ -63,6 +74,10 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
   const [isOcrLoading, setIsOcrLoading] = useState(false);
   const [lastOcrImage, setLastOcrImage] = useState<PickedImage | null>(null);
   const [hasOcrImported, setHasOcrImported] = useState(false);
+  const [ocrLang] = useState<"eng" | "spa" | "eng+spa">(
+    mapSessionLanguageToOcrLang(route.params?.languageCode)
+  );
+  const [titleDuplicateWarning, setTitleDuplicateWarning] = useState<string | null>(null);
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
 
   // Added by Angelo: real backend job status for upload/preprocess/alignment flow
@@ -272,7 +287,7 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
         { uri: prepared.uri, name: prepared.name, type: prepared.type } as any
       );
 
-      const res = await api.post("/ocr", form, {
+      const res = await api.post(`/ocr/${encodeURIComponent(ocrLang)}`, form, {
         headers: {
           Authorization: `Bearer ${token}`,
           "Content-Type": "multipart/form-data",
@@ -378,6 +393,39 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
     runOcrFromImage(lastOcrImage, "replace");
   };
 
+  const checkTitleExists = async (title: string) => {
+    const cleanedTitle = title.trim();
+    if (!cleanedTitle || !sessionId) {
+      setTitleDuplicateWarning(null);
+      return;
+    }
+
+    try {
+      const token = await SecureStore.getItemAsync(ACCESS_TOKEN);
+      if (!token) return;
+
+      const res = await api.get("/reference_passages/upload_custom/title_exists", {
+        params: {
+          session_id: sessionId,
+          title: cleanedTitle,
+        },
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (res.data?.exists) {
+        setTitleDuplicateWarning("A custom passage with this title already exists. Please choose a different title.");
+      } else {
+        setTitleDuplicateWarning(null);
+      }
+    } catch (err) {
+      console.log("Title duplicate check failed:", err);
+    }
+  };
+
+  const handleTitleBlur = async () => {
+    await checkTitleExists(passageTitle);
+  };
+
   const handleClearPassageText = () => {
     if (!passageText.trim()) return;
     Alert.alert("Clear passage text", "Remove all current passage text?", [
@@ -439,6 +487,14 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
 
     if (passageTitle.trim().length > TITLE_MAX_CHARS) {
       Alert.alert("Title too long", "Title must be 40 characters or less.");
+      return;
+    }
+
+    if (titleDuplicateWarning) {
+      Alert.alert(
+        "Title already exists",
+        titleDuplicateWarning
+      );
       return;
     }
 
@@ -504,6 +560,13 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
           err?.response?.data?.message ||
           "Failed to upload passage";
 
+        if (String(msg).toLowerCase().includes("already exists")) {
+          Alert.alert("Title already exists", String(msg));
+          setTitleDuplicateWarning("Title already exists");
+          setIsLoading(false);
+          return;
+        }
+
         if (
           String(msg).toLowerCase().includes("too short") ||
           String(msg).toLowerCase().includes("no speech")
@@ -550,13 +613,24 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
             placeholder="Enter passage title"
             placeholderTextColor={t.colors.textMuted}
             value={passageTitle}
-            onChangeText={setPassageTitle}
+            onChangeText={(value) => {
+              setPassageTitle(value);
+              setTitleDuplicateWarning(null);
+            }}
+            onBlur={handleTitleBlur}
             maxLength={TITLE_MAX_CHARS}
             editable={!isLoading}
           />
-          <Text style={[styles.counterText, { color: titleCountColor }]}>
-            {passageTitle.length}/{TITLE_MAX_CHARS}
-          </Text>
+          <View style={styles.titleMetaRow}>
+            {titleDuplicateWarning ? (
+              <Text style={styles.titleWarningText}>{titleDuplicateWarning}</Text>
+            ) : (
+              <View />
+            )}
+            <Text style={[styles.counterText, { color: titleCountColor }]}>
+              {passageTitle.length}/{TITLE_MAX_CHARS}
+            </Text>
+          </View>
         </View>
 
         {/* Passage Text */}
@@ -803,7 +877,21 @@ function makeStyles(t: any) {
       color: t.colors.textMuted,
     },
 
-    counterText: { alignSelf: "flex-end", marginTop: 6 },
+    titleMetaRow: {
+      marginTop: 8,
+      flexDirection: "row",
+      alignItems: "flex-start",
+      justifyContent: "space-between",
+    },
+    counterText: { marginLeft: 8, marginTop: 1 },
+    titleWarningText: {
+      fontSize: 12,
+      color: t.colors.textMuted,
+      fontWeight: "500",
+      flexShrink: 1,
+      lineHeight: 14,
+      marginTop: 4,
+    },
 
     uploadArea: {
       backgroundColor: t.colors.surface,

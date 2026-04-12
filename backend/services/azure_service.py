@@ -437,6 +437,7 @@ class AzureService:
                 user_audio_json=output,
                 reference_passage_text=self.__reference_passage_text,
                 actual_text=actual_words,
+                asr_pass=actual_words
             )
             result = scoring_service.getScore()
             conn = get_conn()

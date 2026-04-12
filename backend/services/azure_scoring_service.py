@@ -4,7 +4,10 @@ from typing import Dict, Any, List, Optional
 import difflib
 import jellyfish # pip install jellyfish
 import string
+import inflect
 
+
+_inflect = inflect.engine()
 #Implemented by Ariq Chowdhury, Sarah Shishani, and Angelo Kodra
 
 MISPRONUNCIATION_THRESHOLD = 0.6
@@ -17,6 +20,8 @@ PHONEME_MISMATCH_RATIO_THRESHOLD = 0.4  # flag if > 40% of phonemes mismatch
 PHONEME_MISMATCH_MIN_COUNT = 2  # require at least 2 mismatches regardless of ratio
 SHORT_WORD_MAX_PHONEMES = 4  # catch 1-phoneme substitutions in short words
 SINGLE_SUB_MIN_RATIO = 0.25  # catch meaningful substitutions without Azure confidence
+
+
 
 # Added by Angelo
 def _get_actual_phoneme(phoneme_entry, is_reference=False):
@@ -120,7 +125,7 @@ def _is_severe_phoneme_mismatch(mismatched, user_phonemes, ref_phonemes):
     return False
 
 class AzureScoringService:
-    def __init__(self, attempt_id, reference_passage_id, reference_passage_text, user_audio_json, actual_text):
+    def __init__(self, attempt_id, reference_passage_id, reference_passage_text, user_audio_json, actual_text, asr_pass):
         self.attempt_id = attempt_id #added for db -sarah
         self.reference_passage_id = reference_passage_id
         self.reference_passage_text = reference_passage_text
@@ -131,10 +136,14 @@ class AzureScoringService:
         self.added_amt = 0
         self.skipped_amt = 0
         self.added_lst = []
+        self.added_slots = []  
+        self.corrected_added_slots = {}
+        self.unplaced_added_words = []
         self.skipped_lst = []
         self.mispronunciation_amt = 0
         self.mispronunciation_lst = []
         self.actual_text = actual_text
+        self.asr_pass = asr_pass
     
     def getScore(self):
         return self.__calculate_score()
@@ -184,6 +193,11 @@ class AzureScoringService:
                 break
 
             current_norm = self.__normalize_word_text(word_results[ref_index]["word_text"])
+            item_norm = self.__normalize_word_text(item.get("word"))
+            
+            
+            if item_norm != current_norm and error_type not in ("Omission",):
+                continue
             status = "correct"
 
             if error_type == "Omission" and not item.get("phonemes"):
@@ -206,30 +220,57 @@ class AzureScoringService:
 
         display_words = []
         ref_index = 0
+        insertion_slot_idx = 0
+
+        extra_added_by_ref_index = self._get_unplaced_added_after_reference_index()
+
         for item in self.user_audio_json:
             error_type = item.get("error_type")
             raw_word = item.get("word")
 
             if error_type == "Insertion":
-                display_words.append({
-                    "word_text": raw_word,
-                    "status": "added",
-                })
+
+                if insertion_slot_idx in self.corrected_added_slots:
+                    display_words.append({
+                        "word_text": self.corrected_added_slots[insertion_slot_idx],
+                        "status": "added"
+                    })             
+                insertion_slot_idx += 1
                 continue
 
             if ref_index < len(word_results):
+                current_norm = self.__normalize_word_text(word_results[ref_index]['word_text'])
+                item_norm = self.__normalize_word_text(raw_word)
+                
+                if item_norm != current_norm and error_type not in ("Omission",):
+                    continue
                 display_words.append({
                     "word_text": word_results[ref_index]["word_text"],
                     "status": word_results[ref_index]["status"],
                 })
                 ref_index += 1
+            
+                if ref_index in extra_added_by_ref_index:     
+                    for added_word in extra_added_by_ref_index[ref_index]:
+                        display_words.append({
+                            "word_text": added_word,
+                            "status": "added"
+                        })
 
         while ref_index < len(word_results):
             display_words.append({
                 "word_text": word_results[ref_index]["word_text"],
                 "status": word_results[ref_index]["status"],
             })
+
             ref_index += 1
+
+            if ref_index in extra_added_by_ref_index:
+                for added_word in extra_added_by_ref_index[ref_index]:
+                    display_words.append({
+                        "word_text": added_word,
+                        "status": "added"
+                    })
 
         return {
             "words": word_results,
@@ -347,32 +388,226 @@ class AzureScoringService:
         finally:
             release_conn(conn)
             print("success")
+
+    #added by Sarah, to preserve the slot positions for the added words on the UI so the added words 
+    #can be in the right place
+    def _build_corrected_added_slot_map(self):
+        self.corrected_added_slots = {}
+        self.unplaced_added_words = []
+
+        if not self.added_lst:
+            return
+
+        if not self.added_slots:
+            self.unplaced_added_words = list(self.added_lst)
+            return
+
+        used_slot_indexes = set()
+        search_start = 0
+
+        
+        asr_insertions_norm = [
+            self.__normalize_word_text(w)
+            for w in self._asr_insertions()
+        ]      
+
+        for corrected_word in self.added_lst:
+            corrected_norm = self.__normalize_word_text(corrected_word)
+            chosen_slot = None
+
+            #if there is an exact or close match against a raw insertion slot
+            for idx in range(search_start, len(self.added_slots)):
+                if idx in used_slot_indexes:
+                    continue
+
+                raw_norm = self.__normalize_word_text(self.added_slots[idx]["raw_word"])
+
+                if raw_norm == corrected_norm:
+                    if corrected_norm in asr_insertions_norm:
+                        chosen_slot = idx
+                        break
+
+                if raw_norm and corrected_norm:
+                    sim = jellyfish.jaro_winkler_similarity(raw_norm, corrected_norm)
+                    if sim >= 0.88 and corrected_norm in asr_insertions_norm:
+                        chosen_slot = idx
+                        break
+
+            if chosen_slot is None:
+                for idx in range(search_start, len(self.added_slots)):
+                    if idx in used_slot_indexes:
+                        continue
+
+                    raw_norm = self.__normalize_word_text(self.added_slots[idx]["raw_word"])
+
+                    if not raw_norm or not corrected_norm:
+                        continue
+
+                    sim = jellyfish.jaro_winkler_similarity(raw_norm, corrected_norm)
+                    if sim >= 0.55:
+                        chosen_slot = idx
+                        break
+
+            if chosen_slot is not None:
+                self.corrected_added_slots[chosen_slot] = corrected_word
+                used_slot_indexes.add(chosen_slot)
+                search_start = chosen_slot + 1
+            else:
+                self.unplaced_added_words.append(corrected_word)
+
+    #added by Sarah -uses ASR insertions as a fallback for extra added words
+    #that the PA failed to create insertion slots for   
+    def _get_unplaced_added_after_reference_index(self):
+        placement_map = {}
+
+        if not self.unplaced_added_words:
+            return placement_map
+
+        reference_tokens = [
+            self.__normalize_word_text(word)
+            for word in self.reference_passage_text.split()
+            if self.__normalize_word_text(word)
+        ]
+
+        asr_tokens = [
+            self.__normalize_word_text(word)
+            for word in self.asr_pass
+            if self.__normalize_word_text(word)
+        ]
+
+        matcher = difflib.SequenceMatcher(None, reference_tokens, asr_tokens)
+
+        remaining = list(self.unplaced_added_words)
+
+        for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+            if not remaining:
+                break
+
+            if tag in ("insert", "replace"):
+                asr_chunk = asr_tokens[j1:j2]
+                if not asr_chunk:
+                    continue
+
+                matched_here = []
+                for token in asr_chunk:
+                    if not remaining:
+                        break
+
+                    next_word = self.__normalize_word_text(remaining[0])
+                    if token == next_word:
+                        matched_here.append(remaining.pop(0))
+
+                if matched_here:
+                    placement_map.setdefault(i1, []).extend(matched_here)
+
+        if remaining:
+            placement_map.setdefault(len(reference_tokens), []).extend(remaining)
+
+        return placement_map
+
+    def _reconcile_with_asr(self, pa_added, asr_added):
+        
+        result = []
+        pa_idx = 0
+        asr_idx = 0
+
+        while asr_idx < len(asr_added):
+            asr_word = asr_added[asr_idx]
             
-    #Ariq
+            
+            matched = False
+            for window in range(1, 4):
+                pa_chunk = pa_added[pa_idx:pa_idx + window]
+                combined = "".join(pa_chunk)
+                
+                sim = jellyfish.jaro_winkler_similarity(combined, asr_word)
+                if sim >= 0.85 or combined == asr_word:
+                    result.append(asr_word)
+                    pa_idx += window
+                    matched = True
+                    break
+            
+            if not matched:
+                result.append(asr_word)
+                pa_idx += 1
+            
+            asr_idx += 1
+
+        return result
+    
+    def _asr_insertions(self):
+        
+        def normalize(w):
+            w = w.replace("\u2019", "'").replace("\u2018", "'").strip(string.punctuation).lower()
+            if w.isdigit():
+                return _inflect.number_to_words(w).replace("-", " ").replace(",", "")
+            return w
+
+        reference_tokens = [
+            normalize(w)
+            for w in self.reference_passage_text.split()
+            if normalize(w)
+        ]
+        asr_normalized = [normalize(w) for w in self.asr_pass]
+
+        matcher = difflib.SequenceMatcher(None, reference_tokens, asr_normalized)
+        insertions = []
+        for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+            #if tag in ("insert", "replace"): 
+            if tag == "insert": #changed to just insert so a substitution doesnt count as an added an mispronounced word, but counts as one mispronounced word. -sarah
+                insertions.extend(self.asr_pass[j1:j2])
+        return insertions
+    
+    #Ariq and modified by Sarah to call the build_corrected_added_slot_map helper and other minor edits
     def __added_skipped(self):
         print("PASSED IN OUTPUT: ")
+
+        insertion_slot_idx = 0
+        raw_added_words = []
+
         for output in self.user_audio_json:
             print("Word: ", output["word"])
             print("Error: ", output['error_type'])
-            print("phonemes: ", output['phonemes'])
+            # print("phonemes: ", output['phonemes'])
             # Insertions are extra spoken words, regardless of whether Azure
             # attached phoneme detail to that inserted token.
+            
             if output['error_type'] == "Insertion":
-                self.added_amt += 1
-                self.added_lst.append(output['word'])
-                continue
+                raw_word = output["word"]
 
+                self.added_slots.append({
+                    "slot_index": insertion_slot_idx,
+                    "raw_word": raw_word,
+                })
+                raw_added_words.append(raw_word)
+
+                self.added_amt += 1
+                self.added_lst.append(raw_word)
+                insertion_slot_idx += 1
+                continue
+            
             # Omission without phonemes means the word was truly not spoken.
             # Omission with phonemes is handled later as a possible substitution.
             if output['error_type'] == "Omission" and output['phonemes'] == None:
                 self.skipped_amt += 1
                 self.skipped_lst.append(output['word'])
             
+        if self.asr_pass and raw_added_words:
+            asr_insertions = self._asr_insertions()
+            if asr_insertions:
+                self.added_lst = self._reconcile_with_asr(raw_added_words, asr_insertions)
+                self.added_amt = len(self.added_lst)
+
+        self._build_corrected_added_slot_map()
+        print("unplaced added words: ", self.unplaced_added_words)
+        print("extra added fallback placement: ", self._get_unplaced_added_after_reference_index())
+        print("raw insertion slots: ", self.added_slots)
+        print("corrected insertion slot map: ", self.corrected_added_slots)
         print("added words amt: ", self.added_amt)
         print("added words: ", self.added_lst)
         print("skipped words amt: ", self.skipped_amt)
         print("skipped words: ", self.skipped_lst)
-
+            
     
     # Angelo
     def __mispronunciation(self):
@@ -391,7 +626,8 @@ class AzureScoringService:
             })
 
         ref_index = 0
-        cooldown_remaining = 0 #added -sarah
+        
+        #cooldown_remaining = 0 #added -sarah
 
         for i, output in enumerate(self.user_audio_json):
             error_type = output.get("error_type", "")
@@ -405,7 +641,10 @@ class AzureScoringService:
             )
             ref_slot = ref_word_slots[ref_index] if ref_index < len(ref_word_slots) else {}
             ref_phonemes = ref_slot.get("phonemes", []) or []
-            ref_index += 1
+            
+            if word_text != expected_word:
+                ref_index += 1
+                continue
 
             # Nothing spoken in this reference slot
             if error_type == "Omission" and not user_phonemes:
@@ -418,24 +657,24 @@ class AzureScoringService:
             #creates a "cooldown" state if the user word doesnt match the reference word
             #temporarily to prevent words to be mistakenly scored as mispronoucned
             #exit cooldown if the spoken word matches the reference word
-            if cooldown_remaining > 0:
-                if word_text == expected_word:
-                    cooldown_remaining = 0
-                else:
-                    cooldown_remaining -= 1
-                    continue
+            #if cooldown_remaining > 0:
+            #    if word_text == expected_word:
+            #        cooldown_remaining = 0
+            #    else:
+            #        cooldown_remaining -= 1
+            #        continue
             #check if spoken and expected word are aligned
-            words_match_exact = bool(word_text and expected_word and word_text == expected_word)
+            #words_match_exact = bool(word_text and expected_word and word_text == expected_word)
             #close match is still aligned
-            words_match_close = (
-                bool(word_text and expected_word)
-                and jellyfish.jaro_winkler_similarity(word_text, expected_word) >= 0.88
-            )
+            #words_match_close = (
+            #    bool(word_text and expected_word)
+            #    and jellyfish.jaro_winkler_similarity(word_text, expected_word) >= 0.88
+            #)
             #if the user word is not exact or close, assume alignment has shifted because azure missed an added word
             #instead of marking the word as mispronounced, start a cooldown
-            if not words_match_exact and not words_match_close:
-                cooldown_remaining = 2 #skip next 2 words to realign. consider changing it to 1
-                continue    
+            #if not words_match_exact and not words_match_close:
+            #    cooldown_remaining = 2 #skip next 2 words to realign. consider changing it to 1
+            #    continue    
 
             # Azure bleeds the next inserted word's phoneme into this word's last phoneme
             # Skip it
@@ -471,6 +710,8 @@ class AzureScoringService:
                         "source": "azure_fallback",
                     })
                     self.mispronunciation_amt += 1
+                    
+            ref_index += 1
 
         print(f"Mispronounced ({self.mispronunciation_amt}): {self.mispronunciation_lst}")
 
