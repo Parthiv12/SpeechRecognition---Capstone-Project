@@ -601,6 +601,17 @@ function AttemptAudioPlayer({ url, title, styles, t }: { url?: string; title: st
   const [durationMins, setDurationMins] = React.useState(0);
   const [durationLoaded, setDurationLoaded] = React.useState(false);
 
+  const stopAndUnloadAudio = React.useCallback(async () => {
+    if (!audioSound) return;
+    try {
+      await audioSound.stopAsync();
+    } catch {}
+    try {
+      await audioSound.unloadAsync();
+    } catch {}
+    setIsPlaying(false);
+  }, [audioSound]);
+
   // Load audio duration on mount
   React.useEffect(() => {
     const loadDuration = async () => {
@@ -675,35 +686,29 @@ function AttemptAudioPlayer({ url, title, styles, t }: { url?: string; title: st
 
   React.useEffect(() => {
     return () => {
-      if (audioSound) {
-        audioSound.pauseAsync().then(() => audioSound.unloadAsync());
-      }
+      stopAndUnloadAudio();
     };
-  }, [audioSound]);
+  }, [stopAndUnloadAudio]);
 
   const navigation = useNavigation();
   React.useEffect(() => {
     const unsubscribe = navigation.addListener('blur', () => {
-      if (audioSound && isPlaying) {
-        audioSound.pauseAsync();
-        setIsPlaying(false);
-      }
+      stopAndUnloadAudio();
     });
     return unsubscribe;
-  }, [navigation, audioSound, isPlaying]);
+  }, [navigation, stopAndUnloadAudio]);
 
   React.useEffect(() => {
     const subscription = AppState.addEventListener("change", (nextAppState) => {
-      if (nextAppState.match(/inactive|background/) && audioSound && isPlaying) {
-        audioSound.pauseAsync();
-        setIsPlaying(false);
+      if (nextAppState.match(/inactive|background/)) {
+        stopAndUnloadAudio();
       }
     });
 
     return () => {
       subscription.remove();
     };
-  }, [audioSound, isPlaying]);
+  }, [stopAndUnloadAudio]);
 
   if (!url) return null;
 

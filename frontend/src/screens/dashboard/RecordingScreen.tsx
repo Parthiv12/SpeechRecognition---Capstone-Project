@@ -167,6 +167,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
   const [jobStatus, setJobStatus] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(false);
   const refSoundRef = useRef<Audio.Sound | null>(null);
+  const refAudioSoundRef = useRef<Audio.Sound | null>(null);
 
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [isFinished, setIsFinished] = useState(false);
@@ -174,6 +175,55 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
   //added these to track when active timing starts for the session duration 
   const sessionActiveStartRef = useRef<number | null>(null);
   const durationSyncInFlightRef = useRef(false);
+
+  const stopAllAudioPlayback = useCallback(async () => {
+    try {
+      if (currentTimeoutRef.current) {
+        clearTimeout(currentTimeoutRef.current);
+        currentTimeoutRef.current = null;
+      }
+
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
+
+      if (sound) {
+        try {
+          await sound.stopAsync();
+        } catch {}
+        try {
+          await sound.unloadAsync();
+        } catch {}
+      }
+
+      if (refSoundRef.current) {
+        try {
+          await refSoundRef.current.stopAsync();
+        } catch {}
+        try {
+          await refSoundRef.current.unloadAsync();
+        } catch {}
+        refSoundRef.current = null;
+      }
+
+      if (refAudioSoundRef.current) {
+        try {
+          await refAudioSoundRef.current.stopAsync();
+        } catch {}
+        try {
+          await refAudioSoundRef.current.unloadAsync();
+        } catch {}
+        refAudioSoundRef.current = null;
+      }
+
+      setIsPlaying(false);
+      setIsPlayingUser(false);
+      setIsPlayingWord(false);
+    } catch (err) {
+      console.log("Error stopping audio:", err);
+    }
+  }, [sound]);
 
   const words = text.split(" ");
   type wordStatus = "correct" | "mispronounced" | "timing" | "skipped" | "added" | "pending";
@@ -228,9 +278,10 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       resumeSessionTimer();
 
       return () => {
+        stopAllAudioPlayback();
         pushDurationDelta();
       };
-    }, [resumeSessionTimer, pushDurationDelta])
+    }, [resumeSessionTimer, pushDurationDelta, stopAllAudioPlayback])
   );
 
   //pause session timing if the app becomes inactive and resume when it returns
@@ -370,6 +421,16 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       currentTimeoutRef.current = null;
     }
 
+    if (refSoundRef.current) {
+      try {
+        await refSoundRef.current.stopAsync();
+      } catch {}
+      try {
+        await refSoundRef.current.unloadAsync();
+      } catch {}
+      refSoundRef.current = null;
+    }
+
     setIsPlayingWord(false);
     if (!reference_audio_uri) {
       console.log("No ref audio: ", !reference_audio_uri);
@@ -386,6 +447,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       console.log("LOOKUP:", refWordMapRef.current[word_index]);
 
       const { sound } = await Audio.Sound.createAsync({ uri }, {shouldPlay: false});
+      refSoundRef.current = sound;
       const status = await sound.getStatusAsync();
       if (!status.isLoaded || !status.durationMillis) {
         console.log("STATUS ISSUE ");
@@ -435,6 +497,9 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
           await sound.pauseAsync();
         }
         await sound.unloadAsync();
+        if (refSoundRef.current === sound) {
+          refSoundRef.current = null;
+        }
         currentTimeoutRef.current = null;
         setIsPlayingWord(false);
         
@@ -453,6 +518,11 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       setDoneEvaluation(true);
       return false;
     }
+    setProgress(0);
+    setJobStatus({
+      progress_percent: 0,
+      message: "Starting...",
+    });
     const formData = new FormData();
     setDoneEvaluation(false);
     formData.append("file", {
@@ -493,37 +563,6 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
     try {
       data = response.body ? JSON.parse(response.body) : null;
       console.log("response body parsed:", data);
-      console.log("\n\n\nWORD INDEX AND DATA: ", data.words);
-      console.log("\n\nREF WORDS: ", data.ref_audio_words);
-      const incorrectWords = []
-      const refWordInfo = []
-      for (let i = 0; i < data.words.length; i++) {
-        if (data.words[i]['status'] == 'mispronounced' || data.words[i]['status'] == 'timing') {
-          incorrectWords.push({
-            "word_index": data.words[i].word_index,
-            "word_text": data.words[i].word_text
-          });
-          refWordInfo.push({
-            "word_index": data.ref_audio_words[i].index,
-            "duration": data.ref_audio_words[i].duration,
-            "offset": data.ref_audio_words[i].offset,
-            "word_text": data.ref_audio_words[i].word,
-          })
-        }
-      }
-      refWordMapRef.current = Object.fromEntries(
-        data.ref_audio_words.map((w: any) => [
-          w.index,
-          {
-            duration: w.duration,
-            offset: w.offset,
-            word_text: w.word,
-          },
-        ])
-      );
-      setIncWordList(incorrectWords);
-      
-      
       
     } catch (parseErr) {
       console.log("json parse error:", parseErr);
@@ -549,8 +588,53 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       setDoneEvaluation(true);
       return false;
     }
+
+    const jobId = data?.job_id;
+    if (!jobId) {
+      Alert.alert("Recording Error", "Backend did not return job id.");
+      setDoneEvaluation(true);
+      return false;
+    }
+    console.log("JOB ID: ", jobId);    
+    let progress = 0;
+    while (progress < 100) {
+      await new Promise(r => setTimeout(r, 1000));
+
+      const statusRes = await fetch(`${API_URL}/job/${jobId}`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        }
+      });
+
+      const statusData = await statusRes.json();
+      progress = statusData?.progress ?? 0;
+      let msg = "Evaluationg...";
+
+      if (progress < 30) {
+        msg = "Preprocessing audio..."
+      } else if (progress < 65) {
+        msg = "Extracting pronunciation features..."
+      } else if (progress < 80) {
+        msg = "Scoring pronunciation..."
+      } else if (progress < 95) {
+        msg = "Finalizing results..."
+      }
+
+      setJobStatus({
+        progress_percent: progress,
+        message: msg
+      })
+      setProgress(progress);
+    }
+
+    const resultRes = await fetch(`${API_URL}/result/${jobId}`, {
+      headers: { Authorization: `Bearer ${token}`},
+    });
+    const resultData = await resultRes.json();
+    const scoreData = resultData?.final_score;
+
     // Ariq's original implementation with restructuring for functionality for Azure by Angelo
-    const scoreData = data;
+    
 
     if (!scoreData || scoreData.error) {
       Alert.alert(
@@ -560,6 +644,25 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       setDoneEvaluation(true);
       return false;
     }
+
+    refWordMapRef.current = Object.fromEntries(
+      scoreData.ref_audio_words.map((w: any) => [
+        w.index,
+        {
+          duration: w.duration,
+          offset: w.offset,
+          word_text: w.word,
+        },
+      ])
+    );
+
+    const incorrectWords: any[] = [];
+    (scoreData.words ?? []).forEach((w: any, i: number) => {
+      if (w.status === "mispronounced" || w.status === "timing") {
+        incorrectWords.push({ word_index: w.word_index, word_text: w.word_text});
+      }
+    });
+    setIncWordList(incorrectWords);
 
     setAttemptid(Number(scoreData.attempt_id ?? 0));
     setCorrectWordAmt(Number(scoreData.correct_words ?? 0));
@@ -867,9 +970,25 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
     setIsPlaying(true);
 
     const uri = `${API_URL}${reference_audio_uri}`;
+
+    if (refAudioSoundRef.current) {
+      try {
+        await refAudioSoundRef.current.stopAsync();
+      } catch {}
+      try {
+        await refAudioSoundRef.current.unloadAsync();
+      } catch {}
+      refAudioSoundRef.current = null;
+    }
+
     const { sound } = await Audio.Sound.createAsync({ uri });
+    refAudioSoundRef.current = sound;
     sound.setOnPlaybackStatusUpdate((status) => {
       if (status.isLoaded && status.didJustFinish) {
+        sound.unloadAsync().catch(() => undefined);
+        if (refAudioSoundRef.current === sound) {
+          refAudioSoundRef.current = null;
+        }
         setIsPlaying(false);
       }
     });

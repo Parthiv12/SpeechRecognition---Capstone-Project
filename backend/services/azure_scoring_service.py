@@ -221,20 +221,17 @@ class AzureScoringService:
         display_words = []
         ref_index = 0
         insertion_slot_idx = 0
-
         extra_added_by_ref_index = self._get_unplaced_added_after_reference_index()
-
         for item in self.user_audio_json:
             error_type = item.get("error_type")
             raw_word = item.get("word")
 
             if error_type == "Insertion":
-
                 if insertion_slot_idx in self.corrected_added_slots:
                     display_words.append({
                         "word_text": self.corrected_added_slots[insertion_slot_idx],
                         "status": "added"
-                    })             
+                    })
                 insertion_slot_idx += 1
                 continue
 
@@ -249,6 +246,7 @@ class AzureScoringService:
                     "status": word_results[ref_index]["status"],
                 })
                 ref_index += 1
+            
             
                 if ref_index in extra_added_by_ref_index:     
                     for added_word in extra_added_by_ref_index[ref_index]:
@@ -597,7 +595,7 @@ class AzureScoringService:
             if asr_insertions:
                 self.added_lst = self._reconcile_with_asr(raw_added_words, asr_insertions)
                 self.added_amt = len(self.added_lst)
-
+        
         self._build_corrected_added_slot_map()
         print("unplaced added words: ", self.unplaced_added_words)
         print("extra added fallback placement: ", self._get_unplaced_added_after_reference_index())
@@ -977,4 +975,3 @@ class AzureScoringService:
                 })
 
         return spoken_phonemes if spoken_phonemes else None
-                

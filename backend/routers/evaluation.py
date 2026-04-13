@@ -112,62 +112,104 @@ async def audio_stream(
     print(passage_text)
     print(reference_passage_id)
     print(session_id)
+    file_bytes = await audio_file.read()
+    filename = audio_file.filename
+    conn = get_conn()
     try:
-        service = AzureService(file=audio_file, reference_passage_text=passage_text, lang=language_code, session_id=session_id, reference_passage_id=reference_passage_id)
-        result = await service.assess()
-        
-        return result
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                INSERT INTO evaluation_jobs (status, progress)
+                VALUES ('processing', 0)
+                RETURNING id
+                """
+            )
+            job_id = cursor.fetchone()[0]
+        conn.commit()
+        service = AzureService(filebytes=file_bytes, filename=filename, reference_passage_text=passage_text, lang=language_code, session_id=session_id, reference_passage_id=reference_passage_id, job_id=job_id)
+        try:
+            async def run_job():
+                try:
+                    await run_in_threadpool(
+                        lambda: asyncio.run(service.assess())
+                    )
+                except Exception as e:
+                    print("error: ", e)
+                    raise HTTPException(status_code=400, detail="error")
+            try:
+                asyncio.create_task(run_job())
+                return {"job_id": job_id}
+            except Exception as e:
+                return
+        except Exception as e:
+            print("Preprocess Error: ", e)
+            raise HTTPException(status_code=500, detail="error")
+
+    except HTTPException as http_error:
+        print("HTTPException in /new_evaluation:", http_error.detail)
+        raise http_error
+
     except Exception as e:
-        print(e)
-        return {"error": str(e)}
+        print("UNHANDLED /new_evaluation ERROR:", repr(e))
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail="Unhandled evaluation error")
+
+    finally:
+        release_conn(conn)
+        
+        #previous 
+        # result = await service.assess()
+        # return result
+
+
 
     
 
-# @router.get("/job/{job_id}")
-# def get_job(job_id: int):
+@router.get("/job/{job_id}")
+def get_job(job_id: int):
     
-#     conn = get_conn()
-#     try:
-#         with conn.cursor() as cursor:
-#             cursor.execute(
-#                 """
-#                 SELECT progress, status
-#                 FROM evaluation_jobs
-#                 WHERE id=%s
-#                 """,
-#                 (job_id,),
-#             )
-#             row = cursor.fetchone()
-#             if not row:
-#                 return {"status": "not_found"}
+    conn = get_conn()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT progress, status
+                FROM evaluation_jobs
+                WHERE id=%s
+                """,
+                (job_id,),
+            )
+            row = cursor.fetchone()
+            if not row:
+                return {"status": "not_found"}
 
-#             return {
-#                 "progress": row[0],
-#                 "status": row[1],
-#             }
-#     finally:
-#         release_conn(conn)
+            return {
+                "progress": row[0],
+                "status": row[1],
+            }
+    finally:
+        release_conn(conn)
         
         
-# @router.get("/result/{job_id}")
-# def get_result(job_id: int):
-#     conn = get_conn()
-#     try:
-#         with conn.cursor() as cursor:
-#             cursor.execute(
-#                 """
-#                 SELECT final_score_json
-#                 FROM evaluation_jobs
-#                 WHERE id=%s
-#                 """,
-#                 (job_id,),
-#             )
-#             row = cursor.fetchone()
+@router.get("/result/{job_id}")
+def get_result(job_id: int):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT final_score_json
+                FROM evaluation_jobs
+                WHERE id=%s
+                """,
+                (job_id,),
+            )
+            row = cursor.fetchone()
 
-#             if not row:
-#                 return {"status": "not_found"}
-#             return {
-#                 "final_score": row[0]
-#             }
-#     finally:
-#         release_conn(conn)
+            if not row:
+                return {"status": "not_found"}
+            return {
+                "final_score": row[0]
+            }
+    finally:
+        release_conn(conn)
