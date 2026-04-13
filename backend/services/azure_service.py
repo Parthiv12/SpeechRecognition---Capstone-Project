@@ -139,29 +139,52 @@ def _inject_rescued_insertions(final_words, rescued_insertions):
     return out
 
 class AzureService:
-    def __init__(self, lang, file, reference_passage_text, session_id, reference_passage_id):
-        self.__file = file
+    def __init__(self, lang, reference_passage_text, session_id, reference_passage_id, filebytes, filename, job_id=None,):
+        # self.__file = file
+        self.__filename = filename
+        self.__filebytes = filebytes
         self.processed = None
         self.attempt_id = None
         self.__lang = lang
         self.__reference_passage_text = reference_passage_text
         self.__session_id = session_id
         self.__reference_passage_id = reference_passage_id
+        self.job_id = job_id
 
     async def assess(self):
         await self.__preprocess()
         return await self.__pronunciation_assessment_continuous_from_file()
     
+    def _update_job(self, progress, status="processing"):
+        if not self.job_id:
+            return 
+        
+        conn = get_conn()
+        try:
+            conn.autocommit = True
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                        UPDATE evaluation_jobs
+                        SET progress=%s, status=%s
+                        WHERE id=%s
+                    """,
+                    (progress, status, self.job_id),
+                )
+            conn.commit()
+        finally:
+            release_conn(conn)
+    
     async def __preprocess(self):
         conn = get_conn()
         tmp_abs_path = ""
         try:
-            filename = self.__file.filename or ""
+            filename = self.__filename or ""
             ext = filename.split(".")[-1].lower()
 
             tmp_dir = os.path.join("backend", "user_audio_upload", "tmp")
             os.makedirs(tmp_dir, exist_ok=True)
-            content = await self.__file.read()
+            content = self.__filebytes
             print("SIZE OF RECORDING: ", len(content))
             if len(content) < 2000:  
                 raise HTTPException(status_code=400, detail="Recording too short")
@@ -206,9 +229,13 @@ class AzureService:
                 conn.commit()
                 print("ATTEMPT ID: ", attempt_id)
                 self.attempt_id = attempt_id
+                self._update_job(30)
+                print("UPDATED JOB TO 30")
             self.processed = processed_abs_path
         except Exception as e:
             conn.rollback()
+            if self.job_id:
+                self._update_job(0, "error")
             print("ERROR IN PREPROCESS: ", e)
             raise
         finally:
@@ -264,7 +291,8 @@ class AzureService:
             if w.strip(string.punctuation)
         ]
         print("ACTUAL (ASR pass):", actual_words)
-        
+        self._update_job(65)
+        print("UPDATED JOB TO 65")
         # create pronunciation assessment config, set grading system, granularity and if enable miscue based on your requirement.
         
         enable_miscue = True
@@ -348,7 +376,8 @@ class AzureService:
 
         print("ACTUAL (PA backbone):", pa_words)
         print("ACTUAL (final):", actual_words)
-
+        self._update_job(80)
+        print("UPDATED JOB TO 80")
         if enable_miscue:
             final_words = []
             if pa_words:
@@ -435,6 +464,8 @@ class AzureService:
             print("RAW RESULTS")
             ## Prints refined json, when scoring has been implemented this can be removed.
             output = combine_final_raw(final_words, raw_results[-1])
+            self._update_job(95)
+            print("UPDATED JOB TO 95")
             scoring_service = AzureScoringService(
                 attempt_id=self.attempt_id,     #added for getting attempt id for db insert in azure scoring service -sarah
                 reference_passage_id=self.__reference_passage_id,
@@ -467,6 +498,19 @@ class AzureService:
                 release_conn(conn)
             if isinstance(result, dict):
                 result["attempt_id"] = self.attempt_id
+            conn = get_conn()
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                        UPDATE evaluation_jobs
+                        SET PROGRESS=100,
+                        status='done',
+                        final_score_json=%s
+                        WHERE id=%s
+                    """,
+                    (json.dumps(result), self.job_id)
+                )
+            release_conn(conn)
             return result
 
         return None
