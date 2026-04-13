@@ -118,17 +118,7 @@ export default function ProgressAnalyticsScreen({ route }: Props) {
     return sessions.slice(0, 5);
   }, [sessions]);
 
-  // changed total session time duration format -sarah
-  // shows whole minutes/seconds instead of decimal minute values
-  const minutes = Math.floor(overallStats.totalPracticeMinutes);
-  const seconds = Math.round(
-    (overallStats.totalPracticeMinutes - minutes) * 60
-  );
-
-  const formattedDuration =
-    minutes > 0
-      ? `${minutes} min${seconds > 0 ? ` ${seconds} sec` : ""}`
-      : `${seconds} sec`;
+  const formattedDuration = formatDuration(overallStats.totalPracticeMinutes);
   return (
     <SafeAreaView
       style={[dashboardStyles.container, { paddingTop: 0 }]}
@@ -593,16 +583,6 @@ function buildLanguageStats(sessions: PracticeSession[]) {
 
   return Array.from(languageMap.values())
     .map((entry) => {
-      //adjusted to format each language's accumulated practice time
-      //to match the same min/sec display as the rest of the analytics page 
-      const minutes = Math.floor(Number(entry.totalDurationMin));
-      const seconds = Math.round((Number(entry.totalDurationMin) - minutes) * 60);
-
-      const formattedDuration =
-        minutes > 0
-          ? `${minutes} min${seconds > 0 ? ` ${seconds} sec` : ""}`
-          : `${seconds} sec`;
-
       return {
         language: getLanguageName(entry.language),
         totalPassages: entry.totalPassages,
@@ -611,13 +591,25 @@ function buildLanguageStats(sessions: PracticeSession[]) {
             ? Math.round(entry.totalScore / entry.totalPassages)
             : 0,
         bestScore: entry.bestScore,
-        totalDurationMin: formattedDuration,
+        totalDurationMin: formatDuration(entry.totalDurationMin),
         sessionCount: entry.sessionIds.size,
       };
     })
     .sort((a, b) => b.totalPassages - a.totalPassages);
   }
 
+function formatDuration(totalMinutes: number): string {
+  const totalSeconds = totalMinutes * 60;
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const mins = Math.floor((totalSeconds % 3600) / 60);
+  const secs = Math.round(totalSeconds % 60);
+
+  if (days > 0) return `${days}d${hours > 0 ? ` ${hours}h` : ""}`;
+  if (hours > 0) return `${hours}h${mins > 0 ? ` ${mins} min` : ""}`;
+  if (mins > 0) return `${mins} min${secs > 0 ? ` ${secs} sec` : ""}`;
+  return `${secs} sec`;
+}
 
 function scoreColor(score: number, t: Theme) {
   if (score >= 90) return { color: t.colors.success };
