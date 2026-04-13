@@ -561,6 +561,11 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       setDoneEvaluation(true);
       return false;
     }
+    setProgress(0);
+    setJobStatus({
+      progress_percent: 0,
+      message: "Starting...",
+    });
     const formData = new FormData();
     setDoneEvaluation(false);
     formData.append("file", {
@@ -601,37 +606,6 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
     try {
       data = response.body ? JSON.parse(response.body) : null;
       console.log("response body parsed:", data);
-      console.log("\n\n\nWORD INDEX AND DATA: ", data.words);
-      console.log("\n\nREF WORDS: ", data.ref_audio_words);
-      const incorrectWords = []
-      const refWordInfo = []
-      for (let i = 0; i < data.words.length; i++) {
-        if (data.words[i]['status'] == 'mispronounced' || data.words[i]['status'] == 'timing') {
-          incorrectWords.push({
-            "word_index": data.words[i].word_index,
-            "word_text": data.words[i].word_text
-          });
-          refWordInfo.push({
-            "word_index": data.ref_audio_words[i].index,
-            "duration": data.ref_audio_words[i].duration,
-            "offset": data.ref_audio_words[i].offset,
-            "word_text": data.ref_audio_words[i].word,
-          })
-        }
-      }
-      refWordMapRef.current = Object.fromEntries(
-        data.ref_audio_words.map((w: any) => [
-          w.index,
-          {
-            duration: w.duration,
-            offset: w.offset,
-            word_text: w.word,
-          },
-        ])
-      );
-      setIncWordList(incorrectWords);
-      
-      
       
     } catch (parseErr) {
       console.log("json parse error:", parseErr);
@@ -657,8 +631,53 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       setDoneEvaluation(true);
       return false;
     }
+
+    const jobId = data?.job_id;
+    if (!jobId) {
+      Alert.alert("Recording Error", "Backend did not return job id.");
+      setDoneEvaluation(true);
+      return false;
+    }
+    console.log("JOB ID: ", jobId);    
+    let progress = 0;
+    while (progress < 100) {
+      await new Promise(r => setTimeout(r, 1000));
+
+      const statusRes = await fetch(`${API_URL}/job/${jobId}`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        }
+      });
+
+      const statusData = await statusRes.json();
+      progress = statusData?.progress ?? 0;
+      let msg = "Evaluationg...";
+
+      if (progress < 30) {
+        msg = "Preprocessing audio..."
+      } else if (progress < 65) {
+        msg = "Extracting pronunciation features..."
+      } else if (progress < 80) {
+        msg = "Scoring pronunciation..."
+      } else if (progress < 95) {
+        msg = "Finalizing results..."
+      }
+
+      setJobStatus({
+        progress_percent: progress,
+        message: msg
+      })
+      setProgress(progress);
+    }
+
+    const resultRes = await fetch(`${API_URL}/result/${jobId}`, {
+      headers: { Authorization: `Bearer ${token}`},
+    });
+    const resultData = await resultRes.json();
+    const scoreData = resultData?.final_score;
+
     // Ariq's original implementation with restructuring for functionality for Azure by Angelo
-    const scoreData = data;
+    
 
     if (!scoreData || scoreData.error) {
       Alert.alert(
@@ -668,6 +687,25 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       setDoneEvaluation(true);
       return false;
     }
+
+    refWordMapRef.current = Object.fromEntries(
+      scoreData.ref_audio_words.map((w: any) => [
+        w.index,
+        {
+          duration: w.duration,
+          offset: w.offset,
+          word_text: w.word,
+        },
+      ])
+    );
+
+    const incorrectWords: any[] = [];
+    (scoreData.words ?? []).forEach((w: any, i: number) => {
+      if (w.status === "mispronounced" || w.status === "timing") {
+        incorrectWords.push({ word_index: w.word_index, word_text: w.word_text});
+      }
+    });
+    setIncWordList(incorrectWords);
 
     setAttemptid(Number(scoreData.attempt_id ?? 0));
     setCorrectWordAmt(Number(scoreData.correct_words ?? 0));
