@@ -1,4 +1,4 @@
-﻿// Entire page is implemented by Ariq Chowdhury
+// Entire page is implemented by Ariq Chowdhury
 // Angelo cleanup: playback/footer area styling + some small request/layout fixes
 // Angelo Updated: evaluate upload now uses shared axios api client and validates local audio before upload
 // Angelo Fixed: preserve prior passages across Library <-> RecordingScreen <-> SessionDetails
@@ -167,7 +167,6 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
   const [jobStatus, setJobStatus] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(false);
   const refSoundRef = useRef<Audio.Sound | null>(null);
-  const refAudioSoundRef = useRef<Audio.Sound | null>(null);
 
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [isFinished, setIsFinished] = useState(false);
@@ -229,47 +228,9 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       resumeSessionTimer();
 
       return () => {
-        // Stop all audio playback when leaving screen
-        const cleanupAudio = async () => {
-          try {
-            // Stop and unload user audio
-            if (sound) {
-              await sound.stopAsync();
-              await sound.unloadAsync();
-            }
-            
-            // Stop and unload reference audio word playback
-            if (refSoundRef.current) {
-              await refSoundRef.current.stopAsync();
-              await refSoundRef.current.unloadAsync();
-              refSoundRef.current = null;
-            }
-            
-            // Stop and unload reference audio full playback
-            if (refAudioSoundRef.current) {
-              await refAudioSoundRef.current.stopAsync();
-              await refAudioSoundRef.current.unloadAsync();
-              refAudioSoundRef.current = null;
-            }
-            
-            // Clear any pending timeouts
-            if (currentTimeoutRef.current) {
-              clearTimeout(currentTimeoutRef.current);
-              currentTimeoutRef.current = null;
-            }
-            
-            setIsPlayingUser(false);
-            setIsPlayingWord(false);
-            setIsPlaying(false);
-          } catch (err) {
-            console.log("Error cleaning up audio:", err);
-          }
-        };
-        
-        cleanupAudio();
         pushDurationDelta();
       };
-    }, [resumeSessionTimer, pushDurationDelta, sound])
+    }, [resumeSessionTimer, pushDurationDelta])
   );
 
   //pause session timing if the app becomes inactive and resume when it returns
@@ -286,45 +247,6 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       sub.remove();
     };
   }, [resumeSessionTimer, pushDurationDelta]);
-
-  // Cleanup all audio on component unmount
-  useEffect(() => {
-    return () => {
-      const cleanupAudio = async () => {
-        try {
-          // Stop and unload user audio
-          if (sound) {
-            await sound.stopAsync();
-            await sound.unloadAsync();
-          }
-          
-          // Stop and unload reference audio word playback
-          if (refSoundRef.current) {
-            await refSoundRef.current.stopAsync();
-            await refSoundRef.current.unloadAsync();
-            refSoundRef.current = null;
-          }
-          
-          // Stop and unload reference audio full playback
-          if (refAudioSoundRef.current) {
-            await refAudioSoundRef.current.stopAsync();
-            await refAudioSoundRef.current.unloadAsync();
-            refAudioSoundRef.current = null;
-          }
-          
-          // Clear any pending timeouts
-          if (currentTimeoutRef.current) {
-            clearTimeout(currentTimeoutRef.current);
-            currentTimeoutRef.current = null;
-          }
-        } catch (err) {
-          console.log("Error cleaning up audio on unmount:", err);
-        }
-      };
-      
-      cleanupAudio();
-    };
-  }, [sound]);
 
   // Gets called when a user clicks on Try Another button
   // Ariq
@@ -448,19 +370,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       currentTimeoutRef.current = null;
     }
 
-    // If already playing, stop playback
-    if (isPlayingWord && refSoundRef.current) {
-      try {
-        await refSoundRef.current.stopAsync();
-        await refSoundRef.current.unloadAsync();
-      } catch (err) {
-        console.log("Error stopping word playback:", err);
-      }
-      refSoundRef.current = null;
-      setIsPlayingWord(false);
-      return;
-    }
-
+    setIsPlayingWord(false);
     if (!reference_audio_uri) {
       console.log("No ref audio: ", !reference_audio_uri);
       return;
@@ -476,8 +386,6 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       console.log("LOOKUP:", refWordMapRef.current[word_index]);
 
       const { sound } = await Audio.Sound.createAsync({ uri }, {shouldPlay: false});
-      refSoundRef.current = sound;
-      
       const status = await sound.getStatusAsync();
       if (!status.isLoaded || !status.durationMillis) {
         console.log("STATUS ISSUE ");
@@ -522,33 +430,17 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       await sound.playAsync();
 
       currentTimeoutRef.current = setTimeout(async () => {
-        try {
-          const status = await sound.getStatusAsync();
-          if (status.isLoaded && status.isPlaying) {
-            await sound.pauseAsync();
-          }
-          await sound.unloadAsync();
-          if (refSoundRef.current === sound) {
-            refSoundRef.current = null;
-          }
-        } catch (err) {
-          console.log("Error stopping word playback:", err);
+        const status = await sound.getStatusAsync();
+        if (status.isLoaded && status.isPlaying) {
+          await sound.pauseAsync();
         }
+        await sound.unloadAsync();
         currentTimeoutRef.current = null;
         setIsPlayingWord(false);
         
       }, play);
     } catch (error) {
       console.log("ERROR IN PLAYBACK WORD: ", error);
-      setIsPlayingWord(false);
-      if (refSoundRef.current) {
-        try {
-          await refSoundRef.current.unloadAsync();
-          refSoundRef.current = null;
-        } catch (err) {
-          console.log("Error cleaning up sound on error:", err);
-        }
-      }
     }
   };
 
@@ -1012,28 +904,15 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
     if (isPlaying || !reference_audio_uri) return;
     setIsPlaying(true);
 
-    try {
-      const uri = `${API_URL}${reference_audio_uri}`;
-      const { sound } = await Audio.Sound.createAsync({ uri });
-      refAudioSoundRef.current = sound;
-      
-      sound.setOnPlaybackStatusUpdate((status) => {
-        if (status.isLoaded && status.didJustFinish) {
-          setIsPlaying(false);
-          // Cleanup after playback finishes
-          sound.unloadAsync().then(() => {
-            if (refAudioSoundRef.current === sound) {
-              refAudioSoundRef.current = null;
-            }
-          });
-        }
-      });
+    const uri = `${API_URL}${reference_audio_uri}`;
+    const { sound } = await Audio.Sound.createAsync({ uri });
+    sound.setOnPlaybackStatusUpdate((status) => {
+      if (status.isLoaded && status.didJustFinish) {
+        setIsPlaying(false);
+      }
+    });
 
-      await sound.playAsync();
-    } catch (err) {
-      console.log("Error playing reference audio:", err);
-      setIsPlaying(false);
-    }
+    await sound.playAsync();
   };
 
     // Termination of assessing words
@@ -1305,7 +1184,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
                 onPress={handlePlayAudio}
                 disabled={isPlaying}
               >
-                <Text style={styles.playAudio}>Γû╢ Play Reference Audio</Text>
+                <Text style={styles.playAudio}>▶ Play Reference Audio</Text>
               </Pressable>
             )}
 
@@ -1324,7 +1203,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
               onPress={handleRecord}
             >
               <Text style={styles.recordText}>
-                {recording ? "Γûá Stop Recording" : "ßüèßüè||ßüè Record Your Voice"}
+                {recording ? "■ Stop Recording" : "၊၊||၊ Record Your Voice"}
               </Text>
             </Pressable>
           </View>
