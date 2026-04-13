@@ -124,6 +124,25 @@ def _is_severe_phoneme_mismatch(mismatched, user_phonemes, ref_phonemes):
         return True
     return False
 
+# Added by Sarah
+def _normalize_words(words):
+    return [
+        str(w).strip(string.punctuation).lower()
+        for w in (words or [])
+        if str(w).strip(string.punctuation)
+    ]
+
+# Added by Sarah
+def _has_visible_phoneme_labels(phoneme_entries, is_reference=False):
+    if not phoneme_entries:
+        return False
+
+    for entry in phoneme_entries:
+        label = _get_actual_phoneme(entry, is_reference=is_reference)
+        if str(label or "").strip():
+            return True
+    return False
+
 class AzureScoringService:
     def __init__(self, attempt_id, reference_passage_id, reference_passage_text, user_audio_json, actual_text, asr_pass):
         self.attempt_id = attempt_id #added for db -sarah
@@ -301,6 +320,11 @@ class AzureScoringService:
 
                 if isinstance(self.reference_audio_json, str):
                     self.reference_audio_json = json.loads(self.reference_audio_json)
+                    
+                self.reference_asr_words = _normalize_words(
+                    self.reference_audio_json.get("asr_words", [])
+                )
+
                 self.__added_skipped()
                 self.__mispronunciation()
                 self.__reclassify_mispronunciations()
@@ -605,7 +629,37 @@ class AzureScoringService:
         print("added words: ", self.added_lst)
         print("skipped words amt: ", self.skipped_amt)
         print("skipped words: ", self.skipped_lst)
-            
+
+    #added by Sarah
+    def _asr_replace_candidates(self):
+        reference_tokens = self.reference_asr_words or [
+            self.__normalize_word_text(w)
+            for w in self.reference_passage_text.split()
+            if self.__normalize_word_text(w)
+        ]
+
+        user_tokens = [
+            self.__normalize_word_text(w)
+            for w in self.asr_pass
+            if self.__normalize_word_text(w)
+        ]
+
+        matcher = difflib.SequenceMatcher(None, reference_tokens, user_tokens)
+        replacements = {}
+
+        for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+            if tag != "replace":
+                continue
+
+            ref_chunk = reference_tokens[i1:i2]
+            user_chunk = user_tokens[j1:j2]
+
+            for offset in range(min(len(ref_chunk), len(user_chunk))):
+                expected = ref_chunk[offset]
+                said = user_chunk[offset]
+                replacements.setdefault(expected, []).append(said)
+
+        return replacements      
     
     # Angelo
     def __mispronunciation(self):
@@ -622,6 +676,9 @@ class AzureScoringService:
                 "word": str(rw.get("Word") or "").strip().lower(),
                 "phonemes": rw.get("Phonemes", []) or [],
             })
+
+        asr_replace_map = self._asr_replace_candidates()
+        used_replacement_counts = {}
 
         ref_index = 0
         
@@ -640,14 +697,16 @@ class AzureScoringService:
             ref_slot = ref_word_slots[ref_index] if ref_index < len(ref_word_slots) else {}
             ref_phonemes = ref_slot.get("phonemes", []) or []
             
-            if word_text != expected_word:
-                ref_index += 1
-                continue
+            #if word_text != expected_word:
+            #    ref_index += 1
+            #    continue
 
             # Nothing spoken in this reference slot
             if error_type == "Omission" and not user_phonemes:
+                ref_index += 1
                 continue
             if not user_phonemes:
+                ref_index += 1
                 continue
 
             #fixed issue of added words not properly recognized by Azure messing up the alignment  
@@ -685,9 +744,19 @@ class AzureScoringService:
                 if avg_other > 0 and last_dur / avg_other > 2.0:
                     print(f"Suppressed absorption artifact: {output['word']!r} "
                           f"(last phoneme {last_dur} vs avg others {avg_other:.0f})")
+                    ref_index += 1
                     continue
 
-            if ref_phonemes:
+            user_has_labels = _has_visible_phoneme_labels(user_phonemes, is_reference=False)
+            ref_has_labels = _has_visible_phoneme_labels(ref_phonemes, is_reference=True)
+
+            # keeping alignment protection when phoneme labels are present
+            if user_has_labels and ref_has_labels:
+                if word_text != expected_word:
+                    ref_index += 1
+                    continue
+
+            if ref_phonemes and user_has_labels and ref_has_labels:
                 mismatched = _compare_phoneme_sequences(user_phonemes, ref_phonemes)
                 if _is_severe_phoneme_mismatch(mismatched, user_phonemes, ref_phonemes):
                     self.mispronunciation_lst.append({
@@ -700,6 +769,13 @@ class AzureScoringService:
                     })
                     self.mispronunciation_amt += 1
             else:
+                replaced_words = asr_replace_map.get(expected_word, [])
+                used_idx = used_replacement_counts.get(expected_word, 0)
+                replacement_word = replaced_words[used_idx] if used_idx < len(replaced_words) else None
+
+                if replacement_word is not None:
+                    used_replacement_counts[expected_word] = used_idx + 1
+
                 if error_type == "Mispronunciation":
                     self.mispronunciation_lst.append({
                         "expected": output["word"],
