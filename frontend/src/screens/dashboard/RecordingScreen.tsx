@@ -167,6 +167,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
   const [jobStatus, setJobStatus] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(false);
   const refSoundRef = useRef<Audio.Sound | null>(null);
+  const refAudioSoundRef = useRef<Audio.Sound | null>(null);
 
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [isFinished, setIsFinished] = useState(false);
@@ -174,6 +175,55 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
   //added these to track when active timing starts for the session duration 
   const sessionActiveStartRef = useRef<number | null>(null);
   const durationSyncInFlightRef = useRef(false);
+
+  const stopAllAudioPlayback = useCallback(async () => {
+    try {
+      if (currentTimeoutRef.current) {
+        clearTimeout(currentTimeoutRef.current);
+        currentTimeoutRef.current = null;
+      }
+
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
+
+      if (sound) {
+        try {
+          await sound.stopAsync();
+        } catch {}
+        try {
+          await sound.unloadAsync();
+        } catch {}
+      }
+
+      if (refSoundRef.current) {
+        try {
+          await refSoundRef.current.stopAsync();
+        } catch {}
+        try {
+          await refSoundRef.current.unloadAsync();
+        } catch {}
+        refSoundRef.current = null;
+      }
+
+      if (refAudioSoundRef.current) {
+        try {
+          await refAudioSoundRef.current.stopAsync();
+        } catch {}
+        try {
+          await refAudioSoundRef.current.unloadAsync();
+        } catch {}
+        refAudioSoundRef.current = null;
+      }
+
+      setIsPlaying(false);
+      setIsPlayingUser(false);
+      setIsPlayingWord(false);
+    } catch (err) {
+      console.log("Error stopping audio:", err);
+    }
+  }, [sound]);
 
   const words = text.split(" ");
   type wordStatus = "correct" | "mispronounced" | "timing" | "skipped" | "added" | "pending";
@@ -228,9 +278,10 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       resumeSessionTimer();
 
       return () => {
+        stopAllAudioPlayback();
         pushDurationDelta();
       };
-    }, [resumeSessionTimer, pushDurationDelta])
+    }, [resumeSessionTimer, pushDurationDelta, stopAllAudioPlayback])
   );
 
   //pause session timing if the app becomes inactive and resume when it returns
@@ -370,6 +421,16 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       currentTimeoutRef.current = null;
     }
 
+    if (refSoundRef.current) {
+      try {
+        await refSoundRef.current.stopAsync();
+      } catch {}
+      try {
+        await refSoundRef.current.unloadAsync();
+      } catch {}
+      refSoundRef.current = null;
+    }
+
     setIsPlayingWord(false);
     if (!reference_audio_uri) {
       console.log("No ref audio: ", !reference_audio_uri);
@@ -386,6 +447,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       console.log("LOOKUP:", refWordMapRef.current[word_index]);
 
       const { sound } = await Audio.Sound.createAsync({ uri }, {shouldPlay: false});
+      refSoundRef.current = sound;
       const status = await sound.getStatusAsync();
       if (!status.isLoaded || !status.durationMillis) {
         console.log("STATUS ISSUE ");
@@ -435,6 +497,9 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
           await sound.pauseAsync();
         }
         await sound.unloadAsync();
+        if (refSoundRef.current === sound) {
+          refSoundRef.current = null;
+        }
         currentTimeoutRef.current = null;
         setIsPlayingWord(false);
         
@@ -905,9 +970,25 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
     setIsPlaying(true);
 
     const uri = `${API_URL}${reference_audio_uri}`;
+
+    if (refAudioSoundRef.current) {
+      try {
+        await refAudioSoundRef.current.stopAsync();
+      } catch {}
+      try {
+        await refAudioSoundRef.current.unloadAsync();
+      } catch {}
+      refAudioSoundRef.current = null;
+    }
+
     const { sound } = await Audio.Sound.createAsync({ uri });
+    refAudioSoundRef.current = sound;
     sound.setOnPlaybackStatusUpdate((status) => {
       if (status.isLoaded && status.didJustFinish) {
+        sound.unloadAsync().catch(() => undefined);
+        if (refAudioSoundRef.current === sound) {
+          refAudioSoundRef.current = null;
+        }
         setIsPlaying(false);
       }
     });
