@@ -1,10 +1,10 @@
-// Entire page is implemented by Ariq Chowdhury
+﻿// Entire page is implemented by Ariq Chowdhury
 // Angelo cleanup: playback/footer area styling + some small request/layout fixes
 // Angelo Updated: evaluate upload now uses shared axios api client and validates local audio before upload
 // Angelo Fixed: preserve prior passages across Library <-> RecordingScreen <-> SessionDetails
 
 import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import { AppState, AppStateStatus, TouchableOpacity, useWindowDimensions } from "react-native";
+import { AppState, AppStateStatus, TouchableOpacity} from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { api } from "../../api";
 import { View, Text, ScrollView, StyleSheet, Pressable, Animated, Modal, ActivityIndicator, Alert, Platform } from 'react-native';
@@ -144,8 +144,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
   }, []);
 
   const t = useTheme();
-  const { width: screenWidth } = useWindowDimensions();
-  const styles = useMemo(() => makeStyles(t, screenWidth), [t, screenWidth]);
+  const styles = useMemo(() => makeStyles(t), [t]);
 
   const [sound, setSound] = useState<Audio.Sound | null>(null);
   const [duration, setDuration] = useState(0);
@@ -1077,50 +1076,48 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
                 <MaterialIcons name="delete" size={16} color={t.colors.danger} />
               </Pressable>
 
-              <View style={styles.playbackBlock}>
-                <View style={styles.waveForm}>
-                  {!isPlayingUser && (
-                    <Pressable style={styles.playButton} onPress={playUserAudio}>
-                      <MaterialIcons name="play-arrow" size={24} color="#fff" style={styles.playIcon} />
-                    </Pressable>
-                  )}
+              <View style={styles.waveForm}>
+                {!isPlayingUser && (
+                  <Pressable style={styles.playButton} onPress={playUserAudio}>
+                    <MaterialIcons name="play-arrow" size={24} color="#fff" style={styles.playIcon} />
+                  </Pressable>
+                )}
 
-                  {isPlayingUser && (
-                    <Pressable style={styles.playButton} onPress={pauseUserAudio}>
-                      <MaterialIcons name="pause" size={24} color="#fff" />
-                    </Pressable>
-                  )}
+                {isPlayingUser && (
+                  <Pressable style={styles.playButton} onPress={pauseUserAudio}>
+                    <MaterialIcons name="pause" size={24} color="#fff" />
+                  </Pressable>
+                )}
 
-                  <View style={styles.waveContainer}>
-                    {[
-                      8, 14, 10, 18, 6, 16, 12, 9, 20, 7, 15, 11, 13, 6, 17, 8, 14,
-                      10, 18, 6, 16, 12, 9, 20, 7, 15, 11, 13, 6, 17, 20, 7, 15, 11,
-                      13, 6, 17,
-                    ].map((h, i, arr) => {
-                      const threshold = (i + 1) / arr.length;
+                <View style={styles.waveContainer}>
+                  {[
+                    8, 14, 10, 18, 6, 16, 12, 9, 20, 7, 15, 11, 13, 6, 17, 8, 14,
+                    10, 18, 6, 16, 12, 9, 20, 7, 15, 11, 13, 6, 17, 20, 7, 15, 11,
+                    13, 6, 17,
+                  ].map((h, i, arr) => {
+                    const threshold = (i + 1) / arr.length;
 
-                      return (
-                        <View
-                          key={i}
-                          style={[
-                            styles.waveBar,
-                            { height: Math.min(15, Math.max(4, Math.round(h * 0.68))) },
-                            {
-                              backgroundColor:
-                                waveFill >= threshold ? "#065cdc" : "#507fc4",
-                            },
-                          ]}
-                        />
-                      );
-                    })}
-                  </View>
+                    return (
+                      <View
+                        key={i}
+                        style={[
+                          styles.waveBar,
+                          { height: h },
+                          {
+                            backgroundColor:
+                              waveFill >= threshold ? "#065cdc" : "#507fc4",
+                          },
+                        ]}
+                      />
+                    );
+                  })}
                 </View>
-
-                <Text style={styles.audioTime}>
-                  {displayMinutes}:{displaySeconds.toString().padStart(2, "0")} /{" "}
-                  {minutes}:{seconds}
-                </Text>
               </View>
+
+              <Text style={styles.audioTime}>
+                {displayMinutes}:{displaySeconds.toString().padStart(2, "0")} /{" "}
+                {minutes}:{seconds}
+              </Text>
             </View>
 
             <View style={[styles.footerRow, { paddingTop: insets.bottom }]}>
@@ -1149,7 +1146,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
                 onPress={handlePlayAudio}
                 disabled={isPlaying}
               >
-                <Text style={styles.playAudio}>▶ Play Reference Audio</Text>
+                <Text style={styles.playAudio}>Γû╢ Play Reference Audio</Text>
               </Pressable>
             )}
 
@@ -1168,7 +1165,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
               onPress={handleRecord}
             >
               <Text style={styles.recordText}>
-                {recording ? "■ Stop Recording" : "၊၊||၊ Record Your Voice"}
+                {recording ? "Γûá Stop Recording" : "ßüèßüè||ßüè Record Your Voice"}
               </Text>
             </Pressable>
           </View>
@@ -1180,15 +1177,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
 
 
 // Stlying
-function makeStyles(t: Theme, screenWidth: number) {
-  const clamp = (value: number, min: number, max: number) =>
-    Math.min(max, Math.max(min, value));
-
-  const deleteSize = Math.round(clamp(screenWidth * 0.12, 42, 52));
-  const playSize = Math.round(clamp(screenWidth * 0.095, 32, 42));
-  const waveHeight = Math.round(clamp(screenWidth * 0.165, 54, 68));
-  const waveTopOffset = Math.round(clamp(screenWidth * 0.02, 8, 12)) + 9;
-
+function makeStyles(t: Theme) {
   return StyleSheet.create({
     container: {
       flex: 1,
@@ -1204,7 +1193,7 @@ function makeStyles(t: Theme, screenWidth: number) {
       borderRadius: 16,
       paddingHorizontal: 10,
       paddingVertical: 6,
-      marginBottom: -10, 
+      marginBottom: -10,
     },
     audioCardTop: {
       flexDirection: "row",
@@ -1274,46 +1263,34 @@ function makeStyles(t: Theme, screenWidth: number) {
       alignItems: "center",
     },
     deleteAudio: {
-      width: deleteSize,
-      height: deleteSize,
+      width: 47,
+      height: 47,
       backgroundColor: "rgba(210,75,75,0.12)",
       borderRadius: 16,
-      marginRight: 10,
+      marginRight: 12,
       padding: 4,
       alignItems: "center",
       justifyContent: "center",
     },
-    playbackBlock: {
-      flex: 1,
-      minWidth: 0,
-      flexDirection: "column",
-      alignItems: "stretch",
-    },
     waveForm: {
       flex: 1,
-      minWidth: 0,
       flexDirection: "row",
       alignItems: "center",
-      alignSelf: "stretch",
-      width: "100%",
-      marginTop: waveTopOffset,
-      paddingVertical: 6,
+      paddingVertical: 10,
       paddingHorizontal: 10,
-      paddingRight: 10,
+      paddingRight: Platform.OS === "ios" ? 10 : 40,
+      marginRight: Platform.OS === "ios" ? 10 : 12, 
       paddingLeft: 6,
       borderRadius: 12,
       backgroundColor: t.colors.surface,
       borderWidth: 1,
       borderColor: t.colors.border,
-      height: waveHeight,
+      height: 48,
     },
     audioTime: {
-      marginTop: 8,
-      marginRight: 0,
-      marginLeft: 0,
-      width: "100%",
-      textAlign: "right",
-      fontSize: 9,
+      marginTop: 50,
+      marginRight: Platform.OS === "ios" ? 220 : 260,
+      fontSize: 10,
       color: t.colors.primary,
     },
     loadingOverlay: {
@@ -1371,11 +1348,9 @@ function makeStyles(t: Theme, screenWidth: number) {
         color: t.colors.textMuted,
         },
     playButton: {
-      width: playSize,
-      height: playSize,
-      borderRadius: playSize / 2,
-      flexShrink: 0,
-      marginRight: 6,
+      width: 36,
+      height: 36,
+      borderRadius: 18,
       backgroundColor: t.colors.primary,
       justifyContent: "center",
       alignItems: "center",
@@ -1385,20 +1360,14 @@ function makeStyles(t: Theme, screenWidth: number) {
     },
     waveContainer: {
       flexDirection: "row",
-      alignItems: "center",
+      alignItems: "flex-end",
       flex: 1,
-      justifyContent: "space-between",
-      marginLeft: 8,
-      marginRight: 0,
-      paddingVertical: 5,
-      minWidth: 0,
-      borderRadius: 8,
-      overflow: "hidden",
+      marginLeft: 18,
     },
     waveBar: {
-      width: 2,
+      width: 3,
       backgroundColor: t.colors.primary,
-      marginHorizontal: 0,
+      marginHorizontal: 2,
       borderRadius: 2,
     },
     playUserAudio: {
@@ -1598,10 +1567,10 @@ function makeStyles(t: Theme, screenWidth: number) {
     },
     footerRow1: {
       flexDirection: "row",
-      alignItems: "flex-end",
-      paddingHorizontal: 12,
-      marginBottom: 4,
-      marginTop: 10,
+      alignItems: "center",
+      paddingLeft: 12,
+      marginBottom: -20,
+      marginTop: Platform.OS === "ios" ? -30 : -20,
     },
     footerRow: {
       flexDirection: "row",
