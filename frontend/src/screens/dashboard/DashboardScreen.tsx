@@ -1,7 +1,5 @@
 // DashboardScreen.tsx
 // Dashboard screen by Angelo
-// Purpose: show a quick summary of the user's practice history (mock data for now)
-// Added by Angelo: now loads session history from the backend instead of mock data
 // Small parts edited by Sarah for a modified look at the top of the page
 
 import React, { useMemo, useCallback, useEffect, useState } from "react";
