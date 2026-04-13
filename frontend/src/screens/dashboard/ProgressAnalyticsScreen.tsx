@@ -25,10 +25,8 @@ export default function ProgressAnalyticsScreen({ route }: Props) {
   const styles = useMemo(() => makeStyles(t), [t]);
   const [trophyLanguageIndex, setTrophyLanguageIndex] = useState(0);
 
-  // Added by Angelo: receive full session data so analytics can be more detailed
   const sessions = route.params?.sessions ?? [];
 
-  // Added by Angelo: flatten all passage attempts across sessions
   const allPassages = useMemo(() => {
     return sessions.flatMap((session) => session.passages ?? []);
   }, [sessions]);
@@ -81,7 +79,6 @@ export default function ProgressAnalyticsScreen({ route }: Props) {
     };
   }, [sessions, allPassages]);
 
-  // Added by Angelo: score bands
   const scoreBreakdown = useMemo(() => {
     const sourceScores =
       allPassages.length > 0
@@ -101,7 +98,6 @@ export default function ProgressAnalyticsScreen({ route }: Props) {
     return { excellent, good, needsWork };
   }, [sessions, allPassages]);
 
-  // Added by Angelo: analytics per language
   const languageStats = useMemo(() => {
     return buildLanguageStats(sessions);
   }, [sessions]);
@@ -118,7 +114,6 @@ export default function ProgressAnalyticsScreen({ route }: Props) {
     ? getTrophyTier(activeTrophyLanguage.avgScore)
     : null;
 
-  // Added by Angelo: recent sessions quick view
   const recentSessions = useMemo(() => {
     return sessions.slice(0, 5);
   }, [sessions]);
@@ -285,28 +280,37 @@ export default function ProgressAnalyticsScreen({ route }: Props) {
           languageStats.map((lang) => (
             <View key={lang.language} style={[dashboardStyles.card, styles.languageCard]}>
               <View style={styles.languageHeaderRow}>
-                <Text style={styles.languageTitle}>{lang.language}</Text>
-                <Text style={styles.languageAvg}>{lang.avgScore}% average</Text>
+                <View style={styles.languageHeaderCopy}>
+                  <Text style={styles.languageTitle}>{lang.language}</Text>
+                  <Text style={styles.languageSubtitle}>Progress summary</Text>
+                </View>
+                <View style={styles.languageAvgPill}>
+                  <Text style={styles.languageAvg}>{lang.avgScore}% avg</Text>
+                </View>
               </View>
 
               <View style={styles.languageStatRow}>
                 <MiniLanguageStat
                   styles={styles}
+                  icon="book-outline"
                   label="Passages"
                   value={String(lang.totalPassages)}
                 />
                 <MiniLanguageStat
                   styles={styles}
+                  icon="calendar-outline"
                   label="Sessions"
                   value={String(lang.sessionCount)}
                 />
                 <MiniLanguageStat
                   styles={styles}
-                  label="Best"
-                  value={`${lang.bestScore}%`}
+                  icon="trophy-outline"
+                  label="Average"
+                  value={`${lang.avgScore}%`}
                 />
                 <MiniLanguageStat
                   styles={styles}
+                  icon="time-outline"
                   label="Time"
                   value={lang.totalDurationMin} //sarah
                 />
@@ -475,17 +479,22 @@ function BreakdownPill({
 
 function MiniLanguageStat({
   styles,
+  icon,
   label,
   value,
 }: {
   styles: ReturnType<typeof makeStyles>;
+  icon: React.ComponentProps<typeof Ionicons>["name"];
   label: string;
   value: string;
 }) {
   return (
     <View style={styles.languageMiniStat}>
+      <View style={styles.languageMiniMeta}>
+        <Ionicons name={icon} size={15} style={styles.languageMiniIcon} />
+        <Text style={styles.languageMiniLabel}>{label}</Text>
+      </View>
       <Text style={styles.languageMiniValue}>{value}</Text>
-      <Text style={styles.languageMiniLabel}>{label}</Text>
     </View>
   );
 }
@@ -735,48 +744,80 @@ function makeStyles(t: Theme) {
 
     languageCard: {
       marginTop: 0,
-      padding: 10,
+      padding: 14,
     },
     languageHeaderRow: {
       flexDirection: "row",
       justifyContent: "space-between",
-      alignItems: "center",
+      alignItems: "flex-start",
+      gap: 12,
+    },
+    languageHeaderCopy: {
+      flex: 1,
     },
     languageTitle: {
       fontSize: 18,
       fontWeight: "800",
       color: t.colors.text,
     },
+    languageSubtitle: {
+      marginTop: 4,
+      fontSize: 12,
+      fontWeight: "600",
+      color: t.colors.textMuted,
+    },
+    languageAvgPill: {
+      backgroundColor: t.colors.primarySoft,
+      borderRadius: 999,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      alignSelf: "flex-start",
+    },
     languageAvg: {
-      fontSize: 15,
+      fontSize: 13,
       fontWeight: "800",
       color: t.colors.primary,
     },
     languageStatRow: {
       marginTop: 14,
-      flexDirection: "row",
-      flexWrap: "wrap",
+      flexDirection: "column",
       gap: 10,
     },
     languageMiniStat: {
-      flex: 1,
-      minWidth: 70,
       backgroundColor: t.colors.surface2,
       borderRadius: 12,
-      paddingVertical: 10,
-      paddingHorizontal: 10,
+      paddingVertical: 12,
+      paddingHorizontal: 12,
+      flexDirection: "row",
       alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+    },
+    languageMiniMeta: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      flex: 1,
+      minWidth: 0,
+    },
+    languageMiniIcon: {
+      color: t.colors.textMuted,
     },
     languageMiniValue: {
       fontSize: 16,
       fontWeight: "900",
       color: t.colors.text,
+      textAlign: "right",
+      flexShrink: 1,
+      maxWidth: "48%",
     },
     languageMiniLabel: {
-      marginTop: 3,
+      flex: 1,
       fontSize: 11,
       fontWeight: "700",
       color: t.colors.textMuted,
+      textTransform: "uppercase",
+      letterSpacing: 0.5,
     },
 
     recentCard: {
