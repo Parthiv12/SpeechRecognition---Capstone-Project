@@ -2,6 +2,7 @@
 // Angelo cleanup: playback/footer area styling + some small request/layout fixes
 // Angelo Updated: evaluate upload now uses shared axios api client and validates local audio before upload
 // Angelo Fixed: preserve prior passages across Library <-> RecordingScreen <-> SessionDetails
+// Sarah refactored the footer and audio playback layout to ensure consistent layout behavior across screen sizes
 
 import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { AppState, AppStateStatus, TouchableOpacity} from "react-native";
@@ -1195,48 +1196,47 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
                 <MaterialIcons name="delete" size={16} color={t.colors.danger} />
               </Pressable>
 
-              <View style={styles.waveForm}>
-                {!isPlayingUser && (
-                  <Pressable style={styles.playButton} onPress={playUserAudio}>
-                    <MaterialIcons name="play-arrow" size={24} color="#fff" style={styles.playIcon} />
-                  </Pressable>
-                )}
+              <View style={styles.audioSection}>
+                <View style={styles.waveForm}>
+                  {!isPlayingUser ? (
+                    <Pressable style={styles.playButton} onPress={playUserAudio}>
+                      <MaterialIcons name="play-arrow" size={24} color="#fff" style={styles.playIcon} />
+                    </Pressable>
+                  ) : (
+                    <Pressable style={styles.playButton} onPress={pauseUserAudio}>
+                      <MaterialIcons name="pause" size={24} color="#fff" />
+                    </Pressable>
+                  )}
 
-                {isPlayingUser && (
-                  <Pressable style={styles.playButton} onPress={pauseUserAudio}>
-                    <MaterialIcons name="pause" size={24} color="#fff" />
-                  </Pressable>
-                )}
+                  <View style={styles.waveContainer}>
+                    {[
+                      8, 14, 10, 18, 6, 16, 12, 9, 20, 7, 15, 11, 13, 6, 17, 8, 14,
+                      10, 18, 6, 16, 12, 9, 20, 7, 15, 11, 13, 6, 17, 20, 7, 15, 11,
+                      13, 6, 17,
+                    ].map((h, i, arr) => {
+                      const threshold = (i + 1) / arr.length;
 
-                <View style={styles.waveContainer}>
-                  {[
-                    8, 14, 10, 18, 6, 16, 12, 9, 20, 7, 15, 11, 13, 6, 17, 8, 14,
-                    10, 18, 6, 16, 12, 9, 20, 7, 15, 11, 13, 6, 17, 20, 7, 15, 11,
-                    13, 6, 17,
-                  ].map((h, i, arr) => {
-                    const threshold = (i + 1) / arr.length;
-
-                    return (
-                      <View
-                        key={i}
-                        style={[
-                          styles.waveBar,
-                          { height: h },
-                          {
-                            backgroundColor:
-                              waveFill >= threshold ? "#065cdc" : "#507fc4",
-                          },
-                        ]}
-                      />
-                    );
-                  })}
+                      return (
+                        <View
+                          key={i}
+                          style={[
+                            styles.waveBar,
+                            { height: h },
+                            {
+                              backgroundColor:
+                                waveFill >= threshold ? "#065cdc" : "#507fc4",
+                            },
+                          ]}
+                        />
+                      );
+                    })}
+                  </View>
                 </View>
-              </View>
 
-              <Text style={styles.audioTime}>
-                {displayMinutes}:{displaySeconds.toString().padStart(2, "0")} /{" "}
-                {minutes}:{seconds}
-              </Text>
+                <Text style={styles.audioTime}>
+                  {displayMinutes}:{displaySeconds.toString().padStart(2, "0")} / {minutes}:{seconds}
+                </Text>
+              </View>
             </View>
 
             <View style={[styles.footerRow, { paddingTop: insets.bottom }]}>
@@ -1390,25 +1390,26 @@ function makeStyles(t: Theme) {
       padding: 4,
       alignItems: "center",
       justifyContent: "center",
+      marginTop: -15,
+    },
+    audioSection: {
+     flex: 1,
     },
     waveForm: {
-      flex: 1,
       flexDirection: "row",
       alignItems: "center",
+      width: "100%",
+      minHeight: 56,
       paddingVertical: 10,
       paddingHorizontal: 10,
-      paddingRight: Platform.OS === "ios" ? 10 : 40,
-      marginRight: Platform.OS === "ios" ? 10 : 12, 
-      paddingLeft: 6,
       borderRadius: 12,
       backgroundColor: t.colors.surface,
       borderWidth: 1,
       borderColor: t.colors.border,
-      height: 48,
     },
     audioTime: {
-      marginTop: 50,
-      marginRight: Platform.OS === "ios" ? 220 : 260,
+      marginTop: 6,
+      marginRight: 46,
       fontSize: 10,
       color: t.colors.primary,
     },
@@ -1473,6 +1474,7 @@ function makeStyles(t: Theme) {
       backgroundColor: t.colors.primary,
       justifyContent: "center",
       alignItems: "center",
+      flexShrink: 0,
     },
     playIcon: {
       marginLeft: 1,
@@ -1481,11 +1483,12 @@ function makeStyles(t: Theme) {
       flexDirection: "row",
       alignItems: "flex-end",
       flex: 1,
-      marginLeft: 18,
+      marginLeft: 12,
+      overflow: "hidden",
     },
     waveBar: {
-      width: 3,
-      backgroundColor: t.colors.primary,
+      flex: 1,
+      maxWidth: 4,
       marginHorizontal: 2,
       borderRadius: 2,
     },
@@ -1687,10 +1690,11 @@ function makeStyles(t: Theme) {
     footerRow1: {
       flexDirection: "row",
       alignItems: "center",
-      paddingLeft: 12,
-      marginBottom: -20,
-      marginTop: Platform.OS === "ios" ? -30 : -20,
+      paddingHorizontal: 12,
+      marginTop: Platform.OS === "ios" ? -18 : -8,
+      marginBottom: -23,
     },
+
     footerRow: {
       flexDirection: "row",
       justifyContent: "space-between",
