@@ -1692,7 +1692,7 @@ function makeStyles(t: Theme) {
       alignItems: "center",
       paddingHorizontal: 12,
       marginTop: Platform.OS === "ios" ? -18 : -8,
-      marginBottom: -30,
+      marginBottom: -23,
     },
 
     footerRow: {
