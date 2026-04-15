@@ -11,7 +11,7 @@
 ### MacOS/Linux
 
 ```bash
-#Create virtual environment
+# Create virtual environment
 python3 -m venv myenv
 
 # Activate
@@ -24,11 +24,14 @@ deactivate
 ### Windows
 
 ```bash
-#Create virtual environment
+# Create virtual environment
 python -m venv myenv
 
 # Activate (Command Prompt)
 myenv\Scripts\activate.bat
+
+# Activate (PowerShell)
+myenv\Scripts\Activate.ps1
 
 # Deactivate when done
 deactivate
