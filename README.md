@@ -2,10 +2,27 @@
 
 ## Part A: Cloning the SpeechMatch Repository and Opening it on Visual Studio Code
 
-### Prerequisites
+### Software Requirements
 - Installation of Visual Studio Code 1.115.0 (version 1.100+ and any future versions are recommended)
 - Installation of GitHub Desktop (signed in with your GitHub account)
 - Installation of Git (installed in your system)
+
+### Hardware Requirements
+#### Mobile Device
+- IOS 15.1 +
+- Android 7.0 (API level 24 +)
+
+- CPU: Multi-core processor (Apple A12 Bionic or newer for iOS; Snapdragon 730 or equivalent for Android)
+- RAM: Minimum 4 GB
+- Free Storage: At least 500 MB available
+- Microphone: Functional built-in microphone
+
+#### Computer/Laptop
+- CPU: Multi-core processor (Intel i3 / Ryzen 3 or equivalent minimum)
+- RAM: Minimum 8 GB
+- Free Storage: At least 2 GB available
+- Operating System: Windows 10+, MacOS, or Linux
+
 
 ### Steps
 1. Open GitHub Desktop.
