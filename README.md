@@ -87,7 +87,12 @@ Note: Leave both files blank for now, new additions such as API keys and service
 
 Parthiv: 
 Put the information here, and make sure to guide them on what to add to the backend .env
-
+outlined steps ideas:
+1. Installing postgresql , include version numbers
+2. Setting up database username and password, recommended db username, paste in .env
+3. Opening PgAdmin
+4. Putting in query for table creations
+5. Pasting any other db related information in .env
 
 ## Part E: Setting up the frontend and Expo Go Application
 
