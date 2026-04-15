@@ -231,6 +231,115 @@ Note:
 
 ## Part F: Setting up NGROK
 
+ngrok gives the local SpeechMatch backend a temporary public HTTPS URL.  
+For SpeechMatch, ngrok is only needed for the **Forgot Password** functionality.
+
+This is required because the password reset email must contain a public backend URL. Without ngrok, the reset link may point to `localhost`, which only works on your own machine.
+
+### Prerequisites
+
+- The SpeechMatch backend is already running on port `8000`
+- You have created a free ngrok account
+- You have access to your ngrok auth token from the ngrok dashboard
+
+### 1. Install ngrok
+
+Use the official ngrok install method for your operating system.
+
+#### Windows
+
+Install from the Windows App Store, or download the agent from ngrok's download page.
+
+After installation, open PowerShell and verify:
+
+```bash
+ngrok help
+```
+
+#### macOS
+
+```bash
+brew install ngrok
+ngrok help
+```
+
+### 2. Connect ngrok to your account
+
+In any terminal, run:
+
+```bash
+ngrok config add-authtoken YOUR_NGROK_AUTHTOKEN
+```
+
+Replace `YOUR_NGROK_AUTHTOKEN` with the token from your ngrok dashboard.
+
+### 3. Start the SpeechMatch backend
+
+From the project root, make sure the backend is running:
+
+```bash
+uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+### 4. Start an ngrok tunnel to the backend
+
+In a new terminal window, run:
+
+```bash
+ngrok http 8000
+```
+
+ngrok will generate a public forwarding URL similar to:
+
+```text
+https://abc123.ngrok-free.app
+```
+
+Copy the `https` URL.
+
+### 5. Update the backend `.env`
+
+Open `backend/.env` and set:
+
+```env
+PUBLIC_BACKEND_URL=https://your-ngrok-url
+```
+
+Example:
+
+```env
+PUBLIC_BACKEND_URL=https://abc123.ngrok-free.app
+```
+
+This is required so SpeechMatch can generate a public password reset link in the forgot password email.
+
+### 6. Restart everything
+
+After updating the backend `.env` file:
+
+1. Stop the backend server
+3. Restart the backend
+
+### 7. Test Forgot Password
+
+1. Open the SpeechMatch app
+2. Go to the Sign Up screen
+3. Select Forgot Password
+4. Enter an email address connected to a test account
+5. Submit the forgot password request
+6. Open the password reset email
+7. Confirm that the reset link starts with the ngrok URL
+
+Example:
+
+```text
+https://abc123.ngrok-free.app/...
+```
+
+### Notes
+
+- ngrok is not required for normal local app testing
+- ngrok is only needed for the Forgot Password flow because password reset links need a public backend URL
 
 ## Part G: Setting up OCR for English and Spanish
 
