@@ -96,7 +96,7 @@ outlined steps ideas:
 
 ## Part E: Setting up the frontend and Expo Go Application
 
-Note: 
+Note:   
 -Frontend directory terminal actions do not require the Python virtual environment (myenv) to be active.
 While having it active will not affect functionality, it is not necessary. All frontend dependencies are
 managed using Node.js and npm.   
