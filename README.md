@@ -99,9 +99,9 @@ outlined steps ideas:
 Note: 
 -Frontend directory terminal actions do not require the Python virtual environment (myenv) to be active.
 While having it active will not affect functionality, it is not necessary. All frontend dependencies are
-managed using Node.js and npm. 
+managed using Node.js and npm.   
 -The backend server running is not required for initial expo go set up, but to have acccess to API requests,
-make sure the backend server is running and the backend virtual environment is activated (Part B).
+make sure the backend server is running and the backend virtual environment is activated (Part B).  
 
 ### Frontend Set Up Steps
 1. Right click on the the frontend folder on the VS code SpeechMatch Project. 
