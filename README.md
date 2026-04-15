@@ -1,13 +1,34 @@
 # SpeechMatch
 
-## 🛠️ Getting Back-end Started
+## Part A: Cloning the SpeechMatch Repository and Opening it on Visual Studio Code
+
+### Prerequisites
+- Installation of Visual Studio Code 1.115.0 (version 1.100+ and any future versions are recommended)
+- Installation of GitHub Desktop (signed in with your GitHub account)
+- Installation of Git (installed in your system)
+
+### Steps
+1. Open GitHub Desktop.
+2. Click File -> Clone Repository.
+3. Select the URL tab.
+4. Paste the SpeechMatch repository URL.
+5. Choose a local path to save the project (for example, C:\Users\yourName\source\repos on Windows).
+6. Click Clone.
+7. In GitHub Desktop, click Open in Visual Studio Code.
+	OR manually:
+	- Open VS Code.
+	- Click File -> Open Folder.
+	- Select the cloned SpeechMatch folder.
+
+
+## Part B: Getting Back-end Started
 
 ### Prerequisites
 
 - pip
-- Python 3.10 +
+- Python 3.10+
 
-### Create a Virtual Environment 
+### Create a Virtual Environment
 ### MacOS/Linux
 
 ```bash
@@ -39,234 +60,102 @@ deactivate
 
 ### Installation
 
-1. Install dependencies
+1. Install dependencies.
 ```bash
 pip install -r requirements.txt
 ```
 
-2. Run server (from the root directory)
+2. Run the backend server.
 ```bash
 uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-## 🗄️ Database Setup
 
-### Database Overview
+## Part C: Setting up the .env files
 
-SpeechMatch uses a **PostgreSQL** relational database to store:
-- **User data** - Authentication, profiles
-- **Speech sessions** - Practice sessions and their metadata
-- **Audio attempts** - User speech recordings and analysis
-- **Speech analysis** - Phoneme alignment, GOP scores, pronunciation errors
-- **Scoring results** - Detailed pronunciation evaluation and feedback
-- **Reference materials** - Passage audio and linguistic models for different languages
+### Steps
+On the SpeechMatch repository in VS Code, there are two main folders: frontend and backend. An .env file needs to
+be created for both of them.
+
+1. Right-click the backend folder, select New File, and name it .env. Press Enter and verify the file is created.
+2. Right-click the frontend folder, select New File, and name it .env. Press Enter and verify the file is created.
+3. Save both files.
+
+Note: Leave both files blank for now. New additions such as API keys and service URLs are outlined in Parts D-H.
+
+
+## Part D: Setting up the database
+
+### Goal
+Install PostgreSQL, create the SpeechMatch database, run the schema from [schema.sql](schema.sql), and add backend DB configuration to [backend/.env](backend/.env).
 
 ### Prerequisites
+- PostgreSQL 12+ (PostgreSQL 14+ recommended)
+- pgAdmin 4 (optional but recommended for GUI workflow)
+- The project opened at the SpeechMatch root (same folder where [schema.sql](schema.sql) is located)
 
-- **PostgreSQL 12+** installed and running
-- **psql** (PostgreSQL command-line client) or a PostgreSQL GUI tool (pgAdmin, DBeaver, etc.)
-- Database connection credentials (host, port, username, password)
+### Step 1: Install PostgreSQL
+1. Install PostgreSQL from https://www.postgresql.org/download/
+2. During installation, make sure:
+	- `psql` command-line tools are installed.
+	- You remember the username and password you set.
+	- Default port is `5432` (recommended).
+3. Optional: install pgAdmin 4 if you want a GUI.
 
-**Install PostgreSQL:**
+### Step 2: Choose DB credentials (recommended values)
+Use these values unless your machine already has a standard setup:
+- DB name: `speechmatch_db`
+- DB user: `postgres` (or your existing PostgreSQL admin user)
+- DB password: your PostgreSQL password
+- DB host: `localhost`
+- DB port: `5432`
 
-**MacOS** (using Homebrew):
-```bash
-brew install postgresql
-brew services start postgresql
-```
+### Step 3: Create the database
+Open terminal and run:
 
-**Windows** (using installer):
-1. Download from https://www.postgresql.org/download/windows/
-2. Run installer and follow setup instructions
-3. Note the superuser password during installation
-
-**Linux** (Ubuntu/Debian):
-```bash
-sudo apt-get update
-sudo apt-get install postgresql postgresql-contrib
-sudo systemctl start postgresql
-```
-
-### Database Installation
-
-#### Step 1: Create the SpeechMatch Database
-
-1. Open a terminal and connect to PostgreSQL:
-
-**MacOS/Linux:**
 ```bash
 psql -U postgres
 ```
 
-**Windows:**
-```bash
-psql -U postgres
-```
+If you use a different PostgreSQL username, replace `postgres` with that username.
 
-*You will be prompted for the PostgreSQL password you set during installation.*
+Inside the `psql` prompt:
 
-*Note: If you used a different username during PostgreSQL setup (not `postgres`), use that instead.*
-
-2. Once connected, create the database:
 ```sql
 CREATE DATABASE speechmatch_db;
-```
-
-3. Exit psql by typing:
-```sql
 \q
 ```
 
-#### Step 2: Load the Database Schema
-
-The `schema.sql` file is in the SpeechMatch root directory. Choose your method:
-
-**Option A: Using psql (Recommended - Fastest)**
-
-Run this command from the SpeechMatch root directory:
+### Step 4: Run schema.sql to create all tables
+From the SpeechMatch root directory (same folder as [schema.sql](schema.sql)):
 
 ```bash
 psql -U postgres -d speechmatch_db -f schema.sql
 ```
 
-*You will be prompted for the PostgreSQL password.*
+This creates the full table structure, foreign keys, and indexes.
 
-**Option B: Using a GUI Tool (pgAdmin / DBeaver)**
-
-1. Open pgAdmin or DBeaver
-2. Connect to PostgreSQL with your credentials
-3. Select the `speechmatch_db` database
-4. Open the Query Editor
-5. Use "Execute Script" or "Open File" to run `schema.sql` from the root directory
-6. Execute the script
-
-#### Step 3: Verify Installation
-
-Connect to the database and verify all tables were created:
+### Step 5: Verify table creation
+Connect and list tables:
 
 ```bash
 psql -U postgres -d speechmatch_db
 ```
 
-Inside psql, list all tables:
+Then run:
+
 ```sql
 \dt
-```
-
-You should see 28 tables including `users`, `sessions`, `attempts`, `reference_passages`, etc.
-
-Then exit:
-```sql
 \q
 ```
 
----
+You should see SpeechMatch tables such as `users`, `sessions`, `attempts`, and `reference_passages`.
 
-### Database Schema Overview
-
-#### **User Management**
-- `users` - User accounts, credentials, and profile information
-
-#### **Sessions & Attempts**
-- `sessions` - Speech practice sessions created by users
-- `attempts` - Individual speech attempts within a session
-- `upload_jobs` - Async job tracking for audio uploads and processing
-
-#### **Reference Audio & Linguistic Analysis**
-- `reference_passages` - Speech passages available for practice (English, Spanish)
-- `reference_audio` - Audio files for reference passages
-- `reference_alignment` - Phoneme sequence timing for reference audio
-- `reference_phonemes` - Individual phoneme data with timestamps
-- `reference_gop` - Goodness of Pronunciation (GOP) scores for reference
-- `english_passage` - Language-specific config for English passages
-- `spanish_passage` - Language-specific config for Spanish passages
-
-#### **User Attempt Analysis**
-- `attempt_alignment` - Phoneme alignment for user's spoken attempt
-- `attempt_phonemes` - Individual phoneme data from user's attempt
-- `attempt_gop` - GOP scores calculated for user's attempt
-- `attempt_errors` - Pronunciation errors detected in attempt
-
-#### **Scoring & Evaluation**
-- `final_scoring` - Overall pronunciation scores and word-by-word analysis (Kaldi-based)
-- `final_scoring_words` - Detailed per-word results from Kaldi scoring
-- `final_scoring_azure` - Overall pronunciation scores using Azure Speech API
-- `final_scoring_words_2` - Detailed per-word results from Azure scoring
-- `evaluation_jobs` - Async job tracking for scoring operations
-
-#### **Error Tracking**
-- `error_types` - Predefined error categories (substitution, deletion, insertion, etc.)
-
-#### **Reference Azure Analysis**
-- `reference_azure` - Azure Speech API results for reference passages
-
----
-
-### Key Tables Description
-
-| Table | Purpose | Key Columns |
-|-------|---------|-------------|
-| **users** | User authentication & profiles | id, email, pass, first_name, last_name, is_verified |
-| **sessions** | Speech practice sessions | id, user_id, score, start_time, end_time, language_code |
-| **attempts** | Individual speech recordings | id, session_id, user_id, score, user_audio_path, attempt_number |
-| **reference_passages** | Available passages to practice | id, passage_text, language, title, difficulty |
-| **attempt_alignment** | Phoneme timing from user's speech | id, attempt_id, phoneme_sequence, alignment_timestamps |
-| **reference_alignment** | Phoneme timing from reference audio | id, reference_passage_id, phoneme_sequence, alignment_timestamps |
-| **attempt_gop** | Goodness of Pronunciation scores | id, attempt_id, gop_scores_jsonb, feature_matrix_jsonb |
-| **final_scoring** | Complete pronunciation evaluation | id, attempt_id, overall_accuracy, correct_words, mispronounced_words |
-| **attempt_errors** | Detected pronunciation errors | id, attempt_id, error_type_id, phoneme_index, timestamp_seconds |
-| **error_types** | Error categories | id, code, error_name |
-
----
-
-### Troubleshooting
-
-#### "psql: command not found"
-- PostgreSQL is not installed or not in your system PATH
-- **Solution:** Install PostgreSQL, or add it to your PATH environment variable
-
-#### "FATAL: role 'postgres' does not exist"
-- The default postgres user wasn't created during installation, or you used a different username
-- **Solution:** Reinstall PostgreSQL, ensure the superuser account is created, or use your custom username instead of `postgres` in all commands
-
-#### "FATAL: password authentication failed"
-- Wrong password entered for the PostgreSQL user
-- **Solution:** Verify the password you set during PostgreSQL installation. If forgotten, you may need to reset it or reinstall PostgreSQL
-
-#### "FATAL: database 'speechmatch_db' does not exist"
-- The database hasn't been created yet
-- **Solution:** Follow **Step 1** above to create the database first
-
-#### "ERROR: relation 'table_name' already exists"
-- Tables already exist in the database
-- **Solution:** Drop all tables first with `DROP SCHEMA public CASCADE; CREATE SCHEMA public;` then re-run the script
-
-#### "ERROR: permission denied for schema public"
-- User lacks permissions to create objects
-- **Solution:** Run as a superuser or grant necessary privileges to your user account
-
-#### "connection refused" or "could not connect to server"
-- PostgreSQL service is not running
-- **Solution:** Ensure PostgreSQL is started:
-  - **MacOS:** `brew services start postgresql`
-  - **Windows:** Open Services and start PostgreSQL Service
-  - **Linux:** `sudo systemctl start postgresql`
-
-#### "SQLSTATE[08006]: Connection refused"
-- Backend cannot connect to the database
-- **Solution:** Verify connection credentials in `backend/.env` or database config file match your PostgreSQL setup
-
----
-
-### Connection Configuration
-
-Create a `.env` file in the `backend/` directory with your database credentials:
+### Step 6: Add DB settings to backend .env
+Open [backend/.env](backend/.env) and add:
 
 ```ini
-# backend/.env
 DATABASE_URL=postgresql://postgres:your_password@localhost:5432/speechmatch_db
-
-# Or use individual settings:
 DB_HOST=localhost
 DB_PORT=5432
 DB_NAME=speechmatch_db
@@ -274,8 +163,79 @@ DB_USER=postgres
 DB_PASSWORD=your_password
 ```
 
-**Important:**
-- Replace `postgres` with your PostgreSQL username if you used a different one during installation
-- Replace `your_password` with the password you set during PostgreSQL setup
-- Ensure `.env` is in the `backend/` folder (same level as `main.py`)
-- Never commit `.env` to version control (it's typically in `.gitignore`)
+If you used a different username, replace `postgres` in both `DATABASE_URL` and `DB_USER`.
+
+### Step 7: Common issues and fixes
+- `psql: command not found`
+  - PostgreSQL tools are not installed or not added to PATH.
+- `FATAL: role "postgres" does not exist`
+  - Use the PostgreSQL username you created during installation.
+- `FATAL: password authentication failed`
+  - Re-enter the correct password used at PostgreSQL install time.
+- `FATAL: database "speechmatch_db" does not exist`
+  - Run Step 3 again to create the database first.
+- `ERROR: relation ... already exists`
+  - Schema was already applied; either keep as is or reset DB before re-running.
+
+
+## Part E: Setting up the frontend and Expo Go Application
+
+Note:
+- Frontend directory terminal actions do not require the Python virtual environment (myenv) to be active.
+  While having it active will not affect functionality, it is not necessary. All frontend dependencies are
+  managed using Node.js and npm.
+- The backend server running is not required for initial Expo Go setup, but to access API requests,
+  make sure the backend server is running and the backend virtual environment is activated (Part B).
+
+### Frontend Setup Steps
+1. Right-click the frontend folder in the VS Code SpeechMatch project.
+2. Select Open in Integrated Terminal to open PowerShell in the frontend directory
+	(or open a terminal from the root directory and navigate to frontend manually).
+3. Type the command:
+	```bash
+	npm install
+	```
+	and press Enter to install all required frontend packages.
+4. After step 3, if any issues arise, type the command:
+	```bash
+	npx expo-doctor
+	```
+	press Enter and follow the prompts. This is a useful tool for frontend package or
+	configuration issues.
+
+### Expo Go Setup Steps
+1. Make sure both your phone and your machine are connected to the same Wi-Fi network.
+2. Open [frontend/.env](frontend/.env) and add:
+	`EXPO_PUBLIC_API_URL=http://<your-local-ip>:8000`
+3. To find your IP, open Command Prompt on Windows and run:
+	```bash
+	ipconfig
+	```
+	(Use `ifconfig` on Mac terminal.)
+4. Look for the IPv4 Address under your active network.
+5. Replace `<your-local-ip>` in [frontend/.env](frontend/.env) with your IPv4 address and save.
+	Example:
+	`EXPO_PUBLIC_API_URL=http://192.168.1.130:8000`
+6. On your mobile device, install Expo Go from the App Store/Google Play Store.
+7. In the frontend terminal, start the Expo development server:
+	```bash
+	npx expo start
+	```
+8. If terminal says "using development build", press `s` to switch to "using Expo Go" mode.
+9. Open Expo Go on your phone and scan the QR code.
+10. If loading fails:
+	- Verify the IPv4 address in [frontend/.env](frontend/.env).
+	- Ensure both devices are on the same network.
+	- If multiple IPv4 addresses appear, try the other active adapter IP.
+
+
+## Part F: Setting up NGROK
+
+
+## Part G: Setting up OCR for English and Spanish
+
+
+## Part H: Setting up Azure Speech Services
+
+
+## Part I: Recommended Summary Steps for Running the SpeechMatch Application
