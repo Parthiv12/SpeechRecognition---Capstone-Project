@@ -64,7 +64,7 @@ deactivate
 pip install -r requirements.txt
 ```
 
-2. Run the backend server (from the root directory PowerShell terminal)
+2. Run the backend server 
 ```bash
 uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
 ```
@@ -102,30 +102,41 @@ make sure the backend server is running and the backend virtual environment is a
 1. Right click on the the frontend folder on the VS code SpeechMatch Project. 
 2. Select Open In Integrated Terminal to open up the PowerShell window in the frontend directory
    (or open a terminal from the root directory and navigate to the frontend directory manually).
-3. Type the command: npm install
+3. Type the command:
+   ```bash
+   npm install
+   ```
    and press enter to install all required frontend packages.
-4. After step 3, if any issues arise, type the command: npx expo-doctor
+4. After step 3, if any issues arise, type the command:
+   ```bash
+   npx expo-doctor
+   ```
    press enter and follow the prompt it gives. This is a useful tool for any frontend package or
    configuration issues.
 
 ### Expo Go Set Up Steps
 1. Make sure that both your phone, and your machine that the project is open on,
    are connected to the same wifi network. Verify in device settings.
-2. Open the .env file inside the frontend filder, and add the following line:
+2. Open the .env file inside the frontend folder, and add the following line:
    EXPO_PUBLIC_API_URL=http://<your-local-ip>:8000
 3. To find the ip, open the Command Prompt from your Windows machine and type:
-   ipconfig (Note: ifconfig for Mac terminal)
-4. Press Enter and look for the IPv4 Address under your active network.    
-5. Replace the <your-local-ip> section with your IPv4 address and save the .env.
+   ```bash
+   ipconfig
+   ```
+   (Note: ifconfig for Mac terminal)
+5. Press Enter and look for the IPv4 Address under your active network.    
+6. Replace the <your-local-ip> section with your IPv4 address and save the .env.
    Example: EXPO_PUBLIC_API_URL=http://192.168.1.130:8000
-6. On your mobile device, go to the App Store/Google Play Store, and install Expo Go.    
-7. In the frontend PowerShell terminal, start the expo Expo go development server:
+7. On your mobile device, go to the App Store/Google Play Store, and install Expo Go.    
+8. In the frontend PowerShell terminal, start the expo Expo go development server:
+   ```bash
    npx expo start
-8. Press Enter. If it says "using development build", on the terminal, you will need to press s
+   ```
+10. Press Enter. If it says "using development build", on the terminal, you will need to press 's'
    to switch it to "using Expo Go" mode each time you run npx expo start. 
-9. Open the Expo Go app on your phone and scan the QR code on your device. (Note: This is typically
+11. Open the Expo Go app on your phone and scan the QR code on your device. (Note: This is typically
    only required the first time on each device).
-10. Wait for the Expo Go app to load on your phone for the first time. If it fails to load:
+12. Wait for the Expo Go app to load on your phone for the first time. If it fails to load:
     - Verify the IPv4 address in the frontend .env file
     - Ensure both devices are connected to the same network
     - Double check you used the right IPv4 address, sometimes there can be more than one of them
