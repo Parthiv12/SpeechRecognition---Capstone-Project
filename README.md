@@ -136,11 +136,11 @@ make sure the backend server is running and the backend virtual environment is a
 ## Part F: Setting up NGROK
 
 
-## Part G: Setting up OCR for English and Spanish Image to Text
+## Part G: Setting up OCR for English and Spanish 
 
 
 ## Part H: Setting up Azure Speech Services
 
 
-## Part I: Recommended summary steps for running the application
+## Part I: Recommended Summary Steps for Running the SpeechMatch Application 
 
