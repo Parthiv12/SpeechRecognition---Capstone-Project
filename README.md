@@ -114,7 +114,7 @@ make sure the backend server is running and the backend virtual environment is a
 2. Open the .env file inside the frontend filder, and add the following line:
    EXPO_PUBLIC_API_URL=http://<your-local-ip>:8000
 3. To find the ip, open the Command Prompt from your Windows machine and type:
-   ipconfig (note: ifconfig for Mac terminal)
+   ipconfig (Note: ifconfig for Mac terminal)
 4. Press Enter and look for the IPv4 Address under your active network.    
 5. Replace the <your-local-ip> section with your IPv4 address and save the .env.
    Example: EXPO_PUBLIC_API_URL=http://192.168.1.130:8000
@@ -123,7 +123,7 @@ make sure the backend server is running and the backend virtual environment is a
    npx expo start
 8. Press Enter. If it says "using development build", on the terminal, you will need to press s
    to switch it to "using Expo Go" mode each time you run npx expo start. 
-9. Open the Expo Go app on your phone and scan the QR code on your device.(Note: This is typically
+9. Open the Expo Go app on your phone and scan the QR code on your device. (Note: This is typically
    only required the first time on each device).
 10. Wait for the Expo Go app to load on your phone for the first time. If it fails to load:
     - Verify the IPv4 address in the frontend .env file
