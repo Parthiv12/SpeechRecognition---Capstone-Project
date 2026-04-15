@@ -121,11 +121,11 @@ Install PostgreSQL, create the SpeechMatch database, run the schema from [schema
 
 ### Step 2: Choose DB credentials (recommended values)
 Use these values unless your machine already has a standard setup:
-- DB name: `speechmatch_db`
-- DB user: `postgres` (or your existing PostgreSQL admin user)
-- DB password: your PostgreSQL password
-- DB host: `localhost`
-- DB port: `5432`
+- DB name: `DB_NAME`
+- DB user: `DB_USERNAME` (or your existing PostgreSQL admin user)
+- DB password: `YOUR_PASSWORD`
+- DB host: `HOST_NAME`
+- DB port: `PORT_NAME`
 
 ### Step 3: Create the database
 Open terminal and run:
@@ -173,11 +173,11 @@ Open [backend/.env](backend/.env) and add:
 
 ```ini
 DATABASE_URL=postgresql://postgres:your_password@localhost:5432/speechmatch_db
-DB_HOST=localhost
-DB_PORT=5432
-DB_NAME=speechmatch_db
-DB_USER=postgres
-DB_PASSWORD=your_password
+DB_HOST=HOST_NAME
+DB_PORT=PORT_NAME
+DB_NAME=DB_NAME
+DB_USER=DB_USERNAME
+DB_PASSWORD=YOUR_PASSWORD
 ```
 
 If you used a different username, replace `postgres` in both `DATABASE_URL` and `DB_USER`.
