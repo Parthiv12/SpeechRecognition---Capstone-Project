@@ -362,7 +362,7 @@ https://abc123.ngrok-free.app/...
 
 
 ## Part H: Setting up Azure Speech Services
-###Setting up free one year Azure Student Subscription 
+### Setting up free one year Azure Student Subscription 
 1. Go to https://azure.microsoft.com/en-us/free/students
 2. Click on Start free.
 3. Enter School email, birthday, and address.
@@ -370,7 +370,7 @@ https://abc123.ngrok-free.app/...
    you will be able to see that you have $100 free credits a month for a whole year.
 5. Sign out and sign back into the Azure portal to prevent bugs in the next step.
 
-###Create Speech Resource and API Key
+### Create Speech Resource and API Key
 1. In the upper lefthand side of the Azure portal (after first logging in), click the hamburger menu.
 2. Click the plus sign to Create a resource.
 3. In the search bar, search Azure Speech.
@@ -388,11 +388,11 @@ https://abc123.ngrok-free.app/...
 11. Click Create and wait for it to load.
 12. Click go to resource, click on the resource again, and you should see they API keys.
 13. Paste Key 1 into your backend .env file. Also paste the region into your file too. You should have something like:
-    AZURE_KEY=<yourkey>
-	AZURE_REGION=eastus
+    AZURE_KEY=<yourkey>  
+	AZURE_REGION=eastus  
 	Each person using the service must add it to their .env
 
-###Grant teammates access to Azure services
+### Grant teammates access to Azure services
 1. Give other teammates the .env information you get from following the previous steps.
 2. Click on the three line hamburger menu again on the uper left corner of the Azure Portal.
 3. Click All resources.
