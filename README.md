@@ -358,12 +358,10 @@ https://abc123.ngrok-free.app/...
 - ngrok is only needed for the Forgot Password flow because password reset links need a public backend URL
 
 ## Part G: Setting up OCR for English and Spanish
-
 SpeechMatch uses Tesseract OCR to extract text from uploaded images. This setup supports:
 - English (`eng`)
 - Spanish (`spa`)
 - Combined mode (`eng+spa`)
-
 ---
 
 ## Prerequisites
@@ -572,57 +570,43 @@ OCR failed: lang=spa filename=image.png duration_ms=101.2
 ## 11. Common Issues
 
 - **tesseract not recognized**
-  - Not added to PATH → reinstall or add manually
+  - Tesseract was not added to PATH during installation.
+
+  ### Fix (Windows)
+  1. Open **Start Menu → search "Environment Variables"**
+  2. Click **Edit the system environment variables**
+  3. Click **Environment Variables**
+  4. Under **System variables**, find and select `Path`, then click **Edit**
+  5. Click **New** and add:
+     ```
+     C:\Program Files\Tesseract-OCR
+     ```
+  6. Click OK on all windows
+  7. Restart your terminal (Command Prompt / PowerShell)
 
 - **missing spa.traineddata**
-  - file not in `tessdata` folder
+  - File is not in the `tessdata` folder:
+    ```
+    C:\Program Files\Tesseract-OCR\tessdata\
+    ```
 
 - **English works, Spanish doesn't**
-  - run:
-    ```
-    tesseract --list-langs
-    ```
-
-- **backend cannot find Tesseract**
-  - set `TESSERACT_CMD` in `.env`
-
-- **backend cannot find tessdata**
-  - set `TESSDATA_PREFIX` in `.env`
-
----
-
-## 12. Final Verification
-
-```
-tesseract --list-langs
-tesseract sample.png output -l eng
-tesseract sample.png output -l spa
-```
-
-If both work → OCR is fully configured.
----
-
-## 11. Common Issues
-
-- **Tesseract not recognized**
-  - Not added to PATH → reinstall or add manually
-
-- **Error opening spa.traineddata**
-  - Spanish file missing or wrong location
-
-- **English works but Spanish doesn't**
   - Run:
     ```
     tesseract --list-langs
     ```
 
-- **Backend can't find Tesseract**
-  - Set `TESSERACT_CMD` in `.env`
+- **backend cannot find Tesseract**
+  - Set in `.env`:
+    ```
+    TESSERACT_CMD=C:\Program Files\Tesseract-OCR\tesseract.exe
+    ```
 
-- **Backend can't find tessdata**
-  - Set `TESSDATA_PREFIX` in `.env`
-
----
+- **backend cannot find tessdata**
+  - Set in `.env`:
+    ```
+    TESSDATA_PREFIX=C:\Program Files\Tesseract-OCR\tessdata
+    ```
 
 ## 12. Final Verification
 
@@ -633,6 +617,7 @@ tesseract sample.png output -l spa
 ```
 
 If both work → OCR is fully configured.
+---
 
 ## Part H: Setting up Azure Speech Services
 ### Setting up free one year Azure Student Subscription 
