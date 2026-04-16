@@ -357,7 +357,6 @@ https://abc123.ngrok-free.app/...
 
 - ngrok is not required for normal local app testing
 - ngrok is only needed for the Forgot Password flow because password reset links need a public backend URL
-
 \section{Part G: Setting up OCR for English and Spanish}
 
 SpeechMatch uses Tesseract OCR to extract text from uploaded images. This setup supports English (\texttt{eng}), Spanish (\texttt{spa}), and combined mode (\texttt{eng+spa}).
@@ -365,18 +364,18 @@ SpeechMatch uses Tesseract OCR to extract text from uploaded images. This setup 
 \subsection{1. Install Tesseract OCR}
 
 \textbf{Windows (Recommended)}\\
-Download installer:
-\url{https://github.com/UB-Mannheim/tesseract/wiki}
+Download installer: \url{https://github.com/UB-Mannheim/tesseract/wiki}
 
 \begin{itemize}
 \item Run the installer
-\item Check \textbf{"Add Tesseract to PATH"}
+\item Check \textbf{Add Tesseract to PATH}
 \item Select \textbf{Spanish language data}
-\item Install to:
+\item Install to the default directory
+\end{itemize}
+
 \begin{verbatim}
 C:\Program Files\Tesseract-OCR
 \end{verbatim}
-\end{itemize}
 
 \textbf{MacOS}
 \begin{verbatim}
@@ -403,7 +402,7 @@ tesseract --version
 tesseract --list-langs
 \end{verbatim}
 
-Expected:
+Expected output should include:
 \begin{verbatim}
 eng
 spa
@@ -477,7 +476,25 @@ Whenever OCR is triggered, backend logs include:
 [OCR] Error - language data not found
 \end{verbatim}
 
-\subsection{11. Common Issues}
+\subsection{11. OCR Environment Configuration}
+
+Add the following to your backend \texttt{.env} file:
+
+\begin{verbatim}
+TESSERACT_CMD=
+TESSDATA_PREFIX=
+OCR_DEFAULT_LANG=eng
+OCR_ALLOWED_LANGS=eng,spa,eng+spa
+\end{verbatim}
+
+\textbf{Windows Example (Recommended)}
+
+\begin{verbatim}
+TESSERACT_CMD=C:\Program Files\Tesseract-OCR\tesseract.exe
+TESSDATA_PREFIX=C:\Program Files\Tesseract-OCR\tessdata
+\end{verbatim}
+
+\subsection{12. Common Issues}
 
 \begin{itemize}
 \item \textbf{tesseract not recognized} $\rightarrow$ Add to PATH or reinstall
@@ -485,7 +502,7 @@ Whenever OCR is triggered, backend logs include:
 \item \textbf{Spanish not working} $\rightarrow$ Verify with \texttt{tesseract --list-langs}
 \end{itemize}
 
-\subsection{12. Final Verification}
+\subsection{13. Final Verification}
 
 \begin{verbatim}
 tesseract --list-langs
@@ -493,48 +510,7 @@ tesseract sample.png output -l eng
 tesseract sample.png output -l spa
 \end{verbatim}
 
-If both English and Spanish work, OCR is correctly configured.
-
-\section{Backend Environment Configuration}
-
-\subsection{.env File}
-
-\begin{verbatim}
-ACCESS_SECRET_KEY=t2
-REFRESH_SECRET_KEY=t3
-SECRET_KEY=t4
-ALGORITHM=HS256
-ACCESS_TOKEN_EXPIRE_MINUTES=30
-REFRESH_TOKEN_EXPIRE_DAYS=7
-
-DB_HOST=localhost
-DB_PORT=5432
-DB_NAME=sm
-DB_USER=postgres
-DB_PASS=hi
-
-MAIL_PASS=yovd lfyq rlug svwu
-MAIL_USER=speechmatch.noreply@gmail.com
-
-AZURE_KEY=2TSQ0XUjZEnbIzWge5QiRGCTAGoyn9JxYDdmUa0TgT55MYpysxUlJQQJ99CCACYeBjFXJ3w3AAAYACOGWpNh
-AZURE_REGION=eastus
-
-TESSERACT_CMD=
-TESSDATA_PREFIX=
-OCR_DEFAULT_LANG=eng
-OCR_ALLOWED_LANGS=eng,spa,eng+spa
-\end{verbatim}
-
-\subsection{Important Notes}
-
-For Windows users, explicitly set:
-
-\begin{verbatim}
-TESSERACT_CMD=C:\Program Files\Tesseract-OCR\tesseract.exe
-TESSDATA_PREFIX=C:\Program Files\Tesseract-OCR\tessdata
-\end{verbatim}
-
-This ensures the backend can locate the OCR engine and language data correctly.
+If both English and Spanish work, OCR is fully configured.
 
 ## Part H: Setting up Azure Speech Services
 ### Setting up free one year Azure Student Subscription 
