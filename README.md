@@ -357,181 +357,218 @@ https://abc123.ngrok-free.app/...
 
 - ngrok is not required for normal local app testing
 - ngrok is only needed for the Forgot Password flow because password reset links need a public backend URL
-\section{Part G: Setting up OCR for English and Spanish}
+## Part G: Setting up OCR for English and Spanish
 
-SpeechMatch uses Tesseract OCR to extract text from uploaded images. This setup supports English (\texttt{eng}), Spanish (\texttt{spa}), and combined mode (\texttt{eng+spa}).
+SpeechMatch uses Tesseract OCR to extract text from uploaded images. This setup supports:
+- English (`eng`)
+- Spanish (`spa`)
+- Combined mode (`eng+spa`)
 
-\subsection{Prerequisites}
+---
+
+## Prerequisites
+
 Before setting up OCR, make sure:
-\begin{itemize}
-    \item Python dependencies for the backend are installed
-    \item Tesseract OCR is installed on your machine
-    \item The English and Spanish language data files are available
-\end{itemize}
+- Python backend dependencies are installed
+- Tesseract OCR is installed
+- English and Spanish language data files are available
 
-\subsection{1. Install Tesseract OCR}
+---
 
-\textbf{Windows (Recommended)}\\
-Download the installer from:
-\url{https://github.com/UB-Mannheim/tesseract/wiki}
+## 1. Install Tesseract OCR
 
-\begin{enumerate}
-    \item Run the installer.
-    \item Make sure \textbf{Add Tesseract to PATH} is checked.
-    \item Make sure the installer includes \textbf{Spanish language data}.
-    \item Install Tesseract to the default directory shown below.
-\end{enumerate}
+### Windows (Recommended)
+Download:
+https://github.com/UB-Mannheim/tesseract/wiki
 
-\begin{verbatim}
+Steps:
+1. Run installer
+2. Check **Add Tesseract to PATH**
+3. Include **Spanish language data**
+4. Install to:
+
+```
 C:\Program Files\Tesseract-OCR
-\end{verbatim}
+```
 
-\textbf{macOS}
-\begin{verbatim}
+### macOS
+```
 brew install tesseract
 brew install tesseract-lang
-\end{verbatim}
+```
 
-\textbf{Linux (Ubuntu)}
-\begin{verbatim}
+### Linux (Ubuntu)
+```
 sudo apt update
 sudo apt install tesseract-ocr
 sudo apt install tesseract-ocr-spa
-\end{verbatim}
+```
 
-\subsection{2. Verify Tesseract Installation}
+---
 
-Run the following command in a terminal:
+## 2. Verify Installation
 
-\begin{verbatim}
+```
 tesseract --version
-\end{verbatim}
+```
 
-If Tesseract is installed correctly, a version number should be displayed.
+You should see a version number.
 
-\subsection{3. Verify Installed OCR Languages}
+---
 
-Run:
+## 3. Verify Installed Languages
 
-\begin{verbatim}
+```
 tesseract --list-langs
-\end{verbatim}
+```
 
-Expected output should include:
-
-\begin{verbatim}
+Expected:
+```
 eng
 spa
-\end{verbatim}
+```
 
-\subsection{4. Manually Download Language Files if Needed}
+---
 
-If \texttt{eng} or \texttt{spa} does not appear in the installed language list, download the trained data files manually.
+## 4. Download Language Files (if missing)
 
-Spanish trained data:
-\url{https://github.com/tesseract-ocr/tessdata/blob/main/spa.traineddata}
+Spanish:
+https://github.com/tesseract-ocr/tessdata/blob/main/spa.traineddata
 
-English trained data:
-\url{https://github.com/tesseract-ocr/tessdata/blob/main/eng.traineddata}
+English:
+https://github.com/tesseract-ocr/tessdata/blob/main/eng.traineddata
 
-\subsection{5. Place the Language Files in the Correct Folder}
+---
 
-If the files were downloaded manually, place them in the Tesseract \texttt{tessdata} folder.
+## 5. Place Language Files
 
-\textbf{Windows}
-\begin{verbatim}
+### Windows
+```
 C:\Program Files\Tesseract-OCR\tessdata\
-\end{verbatim}
+```
 
-\textbf{Common macOS/Linux locations}
-\begin{verbatim}
+### macOS/Linux
+```
 /usr/local/Cellar/tesseract/.../tessdata/
 /usr/share/tesseract-ocr/4.00/tessdata/
-\end{verbatim}
+```
 
-\subsection{6. Set \texttt{TESSDATA\_PREFIX} if Needed}
+---
 
-If Tesseract cannot find the language files, set the tessdata path manually.
+## 6. Set TESSDATA_PREFIX (if needed)
 
-\textbf{Windows}
-\begin{verbatim}
+### Windows
+```
 setx TESSDATA_PREFIX "C:\Program Files\Tesseract-OCR\tessdata"
-\end{verbatim}
+```
 
-\textbf{macOS/Linux}
-\begin{verbatim}
+### macOS/Linux
+```
 export TESSDATA_PREFIX=/usr/local/Cellar/tesseract/.../tessdata
-\end{verbatim}
+```
 
-\subsection{7. Install Backend OCR Dependencies}
+---
 
-Inside the backend virtual environment, run:
+## 7. Install Backend Dependencies
 
-\begin{verbatim}
+```
 pip install pytesseract opencv-python numpy python-dotenv
-\end{verbatim}
+```
 
-\subsection{8. Test OCR Locally}
+---
 
-Use these commands to verify that OCR works for English, Spanish, and combined mode:
+## 8. Test OCR
 
-\begin{verbatim}
+```
 tesseract sample.png output -l eng
 tesseract sample.png output -l spa
 tesseract sample.png output -l eng+spa
-\end{verbatim}
+```
 
-\subsection{9. OCR Environment Configuration}
+---
 
-Add the following OCR settings to the backend \texttt{.env} file:
+## 9. Backend Environment Configuration
 
-\begin{verbatim}
+Add to `.env`:
+
+```
 TESSERACT_CMD=
 TESSDATA_PREFIX=
 OCR_DEFAULT_LANG=eng
 OCR_ALLOWED_LANGS=eng,spa,eng+spa
-\end{verbatim}
+```
 
-\textbf{Windows example}
-
-\begin{verbatim}
+### Windows Example
+```
 TESSERACT_CMD=C:\Program Files\Tesseract-OCR\tesseract.exe
 TESSDATA_PREFIX=C:\Program Files\Tesseract-OCR\tessdata
 OCR_DEFAULT_LANG=eng
 OCR_ALLOWED_LANGS=eng,spa,eng+spa
-\end{verbatim}
+```
 
-\subsection{10. Common Issues}
+---
 
-\begin{itemize}
-    \item \textbf{Tesseract is not recognized as a command} \\
-    Tesseract was not added to PATH during installation. Reinstall it or add it manually.
+## 10. Where OCR Gets Triggered (Backend Logs)
 
-    \item \textbf{Error opening data file \texttt{spa.traineddata}} \\
-    The Spanish language file is missing or placed in the wrong folder.
+OCR is triggered when the frontend sends a request to:
 
-    \item \textbf{English works but Spanish does not} \\
-    Run \texttt{tesseract --list-langs} and confirm that \texttt{spa} is listed.
+```
+POST /ocr
+POST /ocr/{lang}
+```
 
-    \item \textbf{Backend cannot locate Tesseract} \\
-    Set \texttt{TESSERACT\_CMD} explicitly in the backend \texttt{.env} file.
+### Example Logs
 
-    \item \textbf{Backend cannot locate tessdata} \\
-    Set \texttt{TESSDATA\_PREFIX} explicitly in the backend \texttt{.env} file.
-\end{itemize}
+Successful request:
+```
+OCR requested: lang=eng filename=image.png bytes=123456
+OCR success: route=/ocr lang=eng tag=/ocr eng filename=image.png text_len=248 duration_ms=93.4
+```
 
-\subsection{11. Final Verification}
+Failures:
+```
+OCR rejected: unsupported lang=fra filename=image.png allowed=eng,eng+spa,spa
+OCR failed: lang=spa filename=image.png duration_ms=101.2
+```
 
-Run the following commands one last time:
+This helps verify:
+- Which route was hit
+- Which language was used
+- Whether OCR succeeded or failed
 
-\begin{verbatim}
+---
+
+## 11. Common Issues
+
+- **Tesseract not recognized**
+  - Not added to PATH → reinstall or add manually
+
+- **Error opening spa.traineddata**
+  - Spanish file missing or wrong location
+
+- **English works but Spanish doesn't**
+  - Run:
+    ```
+    tesseract --list-langs
+    ```
+
+- **Backend can't find Tesseract**
+  - Set `TESSERACT_CMD` in `.env`
+
+- **Backend can't find tessdata**
+  - Set `TESSDATA_PREFIX` in `.env`
+
+---
+
+## 12. Final Verification
+
+```
 tesseract --list-langs
 tesseract sample.png output -l eng
 tesseract sample.png output -l spa
-\end{verbatim}
+```
 
-If both English and Spanish OCR run successfully, then OCR is fully configured for SpeechMatch.
-
+If both work → OCR is fully configured.
 
 ## Part H: Setting up Azure Speech Services
 ### Setting up free one year Azure Student Subscription 
