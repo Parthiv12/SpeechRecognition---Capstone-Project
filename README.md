@@ -362,6 +362,47 @@ https://abc123.ngrok-free.app/...
 
 
 ## Part H: Setting up Azure Speech Services
+###Setting up free one year Azure Student Subscription 
+1. Go to https://azure.microsoft.com/en-us/free/students
+2. Click on Start free.
+3. Enter School email, birthday, and address.
+4. After the application is complete, you will be navigated to the Azure Portal, and
+   you will be able to see that you have $100 free credits a month for a whole year.
+5. Sign out and sign back into the Azure portal to prevent bugs in the next step.
 
+###Create Speech Resource and API Key
+1. In the upper lefthand side of the Azure portal (after first logging in), click the hamburger menu.
+2. Click the plus sign to Create a resource.
+3. In the search bar, search Azure Speech.
+4. The first option box that comes up should be "Speech Microsoft Azure Service". On the buttom of the box
+   it says create with a drop down arrow next to it. Click it then click the speech drop down option.
+5. If you slected it from the right place it should bring you to a form with fields like subscription,
+   resource group, region, name, and pricing tier.
+6. The "Subscription" field should be autofilled with a name like "Azure for Students". If it's not, sign out
+   and sign back in, and repeat steps 1-5.
+7. Under resource group, select Create New, and name it something like "speechmatch-service" or whatever you prefer.
+8. Under name, name it something that makes sense like "speechmatch-azure-speech".
+9. Under pricing tier, select Standard S0. This is uses your credits based off of audio hour ($1 per hour) and it
+   can handle larger loads faster if the project is no longer being ran locally. It is hard to use up all the credits in one month.
+10. Click Review + Create and wait for it to finish loading.
+11. Click Create and wait for it to load.
+12. Click go to resource, click on the resource again, and you should see they API keys.
+13. Paste Key 1 into your backend .env file. Also paste the region into your file too. You should have something like:
+    AZURE_KEY=<yourkey>
+	AZURE_REGION=eastus
+	Each person using the service must add it to their .env
+
+###Grant teammates access to Azure services
+1. Give other teammates the .env information you get from following the previous steps.
+2. Click on the three line hamburger menu again on the uper left corner of the Azure Portal.
+3. Click All resources.
+4. Under the speechmatch azure speech resource (or what you decided to name it), click on Access control (IAM).
+5. Under grant access to this resource, click Add role assignment.
+6. It will bring you to all the roles. You will currently be under Job function roles. Select Priveledged Administrator roles.
+7. Select contributor. You should see the whole row highlighted in grey.
+8. Then on the top in between "Role" and "Review + assign", click Members.
+9. Click select members, then on the right hand side, one by one, type the email of the person you want to add and select them
+   until you add everyone you want. Leave everything else the same, and click select when you are done. 
+11. Click Review + assign. Click it again.
 
 ## Part I: Recommended Summary Steps for Running the SpeechMatch Application
