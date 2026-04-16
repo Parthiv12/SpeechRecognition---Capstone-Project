@@ -356,6 +356,7 @@ https://abc123.ngrok-free.app/...
 
 - ngrok is not required for normal local app testing
 - ngrok is only needed for the Forgot Password flow because password reset links need a public backend URL
+
 ## Part G: Setting up OCR for English and Spanish
 
 SpeechMatch uses Tesseract OCR to extract text from uploaded images. This setup supports:
@@ -377,7 +378,7 @@ Before setting up OCR, make sure:
 ## 1. Install Tesseract OCR
 
 ### Windows (Recommended)
-Download:
+Download the latest installer (v5.5.0):
 https://github.com/UB-Mannheim/tesseract/wiki
 
 Steps:
@@ -390,11 +391,15 @@ Steps:
 C:\Program Files\Tesseract-OCR
 ```
 
+---
+
 ### macOS
 ```
 brew install tesseract
 brew install tesseract-lang
 ```
+
+---
 
 ### Linux (Ubuntu)
 ```
@@ -406,6 +411,12 @@ sudo apt install tesseract-ocr-spa
 ---
 
 ## 2. Verify Installation
+
+Run this in:
+- Windows → **Command Prompt or PowerShell**
+- macOS/Linux → **Terminal**
+
+You can run this from **any directory**:
 
 ```
 tesseract --version
@@ -431,6 +442,8 @@ spa
 
 ## 4. Download Language Files (if missing)
 
+If `eng` or `spa` is missing:
+
 Spanish:
 https://github.com/tesseract-ocr/tessdata/blob/main/spa.traineddata
 
@@ -454,21 +467,44 @@ C:\Program Files\Tesseract-OCR\tessdata\
 
 ---
 
-## 6. Set TESSDATA_PREFIX (if needed)
+## 6. (Optional) Configure Tesseract Paths
 
-### Windows
+In most cases, you **DO NOT need this step**.
+
+Your backend already:
+- auto-detects `tesseract.exe` using PATH
+- falls back to common install locations
+- reads `.env` if provided
+
+### When should this be used?
+Only if:
+- backend logs show Tesseract not found
+- or languages fail to load
+
+### Recommended -> Option A — Set in `.env` 
+
+```
+TESSERACT_CMD=C:\Program Files\Tesseract-OCR\tesseract.exe
+TESSDATA_PREFIX=C:\Program Files\Tesseract-OCR\tessdata
+```
+
+### Option B — Temporary system variable
+
+#### Windows (PowerShell)
 ```
 setx TESSDATA_PREFIX "C:\Program Files\Tesseract-OCR\tessdata"
 ```
 
-### macOS/Linux
+#### macOS/Linux
 ```
 export TESSDATA_PREFIX=/usr/local/Cellar/tesseract/.../tessdata
 ```
-
+Use this only if auto-detection fails.
 ---
 
 ## 7. Install Backend Dependencies
+
+Run inside your backend environment(VENV):
 
 ```
 pip install pytesseract opencv-python numpy python-dotenv
@@ -477,6 +513,8 @@ pip install pytesseract opencv-python numpy python-dotenv
 ---
 
 ## 8. Test OCR
+
+Run from **any directory that contains an image**:
 
 ```
 tesseract sample.png output -l eng
@@ -509,7 +547,7 @@ OCR_ALLOWED_LANGS=eng,spa,eng+spa
 
 ## 10. Where OCR Gets Triggered (Backend Logs)
 
-OCR is triggered when the frontend sends a request to:
+OCR runs when hitting:
 
 ```
 POST /ocr
@@ -518,10 +556,9 @@ POST /ocr/{lang}
 
 ### Example Logs
 
-Successful request:
 ```
 OCR requested: lang=eng filename=image.png bytes=123456
-OCR success: route=/ocr lang=eng tag=/ocr eng filename=image.png text_len=248 duration_ms=93.4
+OCR success: route=/ocr lang=eng filename=image.png text_len=248 duration_ms=93.4
 ```
 
 Failures:
@@ -530,11 +567,39 @@ OCR rejected: unsupported lang=fra filename=image.png allowed=eng,eng+spa,spa
 OCR failed: lang=spa filename=image.png duration_ms=101.2
 ```
 
-This helps verify:
-- Which route was hit
-- Which language was used
-- Whether OCR succeeded or failed
+---
 
+## 11. Common Issues
+
+- **tesseract not recognized**
+  - Not added to PATH → reinstall or add manually
+
+- **missing spa.traineddata**
+  - file not in `tessdata` folder
+
+- **English works, Spanish doesn't**
+  - run:
+    ```
+    tesseract --list-langs
+    ```
+
+- **backend cannot find Tesseract**
+  - set `TESSERACT_CMD` in `.env`
+
+- **backend cannot find tessdata**
+  - set `TESSDATA_PREFIX` in `.env`
+
+---
+
+## 12. Final Verification
+
+```
+tesseract --list-langs
+tesseract sample.png output -l eng
+tesseract sample.png output -l spa
+```
+
+If both work → OCR is fully configured.
 ---
 
 ## 11. Common Issues
