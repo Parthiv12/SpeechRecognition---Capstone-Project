@@ -387,7 +387,7 @@ https://abc123.ngrok-free.app/...
 10. Click Review + Create and wait for it to finish loading.
 11. Click Create and wait for it to load.
 12. Click go to resource, click on the resource again, and you should see they API keys.
-13. Paste Key 1 into your backend .env file. Also paste the region into your file too. You should have something like:
+13. Paste Key 1 into your backend .env file. Also paste the region into your file too. You should have something like:  
     AZURE_KEY=<yourkey>  
 	AZURE_REGION=eastus  
 	Each person using the service must add it to their .env
