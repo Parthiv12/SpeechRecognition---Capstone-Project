@@ -172,7 +172,6 @@ You should see SpeechMatch tables such as `users`, `sessions`, `attempts`, and `
 Open [backend/.env](backend/.env) and add:
 
 ```ini
-DATABASE_URL=URL_TO_DB
 DB_HOST=HOST_NAME
 DB_PORT=PORT_NAME
 DB_NAME=DB_NAME
