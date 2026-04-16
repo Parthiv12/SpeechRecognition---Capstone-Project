@@ -404,5 +404,6 @@ https://abc123.ngrok-free.app/...
 9. Click select members, then on the right hand side, one by one, type the email of the person you want to add and select them
    until you add everyone you want. Leave everything else the same, and click select when you are done. 
 11. Click Review + assign. Click it again.
+12. If it worked, if you start from step 1-4, and check role assignments from the IAM section, all selected members should be there.
 
 ## Part I: Recommended Summary Steps for Running the SpeechMatch Application
