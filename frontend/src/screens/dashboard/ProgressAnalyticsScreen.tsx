@@ -64,8 +64,6 @@ export default function ProgressAnalyticsScreen({ route }: Props) {
           }
         : null;
 
-    const strongestLanguage =
-      [...builtLanguageStats].sort((a, b) => b.avgScore - a.avgScore)[0] ?? null;
     const mostPracticedLanguage =
       [...builtLanguageStats].sort((a, b) => b.totalPassages - a.totalPassages)[0] ?? null;
 
@@ -74,7 +72,6 @@ export default function ProgressAnalyticsScreen({ route }: Props) {
       totalPracticeMinutes,
       totalPassages,
       topIssue,
-      strongestLanguage,
       mostPracticedLanguage,
     };
   }, [sessions, allPassages]);
@@ -134,22 +131,8 @@ export default function ProgressAnalyticsScreen({ route }: Props) {
           <AnalyticsCard
             styles={styles}
             t={t}
-            icon="albums-outline"
-            label="Most Practiced"
-            value={overallStats.mostPracticedLanguage?.language ?? "--"}
-            sublabel={
-              overallStats.mostPracticedLanguage
-                ? `${overallStats.mostPracticedLanguage.totalPassages} passages`
-                : "No language data yet"
-            }
-            bubbleStyle={styles.iconBubbleSuccess}
-            iconColor={t.colors.success}
-          />
-
-          <AnalyticsCard
-            styles={styles}
-            t={t}
             icon="trophy-outline"
+            fullWidth
             label={activeTrophyLanguage ? `${activeTrophyLanguage.language} Trophy` : "Trophy"}
             value={activeTrophyTier?.label ?? "--"}
             sublabel={
@@ -177,6 +160,32 @@ export default function ProgressAnalyticsScreen({ route }: Props) {
           <AnalyticsCard
             styles={styles}
             t={t}
+            icon="albums-outline"
+            label="Most Practiced"
+            value={overallStats.mostPracticedLanguage?.language ?? "--"}
+            sublabel={
+              overallStats.mostPracticedLanguage
+                ? `${overallStats.mostPracticedLanguage.totalPassages} passages`
+                : "No language data yet"
+            }
+            bubbleStyle={styles.iconBubbleSuccess}
+            iconColor={t.colors.success}
+          />
+
+          <AnalyticsCard
+            styles={styles}
+            t={t}
+            icon="time-outline"
+            label="Practice Time"
+            value={formattedDuration}
+            sublabel={"Keep practicing!"}
+            bubbleStyle={styles.iconBubbleMuted}
+            iconColor={t.colors.textMuted}
+          />
+
+          <AnalyticsCard
+            styles={styles}
+            t={t}
             icon="alert-circle-outline"
             label="Top Issue"
             value={overallStats.topIssue?.label ?? "None"}
@@ -192,40 +201,12 @@ export default function ProgressAnalyticsScreen({ route }: Props) {
           <AnalyticsCard
             styles={styles}
             t={t}
-            icon="time-outline"
-            label="Practice Time"
-            value={formattedDuration}
-            sublabel={
-              "Keep practicing!"
-            }
-            bubbleStyle={styles.iconBubbleMuted}
-            iconColor={t.colors.textMuted}
-          />
-
-          <AnalyticsCard
-            styles={styles}
-            t={t}
             icon="book-outline"
             label="Total Passages"
             value={String(overallStats.totalPassages)}
             sublabel={`${overallStats.totalSessions} total sessions`}
             bubbleStyle={styles.iconBubbleInfo}
             iconColor={t.colors.primary}
-          />
-
-          <AnalyticsCard
-            styles={styles}
-            t={t}
-            icon="language-outline"
-            label="Best Language"
-            value={overallStats.strongestLanguage?.language ?? "--"}
-            sublabel={
-              overallStats.strongestLanguage
-                ? `${overallStats.strongestLanguage.avgScore}% average`
-                : "No language data yet"
-            }
-            bubbleStyle={styles.iconBubblePurple}
-            iconColor="#7C3AED"
           />
         </View>
 
@@ -282,15 +263,20 @@ export default function ProgressAnalyticsScreen({ route }: Props) {
               <View style={styles.languageStatRow}>
                 <MiniLanguageStat
                   styles={styles}
-                  icon="book-outline"
-                  label="Passages"
-                  value={String(lang.totalPassages)}
+                  icon="calendar-outline"
+                  label="Sessions"
+                  value={`${lang.sessionCount} ${lang.sessionCount === 1 ? "session" : "sessions"}`}
+                  detail={
+                    overallStats.totalSessions > 0
+                      ? `${Math.round((lang.sessionCount / overallStats.totalSessions) * 100)}% of all sessions`
+                      : undefined
+                  }
                 />
                 <MiniLanguageStat
                   styles={styles}
-                  icon="calendar-outline"
-                  label="Sessions"
-                  value={String(lang.sessionCount)}
+                  icon="book-outline"
+                  label="Passages"
+                  value={`${lang.totalPassages} completed`}
                 />
                 <MiniLanguageStat
                   styles={styles}
@@ -301,8 +287,13 @@ export default function ProgressAnalyticsScreen({ route }: Props) {
                 <MiniLanguageStat
                   styles={styles}
                   icon="time-outline"
-                  label="Time"
-                  value={lang.totalDurationMin} //sarah
+                  label="Practice Time"
+                  value={lang.totalDurationLabel}
+                  detail={
+                    overallStats.totalPracticeMinutes > 0
+                      ? `${Math.round((lang.totalDurationMinutes / overallStats.totalPracticeMinutes) * 100)}% of total practice time`
+                      : undefined
+                  }
                 />
               </View>
             </View>
@@ -361,6 +352,7 @@ function AnalyticsCard({
   iconColor,
   valueStyle,
   onPress,
+  fullWidth,
 }: {
   styles: ReturnType<typeof makeStyles>;
   t: Theme;
@@ -372,8 +364,33 @@ function AnalyticsCard({
   iconColor?: string;
   valueStyle?: object;
   onPress?: () => void;
+  fullWidth?: boolean;
 }) {
-  const content = (
+  const cardStyle = [styles.statCard, fullWidth && styles.statCardFull];
+
+  const content = fullWidth ? (
+    <>
+      <View style={styles.statCardLead}>
+        <View style={[styles.iconBubble, styles.iconBubbleLarge, bubbleStyle]}>
+          <Ionicons name={icon} size={18} color={iconColor ?? t.colors.textMuted} />
+        </View>
+
+        <View style={styles.statCardMeta}>
+          <Text style={styles.labelWide}>{label}</Text>
+          {sublabel ? <Text style={styles.sublabelWide}>{sublabel}</Text> : null}
+        </View>
+      </View>
+
+      <Text
+        style={[styles.value, styles.valueLarge, valueStyle]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.7}
+      >
+        {value}
+      </Text>
+    </>
+  ) : (
     <>
       <View style={[styles.iconBubble, bubbleStyle]}>
         <Ionicons name={icon} size={18} color={iconColor ?? t.colors.textMuted} />
@@ -398,14 +415,14 @@ function AnalyticsCard({
     return (
       <Pressable
         onPress={onPress}
-        style={({ pressed }) => [styles.statCard, pressed && styles.statCardPressed]}
+        style={({ pressed }) => [cardStyle, pressed && styles.statCardPressed]}
       >
         {content}
       </Pressable>
     );
   }
 
-  return <View style={styles.statCard}>{content}</View>;
+  return <View style={cardStyle}>{content}</View>;
 }
 
 function getTrophyTier(score: number) {
@@ -472,11 +489,13 @@ function MiniLanguageStat({
   icon,
   label,
   value,
+  detail,
 }: {
   styles: ReturnType<typeof makeStyles>;
   icon: React.ComponentProps<typeof Ionicons>["name"];
   label: string;
   value: string;
+  detail?: string;
 }) {
   return (
     <View style={styles.languageMiniStat}>
@@ -484,7 +503,10 @@ function MiniLanguageStat({
         <Ionicons name={icon} size={15} style={styles.languageMiniIcon} />
         <Text style={styles.languageMiniLabel}>{label}</Text>
       </View>
-      <Text style={styles.languageMiniValue}>{value}</Text>
+      <View style={styles.languageMiniValueWrap}>
+        <Text style={styles.languageMiniValue}>{value}</Text>
+        {detail ? <Text style={styles.languageMiniDetail}>{detail}</Text> : null}
+      </View>
     </View>
   );
 }
@@ -591,7 +613,8 @@ function buildLanguageStats(sessions: PracticeSession[]) {
             ? Math.round(entry.totalScore / entry.totalPassages)
             : 0,
         bestScore: entry.bestScore,
-        totalDurationMin: formatDuration(entry.totalDurationMin),
+        totalDurationLabel: formatDuration(entry.totalDurationMin),
+        totalDurationMinutes: entry.totalDurationMin,
         sessionCount: entry.sessionIds.size,
       };
     })
@@ -637,8 +660,25 @@ function makeStyles(t: Theme) {
       alignItems: "center",
       gap: 10,
     },
+    statCardFull: {
+      width: "100%",
+      justifyContent: "space-between",
+      paddingHorizontal: 16,
+      paddingVertical: 16,
+      minHeight: 116,
+    },
     statCardPressed: {
       opacity: 0.9,
+    },
+    statCardLead: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 14,
+      flex: 1,
+      justifyContent: "flex-start",
+    },
+    statCardMeta: {
+      flex: 1,
     },
 
     iconBubble: {
@@ -647,6 +687,11 @@ function makeStyles(t: Theme) {
       borderRadius: 21,
       alignItems: "center",
       justifyContent: "center",
+    },
+    iconBubbleLarge: {
+      width: 48,
+      height: 48,
+      borderRadius: 24,
     },
     iconBubbleSuccess: {
       backgroundColor: "rgba(46,125,50,0.12)",
@@ -669,9 +714,6 @@ function makeStyles(t: Theme) {
     iconBubbleBronze: {
       backgroundColor: "rgba(180,83,9,0.18)",
     },
-    iconBubblePurple: {
-      backgroundColor: "rgba(124,58,237,0.14)",
-    },
     iconBubbleMuted: {
       backgroundColor: t.colors.surface2,
     },
@@ -682,15 +724,31 @@ function makeStyles(t: Theme) {
       color: t.colors.text,
       flexShrink: 1,
     },
+    valueLarge: {
+      fontSize: 30,
+      minWidth: 110,
+      textAlign: "right",
+    },
+    labelWide: {
+      fontSize: 15,
+      fontWeight: "700",
+      color: t.colors.text,
+    },
     label: {
       marginTop: 2,
       fontSize: 12,
       fontWeight: "600",
       color: t.colors.textMuted,
     },
+    sublabelWide: {
+      marginTop: 4,
+      fontSize: 13,
+      fontWeight: "600",
+      color: t.colors.textMuted,
+    },
     sublabel: {
       marginTop: 4,
-      fontSize: 11,
+      fontSize: 12,
       fontWeight: "600",
       color: t.colors.textMuted,
     },
@@ -789,11 +847,16 @@ function makeStyles(t: Theme) {
       flexDirection: "row",
       alignItems: "center",
       gap: 8,
-      flex: 1,
+      flex: 0.9,
       minWidth: 0,
     },
     languageMiniIcon: {
       color: t.colors.textMuted,
+    },
+    languageMiniValueWrap: {
+      flex: 1.1,
+      alignItems: "flex-end",
+      minWidth: 0,
     },
     languageMiniValue: {
       fontSize: 16,
@@ -801,7 +864,15 @@ function makeStyles(t: Theme) {
       color: t.colors.text,
       textAlign: "right",
       flexShrink: 1,
-      maxWidth: "48%",
+      width: "100%",
+    },
+    languageMiniDetail: {
+      marginTop: 4,
+      fontSize: 11,
+      fontWeight: "600",
+      color: t.colors.textMuted,
+      textAlign: "right",
+      width: "100%",
     },
     languageMiniLabel: {
       flex: 1,
