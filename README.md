@@ -242,11 +242,17 @@ Note:
 	npm install
 	```
 	and press Enter to install all required frontend packages.
-4. After step 3, if any issues arise, type the command:
+4. OPTIONAL: Fix Vulnerabilities (with caution)
+   If npm install results in vulnerabilities mentioned on the terminal, you can choose to run this command
+   but it could update package versions and introduce breaking changes. Only run this if you're confident.
+   ```bash
+   npm audit fix
+   ```
+5. OPTIONAL: If any issues ever occur using npm install or npm audit fix, run this:
 	```bash
 	npx expo-doctor
 	```
-	press Enter and follow the prompts. This is a useful tool for frontend package or
+	press Enter and follow the prompts. This is a useful diagnostic tool for frontend package or
 	configuration issues.
 
 ### Expo Go Setup Steps
@@ -268,12 +274,12 @@ Note:
 	npx expo start
 	```
 8. If terminal says "using development build", press `s` to switch to "using Expo Go" mode.
-9. Open Expo Go on your phone and scan the QR code.
-10. If loading fails:
+9. Open the camera on your phone and scan the QR code. Click the link to be navigated to the expo go app. If it asks
+   how would you like to open the app, press expo go, not development build. Wait for it to load.
+11. If loading fails:
 	- Verify the IPv4 address in [frontend/.env](frontend/.env).
 	- Ensure both devices are on the same network.
 	- If multiple IPv4 addresses appear, try the other active adapter IP.
-
 
 ## Part F: Setting up NGROK
 
