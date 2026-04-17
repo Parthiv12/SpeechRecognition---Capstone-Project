@@ -99,33 +99,41 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
     }, [loadSessions])
   );
 
-  // Calculate total passages across all sessions for the Progress Analytics screen
-  const totalPassages = useMemo(() => {
-    return sessions.reduce((sum, s) => sum + s.passagesCount, 0);
-  }, [sessions]);
-
-  /**
-   * These values are calculated from the sessions list for the top 3 stat cards.
-   * - avg = average of all session average scores
-   * - best = highest session average score
-   * - count = how many sessions exist
-   */
   const stats = useMemo(() => {
-    if (sessions.length === 0) return { avg: 0, best: 0, count: 0 };
+    if (sessions.length === 0) {
+      return {
+        count: 0,
+        bestLanguageAvg: 0,
+        bestLanguageName: "--",
+      };
+    }
 
     const count = sessions.length;
-    const best = Math.max(...sessions.map((s) => s.avgScorePercent));
-    const avg = Math.round(
-      sessions.reduce((sum, s) => sum + s.avgScorePercent, 0) / count
-    );
+    const languageStats = new Map<string, { totalScore: number; count: number }>();
 
-    return { avg, best, count };
+    sessions.forEach((session) => {
+      const languageCode =
+        session.languageTags?.[0] ?? session.passages?.[0]?.languageTag ?? "Unknown";
+      const entry = languageStats.get(languageCode) ?? { totalScore: 0, count: 0 };
+      entry.totalScore += session.avgScorePercent ?? 0;
+      entry.count += 1;
+      languageStats.set(languageCode, entry);
+    });
+
+    const averages = Array.from(languageStats.entries()).map(([languageCode, entry]) => ({
+      languageName: getLanguageName(languageCode),
+      avgScore: entry.count > 0 ? Math.round(entry.totalScore / entry.count) : 0,
+    }));
+
+    const bestLanguage =
+      [...averages].sort((a, b) => b.avgScore - a.avgScore)[0] ?? null;
+
+    return {
+      count,
+      bestLanguageAvg: bestLanguage?.avgScore ?? 0,
+      bestLanguageName: bestLanguage?.languageName ?? "--",
+    };
   }, [sessions]);
-
-  // Added by Angelo: session names come from backend now, but fallback keeps old label if missing
-  const getSessionName = useCallback((session: PracticeSession) => {
-    return (session as any).name || "Practice Session";
-  }, []);
 
   const formatSessionDuration = useCallback((durationMin: number) => {
     const safeDuration = Number.isFinite(durationMin) ? Math.max(0, durationMin) : 0;
@@ -137,6 +145,10 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
     }
 
     return `${secWhole} sec`;
+  }, []);
+
+  const getSessionName = useCallback((session: PracticeSession) => {
+    return (session as any).name || "Practice Session";
   }, []);
 
   // Added by Angelo: open edit modal with current session name
@@ -355,13 +367,13 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
               ]}
             >
               <Ionicons
-                name="analytics-outline"
+                name="podium-outline"
                 size={18}
                 color={t.colors.textMuted}
                 style={styles.statIcon}
               />
-              <Text style={styles.statValue}>{stats.avg}%</Text>
-              <Text style={styles.statLabel}>Avg Score</Text>
+              <Text style={styles.statValue}>Stats</Text>
+              <Text style={styles.statLabel}>Click to View</Text>
             </Pressable>
 
             <View style={[dashboardStyles.card, styles.statCard]}>
@@ -377,13 +389,20 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
 
             <View style={[dashboardStyles.card, styles.statCard]}>
               <Ionicons
-                name="trophy-outline"
+                name="medal-outline"
                 size={18}
                 color={t.colors.textMuted}
                 style={styles.statIcon}
               />
-              <Text style={styles.statValue}>{stats.best}%</Text>
-              <Text style={styles.statLabel}>Best</Text>
+              <Text style={styles.statValue}>{stats.bestLanguageAvg}%</Text>
+              <Text
+                style={styles.statLabel}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}
+              >
+                {`${stats.bestLanguageName}`}
+              </Text>
             </View>
           </View>
         </View>
@@ -489,6 +508,17 @@ function scoreColor(score: number, t: any) {
   return { color: t.colors.danger };
 }
 
+function getLanguageName(code: string) {
+  switch ((code || "").toUpperCase()) {
+    case "EN":
+      return "English";
+    case "ES":
+      return "Spanish";
+    default:
+      return code || "Unknown";
+  }
+}
+
 function makeStyles(t: any) {
   return StyleSheet.create({
     screen: {
@@ -545,11 +575,28 @@ function makeStyles(t: any) {
 
     profileIcon: { padding: 2 },
 
-    statCard: { flex: 1, alignItems: "center", paddingVertical: 16 },
-    statIcon: { marginBottom: 6 }, // Added by Angelo (used by Ionicons)
-    statValue: { fontSize: 22, fontWeight: "800", color: t.colors.text },
-    statLabel: { marginTop: 4, fontSize: 12, fontWeight: "600", color: t.colors.textMuted },
-
+    statCard: {
+      flex: 1,
+      minHeight: 108,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingVertical: 16,
+      paddingHorizontal: 10,
+    },
+    statIcon: { marginBottom: 8 },
+    statValue: {
+      fontSize: 22,
+      fontWeight: "800",
+      color: t.colors.text,
+      textAlign: "center",
+    },
+    statLabel: {
+      marginTop: 4,
+      fontSize: 12,
+      fontWeight: "700",
+      color: t.colors.textMuted,
+      textAlign: "center",
+    },
     startBtn: {
       marginTop: 44,
       borderRadius: 16,
