@@ -291,8 +291,8 @@ This is required because the password reset email must contain a public backend 
 ### Prerequisites
 
 - The SpeechMatch backend is already running on port `8000`
-- You have created a free ngrok account
-- You have access to your ngrok auth token from the ngrok dashboard
+- You have created a free ngrok account (https://dashboard.ngrok.com/signup)
+- You have access to your ngrok auth token from the ngrok dashboard (sign in and see lefthand side panel "Your Authtoken")
 
 ### 1. Install ngrok
 
@@ -370,7 +370,8 @@ This is required so SpeechMatch can generate a public password reset link in the
 After updating the backend `.env` file:
 
 1. Stop the backend server
-3. Restart the backend
+3. Restart the backend in the root terminal (uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload)
+4. Open a seperate terminal in the frontend directory and run expo go (npx expo start  Note: press s after to switch to expo go if its in expo dev mode)
 
 ### 7. Test Forgot Password
 
