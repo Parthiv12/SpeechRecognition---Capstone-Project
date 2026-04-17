@@ -83,24 +83,30 @@ deactivate
 ```bash
 pip install -r requirements.txt
 ```
-
-2. Run the backend server.
+2. Run to confirm successful installation:
 ```bash
-uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
+pip list
 ```
-
-
+The list will match those in requirements.txt. 
+   
 ## Part C: Setting up the .env files
 
 ### Steps
 On the SpeechMatch repository in VS Code, there are two main folders: frontend and backend. An .env file needs to
-be created for both of them.
+be created for both of them:
 
 1. Right-click the backend folder, select New File, and name it .env. Press Enter and verify the file is created.
 2. Right-click the frontend folder, select New File, and name it .env. Press Enter and verify the file is created.
 3. Save both files.
+4. Go back to the backend .env file, and add the SpeechMatch email and password (supplemented separate from this README due to security reasons).  
+The format should be:  
+```bash
+MAIL_USER='SpeechMatch_Email'
+MAIL_PASS='SpeechMatch_Email_Pass'
+```
+5. Save the file.  
 
-Note: Leave both files blank for now. New additions such as API keys and service URLs are outlined in Parts D-H.
+Note: Leave both files as is for now even though the frontend .env is blank. New additions such as API keys and service URLs are outlined in Parts D-H.
 
 
 ## Part D: Setting up the database
@@ -123,11 +129,11 @@ Install PostgreSQL, create the SpeechMatch database, run the schema from [schema
 
 ### Step 2: Choose DB credentials (recommended values)
 Use these values unless your machine already has a standard setup:
-- DB name: `DB_NAME`
-- DB user: `DB_USERNAME` (or your existing PostgreSQL admin user)
-- DB password: `YOUR_PASSWORD`
-- DB host: `HOST_NAME`
-- DB port: `PORT_NAME`
+- DB name: desired_db_name (ex.speechmatch_db)
+- DB user: your_PostgreSQL_username (your existing PostgreSQL admin username, default is usually postgres)
+- DB password: your_postgres_password (your existing PostgreSQL admin password)
+- DB host: localhost
+- DB port: 5432
 
 ### Step 3: Create the database
 Open terminal and run:
@@ -173,12 +179,12 @@ You should see SpeechMatch tables such as `users`, `sessions`, `attempts`, and `
 ### Step 6: Add DB settings to backend .env
 Open [backend/.env](backend/.env) and add:
 
-```ini
-DB_HOST=HOST_NAME
-DB_PORT=PORT_NAME
-DB_NAME=DB_NAME
-DB_USER=DB_USERNAME
-DB_PASSWORD=YOUR_PASSWORD
+```bash
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=desired_db_name (ex.speechmatch_db)
+DB_USER=your_PostgreSQL_username (your existing PostgreSQL admin username, default is usually postgres)
+DB password=your_postgres_password (your existing PostgreSQL admin password)
 ```
 
 If you used a different username, replace `postgres` in both `DATABASE_URL` and `DB_USER`.
