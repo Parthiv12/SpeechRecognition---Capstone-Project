@@ -136,7 +136,7 @@ Use these values unless your machine already has a standard setup:
 - DB port: 5432
 
 ### Step 3: Create the database
-Open terminal and run:
+Open any terminal (example: VS Code SpeechMatch root directory terminal) and run:
 
 ```bash
 psql -U postgres
