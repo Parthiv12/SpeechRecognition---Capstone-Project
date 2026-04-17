@@ -5,13 +5,14 @@ from backend.models.models import *
 from fastapi import HTTPException, status
 from backend.services.email_service import *
 
+# File implemented by Ariq
 
+# Inserts row into attempts table with relevant information
 class AttemptService:
     def __init__(self, attempt):
         self.__attempt = attempt
     
     def insert_attempt(self):
-        print(self.__attempt)
         return self.__insert_attempt()
     
     def __insert_attempt(self):
@@ -37,7 +38,6 @@ class AttemptService:
                 )
                 id = cursor.fetchone()[0]
                 conn.commit()
-                print("Returning attempt id: ", id)
                 if not id:
                     raise HTTPException(
                         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,

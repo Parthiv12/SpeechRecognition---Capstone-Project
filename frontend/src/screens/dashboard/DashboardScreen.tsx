@@ -1,10 +1,10 @@
 // DashboardScreen.tsx
 // Dashboard screen by Angelo
-// Purpose: show a quick summary of the user's practice history (mock data for now)
-// Added by Angelo: now loads session history from the backend instead of mock data
+// Small parts edited by Sarah for a modified look at the top of the page
 
 import React, { useMemo, useCallback, useEffect, useState } from "react";
 import { Alert, TextInput, Modal, View, Text, Pressable, FlatList, StyleSheet } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "@react-navigation/native"; // Added by Angelo: reload sessions when returning to dashboard
 
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
@@ -99,36 +99,41 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
     }, [loadSessions])
   );
 
-  // Mock session data so we can build the UI before the backend is connected.
-  // Added by Angelo: this now uses real backend session history instead of hardcoded mock data.
-
-  // Calculate total passages across all sessions for the Progress Analytics screen
-  const totalPassages = useMemo(() => {
-    return sessions.reduce((sum, s) => sum + s.passagesCount, 0);
-  }, [sessions]);
-
-  /**
-   * These values are calculated from the sessions list for the top 3 stat cards.
-   * - avg = average of all session average scores
-   * - best = highest session average score
-   * - count = how many sessions exist
-   */
   const stats = useMemo(() => {
-    if (sessions.length === 0) return { avg: 0, best: 0, count: 0 };
+    if (sessions.length === 0) {
+      return {
+        count: 0,
+        bestLanguageAvg: 0,
+        bestLanguageName: "--",
+      };
+    }
 
     const count = sessions.length;
-    const best = Math.max(...sessions.map((s) => s.avgScorePercent));
-    const avg = Math.round(
-      sessions.reduce((sum, s) => sum + s.avgScorePercent, 0) / count
-    );
+    const languageStats = new Map<string, { totalScore: number; count: number }>();
 
-    return { avg, best, count };
+    sessions.forEach((session) => {
+      const languageCode =
+        session.languageTags?.[0] ?? session.passages?.[0]?.languageTag ?? "Unknown";
+      const entry = languageStats.get(languageCode) ?? { totalScore: 0, count: 0 };
+      entry.totalScore += session.avgScorePercent ?? 0;
+      entry.count += 1;
+      languageStats.set(languageCode, entry);
+    });
+
+    const averages = Array.from(languageStats.entries()).map(([languageCode, entry]) => ({
+      languageName: getLanguageName(languageCode),
+      avgScore: entry.count > 0 ? Math.round(entry.totalScore / entry.count) : 0,
+    }));
+
+    const bestLanguage =
+      [...averages].sort((a, b) => b.avgScore - a.avgScore)[0] ?? null;
+
+    return {
+      count,
+      bestLanguageAvg: bestLanguage?.avgScore ?? 0,
+      bestLanguageName: bestLanguage?.languageName ?? "--",
+    };
   }, [sessions]);
-
-  // Added by Angelo: session names come from backend now, but fallback keeps old label if missing
-  const getSessionName = useCallback((session: PracticeSession) => {
-    return (session as any).name || "Practice Session";
-  }, []);
 
   const formatSessionDuration = useCallback((durationMin: number) => {
     const safeDuration = Number.isFinite(durationMin) ? Math.max(0, durationMin) : 0;
@@ -140,6 +145,10 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
     }
 
     return `${secWhole} sec`;
+  }, []);
+
+  const getSessionName = useCallback((session: PracticeSession) => {
+    return (session as any).name || "Practice Session";
   }, []);
 
   // Added by Angelo: open edit modal with current session name
@@ -312,150 +321,183 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
   );
 
   return (
-    <View style={dashboardStyles.container}>
-      <View style={styles.headerRow}>
-        <Text style={styles.headerTitle}>
-          {firstName ? `Hello, ${firstName}!` : "Welcome!"}
-        </Text>
+    //Refactored the layout Angelo had by replacing the dashboardStyles.container structure with 
+    //a custom topSection header and content layout and improved spacing/structure to try out a new style -Sarah
+    <View style={styles.screen}>
+      <SafeAreaView style={styles.safeTop} />
 
-        <Pressable
-          onPress={() => navigation.navigate("ProfileSettings")}
-          style={({ pressed }) => [
-            styles.profileIcon,
-            pressed && { opacity: 0.7 },
-          ]}
-        >
-          <Ionicons
-            name="settings-outline"
-            size={28}
-            color={t.colors.primary}
-          />
-        </Pressable>
-      </View>
-      <Text style={dashboardStyles.subtitle}>Track your progress and practice</Text>
-
-      {/* Top stat cards row and pressable for the progress analytics*/}
-      <View style={[dashboardStyles.row, { marginTop: 18 }]}>
-        <Pressable
-          onPress={() =>
-            navigation.navigate("ProgressAnalytics", {
-              sessions,
-            })
-          }
-          style={({ pressed }) => [
-            dashboardStyles.card,
-            styles.statCard,
-            pressed && { opacity: 0.92 },
-          ]}
-        >
-          <Ionicons name="analytics-outline" size={18} color={t.colors.textMuted} style={styles.statIcon} />
-          <Text style={styles.statValue}>{stats.avg}%</Text>
-          <Text style={styles.statLabel}>Avg Score</Text>
-        </Pressable>
-
-        <View style={[dashboardStyles.card, styles.statCard]}>
-          <Ionicons name="calendar-outline" size={18} color={t.colors.textMuted} style={styles.statIcon} />
-          <Text style={styles.statValue}>{stats.count}</Text>
-          <Text style={styles.statLabel}>Sessions</Text>
-        </View>
-
-        <View style={[dashboardStyles.card, styles.statCard]}>
-          <Ionicons name="trophy-outline" size={18} color={t.colors.textMuted} style={styles.statIcon} />
-          <Text style={styles.statValue}>{stats.best}%</Text>
-          <Text style={styles.statLabel}>Best</Text>
-        </View>
-      </View>
-
-      {/* Start new session button */}
-      <Pressable
-        style={styles.startBtn}
-        onPress={() => navigation.navigate("NewSessionSetup")}
-      >
-        <Text style={styles.startBtnText}>+  Start New Session</Text>
-      </Pressable>
-
-      {/* Session history list */}
-      <Text style={dashboardStyles.sectionTitle}>Previous Sessions</Text>
-
-      {/* Added by Angelo: simple loading text while session history comes from backend */}
-      {isLoadingSessions ? (
-        <Text style={styles.helperText}>Loading sessions...</Text>
-      ) : null}
-
-      <FlatList
-        data={sessions}
-        keyExtractor={(item) => String(item.id)}
-        renderItem={renderSession}
-        contentContainerStyle={{ paddingBottom: 24, flexGrow: sessions.length === 0 ? 1 : 0 }}
-        ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
-        showsVerticalScrollIndicator={false}
-        ListEmptyComponent={
-          !isLoadingSessions ? (
-            <View style={styles.emptyWrap}>
-              <Ionicons name="document-text-outline" size={34} color={t.colors.textMuted} />
-              <Text style={styles.emptyTitle}>No sessions yet</Text>
-              <Text style={styles.emptyText}>
-                Start a new session and your practice history will show up here.
+      <View style={styles.body}>
+        <View style={styles.topSection}>
+          <View style={styles.headerInner}>
+            <View style={styles.headerRow}>
+              <Text style={styles.headerTitle}>
+                {firstName ? `Hello, ${firstName}!` : "Welcome!"}
               </Text>
+
+              <Pressable
+                onPress={() => navigation.navigate("ProfileSettings")}
+                style={({ pressed }) => [
+                  styles.profileIcon,
+                  pressed && { opacity: 0.7 },
+                ]}
+              >
+                <Ionicons
+                  name="settings-outline"
+                  size={28}
+                  color="#fff"
+                />
+              </Pressable>
             </View>
-          ) : null
-        }
-      />
 
-      {/* Added by Angelo: modal for renaming session */}
-      <Modal
-        visible={editModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={closeEditModal}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Edit Session Name</Text>
-            <Text style={styles.modalText}>Give this session a custom name.</Text>
+            <Text style={styles.headerSubtitle}>Track your progress and practice</Text>
+          </View>
 
-            <TextInput
-              value={editingSessionName}
-              onChangeText={setEditingSessionName}
-              placeholder="Enter session name"
-              placeholderTextColor={t.colors.textMuted}
-              style={styles.modalInput}
-              autoFocus
-            />
+          {/* Top stat cards row and pressable for the progress analytics */}
+          <View style={[dashboardStyles.row, styles.statsRow]}>
+            <Pressable
+              onPress={() =>
+                navigation.navigate("ProgressAnalytics", {
+                  sessions,
+                })
+              }
+              style={({ pressed }) => [
+                dashboardStyles.card,
+                styles.statCard,
+                pressed && { opacity: 0.92 },
+              ]}
+            >
+              <Ionicons
+                name="podium-outline"
+                size={18}
+                color={t.colors.textMuted}
+                style={styles.statIcon}
+              />
+              <Text style={styles.statValue}>Stats</Text>
+              <Text style={styles.statLabel}>Click to View</Text>
+            </Pressable>
 
-            <View style={styles.modalActionsRow}>
-              <Pressable
-                onPress={closeEditModal}
-                style={({ pressed }) => [
-                  styles.modalButton,
-                  styles.modalButtonSecondary,
-                  pressed && { opacity: 0.8 },
-                ]}
+            <View style={[dashboardStyles.card, styles.statCard]}>
+              <Ionicons
+                name="calendar-outline"
+                size={18}
+                color={t.colors.textMuted}
+                style={styles.statIcon}
+              />
+              <Text style={styles.statValue}>{stats.count}</Text>
+              <Text style={styles.statLabel}>Sessions</Text>
+            </View>
+
+            <View style={[dashboardStyles.card, styles.statCard]}>
+              <Ionicons
+                name="medal-outline"
+                size={18}
+                color={t.colors.textMuted}
+                style={styles.statIcon}
+              />
+              <Text style={styles.statValue}>{stats.bestLanguageAvg}%</Text>
+              <Text
+                style={styles.statLabel}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}
               >
-                <Text style={styles.modalButtonSecondaryText}>Cancel</Text>
-              </Pressable>
-
-              <Pressable
-                onPress={handleRenameSession}
-                disabled={isSavingEdit}
-                style={({ pressed }) => [
-                  styles.modalButton,
-                  styles.modalButtonPrimary,
-                  (pressed || isSavingEdit) && { opacity: 0.85 },
-                ]}
-              >
-                <Text style={styles.modalButtonPrimaryText}>
-                  {isSavingEdit ? "Saving..." : "Save"}
-                </Text>
-              </Pressable>
+                {`${stats.bestLanguageName}`}
+              </Text>
             </View>
           </View>
         </View>
-      </Modal>
+
+        <View style={styles.content}>
+          {/* Start new session button */}
+          <Pressable
+            style={styles.startBtn}
+            onPress={() => navigation.navigate("NewSessionSetup")}
+          >
+            <Text style={styles.startBtnText}>+  Start New Session</Text>
+          </Pressable>
+
+          {/* Session history list */}
+          <Text style={dashboardStyles.sectionTitle}>Previous Sessions</Text>
+
+          {isLoadingSessions ? (
+            <Text style={styles.helperText}>Loading sessions...</Text>
+          ) : null}
+
+          <FlatList
+            data={sessions}
+            keyExtractor={(item) => String(item.id)}
+            renderItem={renderSession}
+            contentContainerStyle={{ paddingBottom: 24, flexGrow: sessions.length === 0 ? 1 : 0 }}
+            ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
+            showsVerticalScrollIndicator={false}
+            ListEmptyComponent={
+              !isLoadingSessions ? (
+                <View style={styles.emptyWrap}>
+                  <Ionicons name="document-text-outline" size={34} color={t.colors.textMuted} />
+                  <Text style={styles.emptyTitle}>No sessions yet</Text>
+                  <Text style={styles.emptyText}>
+                    Start a new session and your practice history will show up here.
+                  </Text>
+                </View>
+              ) : null
+            }
+          />
+        </View>
+
+        {/* Added by Angelo: modal for renaming session */}
+        <Modal
+          visible={editModalVisible}
+          transparent
+          animationType="fade"
+          onRequestClose={closeEditModal}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalCard}>
+              <Text style={styles.modalTitle}>Edit Session Name</Text>
+              <Text style={styles.modalText}>Give this session a custom name.</Text>
+
+              <TextInput
+                value={editingSessionName}
+                onChangeText={setEditingSessionName}
+                placeholder="Enter session name"
+                placeholderTextColor={t.colors.textMuted}
+                style={styles.modalInput}
+                autoFocus
+              />
+
+              <View style={styles.modalActionsRow}>
+                <Pressable
+                  onPress={closeEditModal}
+                  style={({ pressed }) => [
+                    styles.modalButton,
+                    styles.modalButtonSecondary,
+                    pressed && { opacity: 0.8 },
+                  ]}
+                >
+                  <Text style={styles.modalButtonSecondaryText}>Cancel</Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={handleRenameSession}
+                  disabled={isSavingEdit}
+                  style={({ pressed }) => [
+                    styles.modalButton,
+                    styles.modalButtonPrimary,
+                    (pressed || isSavingEdit) && { opacity: 0.85 },
+                  ]}
+                >
+                  <Text style={styles.modalButtonPrimaryText}>
+                    {isSavingEdit ? "Saving..." : "Save"}
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        </Modal>
+      </View>
     </View>
   );
 }
-
 /**
  * Returns a color style depending on how good the score is.
  * This helps the user quickly recognize strong vs weaker sessions.
@@ -466,9 +508,64 @@ function scoreColor(score: number, t: any) {
   return { color: t.colors.danger };
 }
 
+function getLanguageName(code: string) {
+  switch ((code || "").toUpperCase()) {
+    case "EN":
+      return "English";
+    case "ES":
+      return "Spanish";
+    default:
+      return code || "Unknown";
+  }
+}
+
 function makeStyles(t: any) {
   return StyleSheet.create({
-    headerTitle: { fontSize: 28, fontWeight: "800", color: t.colors.text },
+    screen: {
+      flex: 1,
+      backgroundColor: t.colors.background,
+    },
+
+    safeTop: {
+      backgroundColor: t.colors.primary,
+    },
+
+    body: {
+      flex: 1,
+      backgroundColor: t.colors.background,
+    },
+
+    headerInner: {
+      paddingHorizontal: 16,
+    },
+
+    content: {
+      flex: 1,
+      paddingHorizontal: 16,
+      paddingTop: 20,
+      backgroundColor: t.colors.background,
+    },
+
+    statsRow: {
+      marginTop: 18,
+      marginBottom: -92,
+      paddingHorizontal: 16,
+    },
+
+    topSection: {
+      backgroundColor: t.colors.primary,
+      paddingTop: 0,
+      paddingBottom: 44,
+    }, 
+
+    headerSubtitle: {
+      marginTop: 2,
+      fontSize: 14,
+      fontWeight: "500",
+      color: "rgba(255,255,255,0.85)",
+    },
+
+    headerTitle: { fontSize: 28, fontWeight: "800", color: "#fff"},
 
     headerRow: {
       flexDirection: "row",
@@ -478,13 +575,30 @@ function makeStyles(t: any) {
 
     profileIcon: { padding: 2 },
 
-    statCard: { flex: 1, alignItems: "center", paddingVertical: 16 },
-    statIcon: { marginBottom: 6 }, // Added by Angelo (used by Ionicons)
-    statValue: { fontSize: 22, fontWeight: "800", color: t.colors.text },
-    statLabel: { marginTop: 4, fontSize: 12, fontWeight: "600", color: t.colors.textMuted },
-
+    statCard: {
+      flex: 1,
+      minHeight: 108,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingVertical: 16,
+      paddingHorizontal: 10,
+    },
+    statIcon: { marginBottom: 8 },
+    statValue: {
+      fontSize: 22,
+      fontWeight: "800",
+      color: t.colors.text,
+      textAlign: "center",
+    },
+    statLabel: {
+      marginTop: 4,
+      fontSize: 12,
+      fontWeight: "700",
+      color: t.colors.textMuted,
+      textAlign: "center",
+    },
     startBtn: {
-      marginTop: 14,
+      marginTop: 44,
       borderRadius: 16,
       paddingVertical: 14,
       alignItems: "center",
