@@ -36,6 +36,14 @@ def _normalize_word_list(words):
             normalized.append(w)
     return normalized
 
+# Added by Sarah
+def _normalize_tokens(words):
+    return [
+        _norm_word(w)
+        for w in words
+        if _norm_word(w)
+    ]
+
 # Added by Angelo
 def _get_error_type(word_obj):
     return getattr(word_obj, "error_type", None) or getattr(word_obj, "_error_type", None)
@@ -608,7 +616,7 @@ def combine_final_raw(final_words, raw_json):
 #azure for the reference audio -Sarah
 #builds the payload stored in the reference_azure table in JSON format
 #uses the same scoring logic as the user azure service to ensure consistency
-def _build_reference_azure_payload(raw_results, recognized_words, reference_text, fluency_scores, prosody_scores, durations, enable_miscue=True):
+def _build_reference_azure_payload(raw_results, recognized_words, reference_text, fluency_scores, prosody_scores, durations, enable_miscue=True, asr_words=None):
     
     #normalize the reference passage text
     reference_words = [w.strip(string.punctuation) for w in reference_text.lower().split()]
@@ -679,11 +687,17 @@ def _build_reference_azure_payload(raw_results, recognized_words, reference_text
         + completeness_score * 0.2
     )
     #return raw azure output and calculated scores
+    recognized_text = " ".join(
+        [getattr(w, "word", "") for w in recognized_words if getattr(w, "word", None)]
+    )
+
+    normalized_asr_words = _normalize_tokens(asr_words or recognized_text.split())
+
     return {
         "reference_text": reference_text,
-        "recognized_text": " ".join(
-            [getattr(w, "word", "") for w in recognized_words if getattr(w, "word", None)]
-        ),
+        "recognized_text": recognized_text,
+        "asr_text": " ".join(normalized_asr_words),
+        "asr_words": normalized_asr_words,
         "scores": {
             "accuracy_score": accuracy_score,
             "fluency_score": fluency_score,
@@ -692,6 +706,7 @@ def _build_reference_azure_payload(raw_results, recognized_words, reference_text
         },
         "raw_results": raw_results,
     }
+
 #runs azure on the reference audio using the same method as Rico's attempt audio, but without inserting anything into attempts
 async def run_azure_on_reference(audio_path: str, reference_text: str, lang: str):
     speech_config = speechsdk.SpeechConfig(
@@ -722,6 +737,43 @@ async def run_azure_on_reference(audio_path: str, reference_text: str, lang: str
 
     language = "en-US" if (lang or "").upper() == "EN" else "es-ES"
     print(f"REFERENCE AZURE: lang param={lang!r}, resolved={language}")
+
+    #ASR pass for storing reference transcript words
+    asr_recognizer = speechsdk.SpeechRecognizer(
+        speech_config=speech_config,
+        language=language,
+        audio_config=speechsdk.audio.AudioConfig(filename=audio_path),
+    )
+
+    asr_texts = []
+    asr_done = False
+
+    def asr_recognized(evt):
+        if evt.result.text:
+            asr_texts.append(evt.result.text)
+
+    def asr_stop(_):
+        nonlocal asr_done
+        asr_done = True
+
+    asr_recognizer.recognized.connect(asr_recognized)
+    asr_recognizer.session_stopped.connect(asr_stop)
+    asr_recognizer.canceled.connect(asr_stop)
+
+    asr_recognizer.start_continuous_recognition()
+    while not asr_done:
+        time.sleep(0.5)
+    asr_recognizer.stop_continuous_recognition()
+
+    reference_asr_words = [
+        w.strip(string.punctuation).lower()
+        for text in asr_texts
+        for w in text.split()
+        if w.strip(string.punctuation)
+    ]
+
+    print("REFERENCE ASR WORDS:", reference_asr_words)
+
     speech_recognizer = speechsdk.SpeechRecognizer(
         speech_config=speech_config,
         language=language,
@@ -795,6 +847,7 @@ async def run_azure_on_reference(audio_path: str, reference_text: str, lang: str
         fluency_scores=fluency_scores,
         durations=durations,
         enable_miscue=enable_miscue,
+        asr_words=reference_asr_words,
     )
 
     terminal_view = extract_terminal_view(payload, recognized_words)
@@ -822,6 +875,8 @@ def extract_terminal_view(reference_azure_json, recognized_words):
             "Display": nbest.get("Display"),
         },
         "pronunciation_assessment": nbest.get("PronunciationAssessment", {}),
+        "asr_text": reference_azure_json.get("asr_text", ""),
+        "asr_words": reference_azure_json.get("asr_words", []),
         "words": [],
     }
     
