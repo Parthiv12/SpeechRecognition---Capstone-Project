@@ -44,7 +44,7 @@
 ### Prerequisites
 
 - pip
-- Python 3.10+
+- Python 3.10+ installed and in PATH
 
 ### Create a Virtual Environment
 ### MacOS/Linux
@@ -61,7 +61,7 @@ deactivate
 ```
 
 ### Windows
-
+On VS code, open an integrated terminal (PowerShell) in the root SpeechMatch project folder, and type:
 ```bash
 # Create virtual environment
 python -m venv myenv
@@ -77,8 +77,9 @@ deactivate
 ```
 
 ### Installation
-
+ 
 1. Install dependencies.
+   On VS code, on the SpeechMatch root directory PowerShell terminal, make sure myenv is activated (myenv\Scripts\Activate.ps1), then run:
 ```bash
 pip install -r requirements.txt
 ```
