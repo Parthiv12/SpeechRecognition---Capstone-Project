@@ -188,6 +188,19 @@ export default function SessionDetailsScreen({ route, navigation }: Props) {
     Math.round(((session?.durationMin ?? 0) - durationMinWhole) * 60)
   );
   const useMin = durationMinWhole > 0;
+  let durationText;
+  if (durationMinWhole >= 60) {
+    const hr = Math.floor(durationMinWhole / 60);
+    const min = durationMinWhole % 60;
+    durationText = min > 0 ? `${hr} hr ${min} min` : `${hr} hr`;
+  } else if (useMin) {
+    durationText = `${durationMinWhole} min${
+      durationSecWhole > 0 ? ` ${durationSecWhole} sec` : ""
+    }`;
+  } else {
+    durationText = `${durationSecWhole} sec`;
+  }
+  
 
   const sessionLanguage =
     session?.languageTags?.[0] ?? session?.passages?.[0]?.languageTag ?? "EN";
@@ -319,25 +332,17 @@ export default function SessionDetailsScreen({ route, navigation }: Props) {
               value={String(session.passagesCount)}
             />
 
-            {useMin ? (
-              <MiniStat
-                t={t}
-                styles={styles}
-                iconName="time-outline"
-                label="Duration"
-                value={`${durationMinWhole} min${
-                  durationSecWhole > 0 ? ` ${durationSecWhole} sec` : ""
-                }`}
-              />
-            ) : (
-              <MiniStat
-                t={t}
-                styles={styles}
-                iconName="time-outline"
-                label="Duration"
-                value={`${durationSecWhole} sec`}
-              />
-            )}
+            
+            <MiniStat
+              t={t}
+              styles={styles}
+              iconName="time-outline"
+              label="Duration"
+              value={durationText}
+            />
+            
+              
+            
 
             <MiniStat
               t={t}
