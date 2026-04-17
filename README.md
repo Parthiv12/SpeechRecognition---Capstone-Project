@@ -153,7 +153,7 @@ CREATE DATABASE speechmatch_db;
 
 ### Step 4: Run schema.sql to create all tables
 From the SpeechMatch root directory (same folder as [schema.sql](schema.sql)):
-
+If you use a different PostgreSQL username, replace `postgres` with that username.
 ```bash
 psql -U postgres -d speechmatch_db -f schema.sql
 ```
@@ -162,7 +162,7 @@ This creates the full table structure, foreign keys, and indexes.
 
 ### Step 5: Verify table creation
 Connect and list tables:
-
+If you use a different PostgreSQL username, replace `postgres` with that username.
 ```bash
 psql -U postgres -d speechmatch_db
 ```
@@ -182,12 +182,10 @@ Open [backend/.env](backend/.env) and add:
 ```bash
 DB_HOST=localhost
 DB_PORT=5432
-DB_NAME=desired_db_name (ex.speechmatch_db)
+DB_NAME=speechmatch_db
 DB_USER=your_PostgreSQL_username (your existing PostgreSQL admin username, default is usually postgres)
-DB password=your_postgres_password (your existing PostgreSQL admin password)
+DB_password=your_postgres_password (your existing PostgreSQL admin password)
 ```
-
-If you used a different username, replace `postgres` in both `DATABASE_URL` and `DB_USER`.
 
 ### Step 7: Common issues and fixes
 - `psql: command not found`
