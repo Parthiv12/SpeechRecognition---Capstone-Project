@@ -109,7 +109,7 @@ MAIL_PASS='SpeechMatch_Email_Pass'
 Note: Leave both files as is for now even though the frontend .env is blank. New additions such as API keys and service URLs are outlined in Parts D-H.
 
 
-## Part D: Setting up the database
+## Part D: Setting up the database and Running the Backend for the First Time
 
 ### Goal
 Install PostgreSQL, create the SpeechMatch database, run the schema from [schema.sql](schema.sql), and add backend DB configuration to [backend/.env](backend/.env).
@@ -170,13 +170,14 @@ psql -U postgres -d speechmatch_db
 Then run:
 
 ```sql
+psql -U postgres -d speechmatch_db
 \dt
 \q
 ```
 
 You should see SpeechMatch tables such as `users`, `sessions`, `attempts`, and `reference_passages`.
 
-### Step 6: Add DB settings to backend .env
+### Step 6: Add DB settings and refresh token settings to backend .env
 Open [backend/.env](backend/.env) and add:
 
 ```bash
@@ -186,6 +187,18 @@ DB_NAME=speechmatch_db
 DB_USER=your_PostgreSQL_username (your existing PostgreSQL admin username, default is usually postgres)
 DB_password=your_postgres_password (your existing PostgreSQL admin password)
 ```
+and 
+
+```bash
+SECRET_KEY=your_secret_key
+REFRESH_SECRET_KEY=your_refresh_secret_key
+ALGORITHM=HS256
+ACCESS_TOKEN_EXPIRE_MINUTES=30
+REFRESH_TOKEN_EXPIRE_DAYS=7
+```
+Note:   
+SECRET_KEY: a long random string used to sign access tokens (ex. hd67a6fhkmgh383462ad887fd9ssssa99aa9)  
+REFRESH_SECRET_KEY: a long random string used to sign refresh tokens  
 
 ### Step 7: Common issues and fixes
 - `psql: command not found`
@@ -199,6 +212,17 @@ DB_password=your_postgres_password (your existing PostgreSQL admin password)
 - `ERROR: relation ... already exists`
   - Schema was already applied; either keep as is or reset DB before re-running.
 
+### Step 8: Running the backend
+1. Close any old terminals and open a fresh terminal in the root directory of the VS code SpeechMatch project.
+2. If your virtual environment is not activated, (myenv), activate it (in the root terminal):
+```bash
+myenv\Scripts\Activate.ps1
+```
+3. Run command to activate the backend (root terminal):
+```bash
+uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
+```
+Note: Save this command. It should be ran everytime the application is being used.
 
 ## Part E: Setting up the frontend and Expo Go Application
 
