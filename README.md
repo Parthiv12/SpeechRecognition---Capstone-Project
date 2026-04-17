@@ -5,6 +5,7 @@
 - Installation of Visual Studio Code 1.115.0 (version 1.100+ and any future versions are recommended)
 - Installation of GitHub Desktop (signed in with your GitHub account)
 - Installation of Git (installed in your system)
+- Installation of PostgreSQL version 17 or higher (version 18.3 recommended)
 
 ### Hardware Requirements
 #### Mobile Device
@@ -107,7 +108,7 @@ Note: Leave both files blank for now. New additions such as API keys and service
 Install PostgreSQL, create the SpeechMatch database, run the schema from [schema.sql](schema.sql), and add backend DB configuration to [backend/.env](backend/.env).
 
 ### Prerequisites
-- PostgreSQL 12+ (PostgreSQL 14+ recommended)
+- PostgreSQL 17+ (PostgreSQL 18.3 recommended)
 - pgAdmin 4 (optional but recommended for GUI workflow)
 - The project opened at the SpeechMatch root (same folder where [schema.sql](schema.sql) is located)
 
