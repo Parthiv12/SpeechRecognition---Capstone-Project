@@ -426,64 +426,42 @@ https://github.com/UB-Mannheim/tesseract/wiki
 
 Steps:
 1. Run installer
-2. Check **Add Tesseract to PATH**
-3. Include **Spanish language data**
-4. Install to:
+2. Select English as the language
+3. Select I Agree to the terms and conditions
+4. Select install for anyone on this computer
+5. If add to PATH is shown, check it. If not, do steps 9-13. In both cases continue at step 14 (Step 14 is important).
+6. On the choose components screen with all the check boxes, click the '+' sign
+   next to additional language data. Scroll down to Spanish and check the box.
+7. Include **Spanish language data**
+8. Install to:
 
 ```
 C:\Program Files\Tesseract-OCR
 ```
-
----
-
-### macOS
-```
-brew install tesseract
-brew install tesseract-lang
-```
-
----
-
-### Linux (Ubuntu)
-```
-sudo apt update
-sudo apt install tesseract-ocr
-sudo apt install tesseract-ocr-spa
-```
-
----
-
-## 2. Verify Installation
-
-Run this in:
-- Windows → **Command Prompt or PowerShell**
-- macOS/Linux → **Terminal**
-
-You can run this from **any directory**:
-
-```
+8. Finish the istaller steps by going next and hitting install.
+9. To add tesseract to PATH, press the windows key and search environment variables.
+10. Click edit system environment variables.
+11. Under system veriables, find: Path. Click edit.
+12. Click new, and paste the installed directory: C:\Program Files\Tesseract-OCR
+13. Click ok on all environment variable windows.
+14. Restart all terminals and restart VS Code (IMPORTANT).
+15. Open VS code again, open any terminal and run commands to verify installation:
+```bash
 tesseract --version
 ```
-
-You should see a version number.
-
----
-
-## 3. Verify Installed Languages
-
-```
+you should see information about tesseract. If not, you haven't restarted VS code or need to set tesseract to PATH.
+16. If step 15 works, confirm tesseract languages:
+```bash
 tesseract --list-langs
 ```
+you should see eng and spa. Ignore osd if that appears as well.
 
-Expected:
-```
-eng
-spa
-```
+Note: OCR for both English and Spanish should work after this point, for both languages. The camera option isn't so accurate,
+but downloading an image of text and using that is a lot more accurate. Passage text may have to be adjusted for small errors.
 
----
+-For testing, common issues, or more information on OCR, see below sections. A .env tesseract configuration is not necessary. 
 
-## 4. Download Language Files (if missing)
+## 2. Download Language Files (if missing)
 
 If `eng` or `spa` is missing:
 
@@ -495,7 +473,7 @@ https://github.com/tesseract-ocr/tessdata/blob/main/eng.traineddata
 
 ---
 
-## 5. Place Language Files
+## 3. Place Language Files
 
 ### Windows
 ```
@@ -510,7 +488,7 @@ C:\Program Files\Tesseract-OCR\tessdata\
 
 ---
 
-## 6. (Optional) Configure Tesseract Paths
+## 4. (Optional) Configure Tesseract Paths
 
 In most cases, you **DO NOT need this step**.
 
@@ -663,8 +641,35 @@ tesseract sample.png output -l spa
 
 If both work → OCR is fully configured.
 ---
+## Part H: Setting up FFmpeg - Audio Preprocessing 
+### Steps 
+1. Go to the site: https://www.gyan.dev/ffmpeg/builds/
+2. Under "Release builds," click:
+   ffmpeg-release-essentials.zip
+   Download it.
+3. Go to your downloads folder -> right click the zip -> extract all (in the downloads folder is fine)
+4. Open another tab in file explorer, and navigate to C:\
+5. Right click to add a new folder in C:\ called "Tools"
+6. Inside Tools, create a foolder named: "ffmpeg". Double click to enter that folder.
+7. Go back to downloads in the other tab on file explorer, and double click on
+   the extracted folder "ffmpeg-7.0-essentials_build". You should be navigated to the
+   "bin" folder.  Note: If it says version 8.1 instead of 7.0, that works too. 
+8. Right click the bin folder, click copy, then paste it into C:\Tools\ffmpeg in the other tab.
+9. Final result should be C:\Tools\ffmpeg\bin\ffmpeg.exe  (and two other executables within bin)
+10. To add ffmpeg to PATH, search environment variables from the windows bar.
+11. Click edit the system environment variables.
+12. Click environment variables. 
+13. Under user variables find Path then select it and click edit.
+14. Add a new one:  C:\Tools\ffmpeg\bin
+15. Click ok on every window. 
+16. Close all terminals, restart VS code, and then open a terminal and type
+```bash
+ffmpeg -version
+```
+If it was installed and added to PATH, you should see version information. If it does not work for any reason,
+uploading a custom passage will fail and you will get an ffmpeg error.
 
-## Part H: Setting up Azure Speech Services
+## Part I: Setting up Azure Speech Services
 ### Setting up free one year Azure Student Subscription 
 1. Go to https://azure.microsoft.com/en-us/free/students
 2. Click on Start free.
@@ -711,4 +716,25 @@ If both work → OCR is fully configured.
 13. Teammates should also be able to access the azure portal with their school email and use the Azure resource.
 
 
-## Part I: Recommended Summary Steps for Running the SpeechMatch Application
+## Part J: Recommended Summary Steps for Running the SpeechMatch Application
+Each time you want full access to the SpeechMatch Application:
+1. Run backend:
+   Open a Powershell terminal in the root directory of the SpeechMatch project and run:
+   ```bash
+   uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
+   ```
+2. Run Expo Go app:
+   Open a Powershell terminal in the frontend directory of the SpeechMatch project and run:
+   ```bash
+   npx expo start
+   ```
+   You may need to press 's' right after each time to switch it to expo go mode (check the mode in the terminal).
+3. NGROK for when using email verification and reset password features:
+   Open any seperate terminal, example, Windows powershell, and run:
+   ```bash
+   ngrok http 8000
+   ```
+Notes:     
+1. For easier access to the database and database related changes, Pg Admin 4 is available and preinstalled with PostgreSQL.
+2. Expo Go also gives access to Android Mode. If you set up an Android emulator you can run it on there to test UI differences.
+It's not recommended for testing audio evaluation due to bugs. 
