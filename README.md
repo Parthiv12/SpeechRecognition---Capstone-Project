@@ -300,7 +300,7 @@ Use the official ngrok install method for your operating system.
 
 #### Windows
 
-Install from the Windows App Store, or download the agent from ngrok's download page.
+Install from the Microsoft App Store, or download the agent from ngrok's download page.
 
 After installation, open PowerShell and verify:
 
@@ -373,15 +373,23 @@ After updating the backend `.env` file:
 3. Restart the backend in the root terminal (uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload)
 4. Open a seperate terminal in the frontend directory and run expo go (npx expo start  Note: press s after to switch to expo go if its in expo dev mode)
 
-### 7. Test Forgot Password
 
-1. Open the SpeechMatch app
-2. Go to the Sign Up screen
-3. Select Forgot Password
-4. Enter an email address connected to a test account
-5. Submit the forgot password request
-6. Open the password reset email
-7. Confirm that the reset link starts with the ngrok URL
+Note for steps 7 + 8: Whenever email verification or forgot password functions are in use, ngrok needs to also be running in a seperate terminal (ngrok http 8000)
+
+### 7. Test email verification
+1. Open the SpeechMatch app.
+2. Go to the Sign Up screen.
+3. Sign up with an account, then check the respective email to verify.
+4. The first time the email is verified you will be brought to another page by ngrok and will have to click visit website to verify the email.
+5. If it works, you should also be able to log in with the now verified account.
+
+### 8. Test Forgot Password
+1. Open the SpeechMatch app.
+2. Select Forgot Password.
+3. Enter the verified email address connected to a test account.
+4. Submit the forgot password request.
+5. Open the password reset email.
+6. Confirm that the reset link starts with the ngrok URL.
 
 Example:
 
