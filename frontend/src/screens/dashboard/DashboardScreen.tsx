@@ -137,10 +137,14 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
 
   const formatSessionDuration = useCallback((durationMin: number) => {
     const safeDuration = Number.isFinite(durationMin) ? Math.max(0, durationMin) : 0;
-    const minWhole = Math.floor(safeDuration);
+    let minWhole = Math.floor(safeDuration);
     const secWhole = Math.round((safeDuration - minWhole) * 60);
 
-    if (minWhole > 0) {
+    if (minWhole >= 60) {
+      const hrWhole = Math.floor(minWhole / 60);
+      minWhole = minWhole % 60;
+      return minWhole > 0 ? `${hrWhole} hr ${minWhole} min` : `${hrWhole} min`;
+    } else if (minWhole > 0) {
       return secWhole > 0 ? `${minWhole} min ${secWhole} sec` : `${minWhole} min`;
     }
 
