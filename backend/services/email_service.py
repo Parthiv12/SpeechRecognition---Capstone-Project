@@ -38,7 +38,7 @@ class EmailVerificationService:
         return token
 
     async def __email_verification(self, token):
-        base_url = os.getenv("PUBLIC_BACKEND_URL", "http://localhost:8000")
+        base_url = os.getenv("PUBLIC_BACKEND_URL", "http://localhost:8000").rstrip("/")
         verify_url = f"{base_url}/email_verified?token={quote(token)}"
 
         icon_url = "https://i.imgur.com/0aoWEzU.png" ## Icon for email verification by Angelo
