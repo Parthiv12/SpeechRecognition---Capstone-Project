@@ -738,4 +738,3 @@ Notes:
 1. For easier access to the database and database related changes, Pg Admin 4 is available and preinstalled with PostgreSQL.
 2. Expo Go also gives access to Android Mode. If you set up an Android emulator you can run it on there to test UI differences.
 It's not recommended for testing audio evaluation due to bugs. 
-
