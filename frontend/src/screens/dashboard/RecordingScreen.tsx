@@ -8,7 +8,7 @@ import React, { useEffect, useMemo, useRef, useState, useCallback } from "react"
 import { AppState, AppStateStatus, TouchableOpacity} from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { api } from "../../api";
-import { View, Text, ScrollView, StyleSheet, Pressable, Animated, Modal, ActivityIndicator, Alert, Platform } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, Pressable, Animated, Modal, ActivityIndicator, Alert, Platform, LayoutChangeEvent } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { AuthStackParams, PracticeSession } from "../../navigation/types";
@@ -56,6 +56,13 @@ type RefWord = {
   duration: number;
 }
 
+type WordLayout = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
 export default function RecordingScreen({ navigation, route }: NavigationProp) {
   // Passes params between LibraryScreen.tsx, RecordingScreen.tsx and SessionDetailsScreen.tsx - Ariq
   const {
@@ -88,6 +95,9 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
   const [doneEvaluation, setDoneEvaluation] = useState(false);
 
   const currentTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scrollViewRef = useRef<ScrollView | null>(null);
+  const passageTopYRef = useRef(0);
+  const attemptTokenLayoutsRef = useRef<Record<number, WordLayout>>({});
 
   const [incWordList, setIncWordList] = useState<IncorrectWord[]>([]);
   const [avgScore, setAvgScore] = useState(0);
@@ -172,6 +182,36 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
 
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [isFinished, setIsFinished] = useState(false);
+
+  const setPassageTopY = useCallback((event: LayoutChangeEvent) => {
+    passageTopYRef.current = event.nativeEvent.layout.y;
+  }, []);
+
+  const setAttemptTokenLayout = useCallback((index: number, event: LayoutChangeEvent) => {
+    attemptTokenLayoutsRef.current[index] = event.nativeEvent.layout;
+  }, []);
+
+  useEffect(() => {
+    if (!doneEvaluation || Platform.OS !== "android") return;
+
+    const firstIssueIndex = attemptTokens.findIndex(
+      (token) =>
+        token.status === "mispronounced" ||
+        token.status === "timing" ||
+        token.status === "skipped" ||
+        token.status === "added"
+    );
+
+    if (firstIssueIndex < 0) return;
+
+    const targetLayout = attemptTokenLayoutsRef.current[firstIssueIndex];
+    if (!targetLayout) return;
+
+    const targetY = Math.max(passageTopYRef.current + targetLayout.y - 24, 0);
+    requestAnimationFrame(() => {
+      scrollViewRef.current?.scrollTo({ y: targetY, animated: true });
+    });
+  }, [doneEvaluation, attemptTokens]);
 
   //added these to track when active timing starts for the session duration 
   const sessionActiveStartRef = useRef<number | null>(null);
@@ -1058,6 +1098,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
         <SafeAreaView style={styles.container} edges={[]}>
           <View style={styles.scrollFix}>
             <ScrollView
+              ref={scrollViewRef}
               style={styles.scroll}
               /*contentContainerStyle={styles.scrollContent}*/
               contentContainerStyle={[
@@ -1068,12 +1109,14 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
             >
             {/* Error mapping for each word in passage as user reads it */}
                 { doneEvaluation && (
-                    <View style={styles.passage}>
+                    <View style={[styles.passage, { alignItems: "flex-start" }]} onLayout={setPassageTopY}>
                     {attemptTokens.map((token, i) => (
                       <Text
                         key={i}
+                        onLayout={(event) => setAttemptTokenLayout(i, event)}
                         style={[
                           styles.word,
+                          { alignSelf: "flex-start" },
                           token.status === "mispronounced" && styles.mispronounced,
                           token.status === "correct" && styles.wordCorrect,
                           token.status === "skipped" && styles.skipped,
@@ -1099,12 +1142,13 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
                   </View>
                 )}
                 {!doneEvaluation && (
-                    <View style={styles.passage}>
+                    <View style={[styles.passage, { alignItems: "flex-start" }]}>
                     {words.map((word, i) => (
                       <Text
                         key={i}
                         style={[
                           styles.word,
+                          { alignSelf: "flex-start" },
                           wordStatus[i] === "mispronounced" && styles.mispronounced,
                           wordStatus[i] === "correct" && styles.wordCorrect,
                           wordStatus[i] === "skipped" && styles.skipped,

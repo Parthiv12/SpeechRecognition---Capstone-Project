@@ -1,7 +1,7 @@
 // SessionDetailsScreen.tsx
-// Session Details screen by Angelo
-// Added by Angelo: avoid re-fetching when Dashboard already passed full session details
-// Added by Angelo: keep merge guard so sparse payload never overwrites rich in-memory data
+// Session Details screen by Angelo Kodra and Parthiv Gajula
+// Parthiv implemented drop downs and functionality for audio playback
+// Angelo implemented the main session details screen, including passage cards and stats
 
 import React, { useMemo, useState } from "react";
 import {
@@ -42,22 +42,18 @@ export default function SessionDetailsScreen({ route, navigation }: Props) {
   const t = useTheme();
   const styles = useMemo(() => makeSessionDetailsStyles(t), [t]);
 
-  // Added by Angelo: screen can open with either a full session or only a sessionId
   const routeSession = route.params?.session ?? null;
   const routeUI = route.params?.uiState;
   const sessionId = route.params?.sessionId ?? routeSession?.id ?? 0;
 
-  // Added by Angelo: normalize route session once so we can safely inspect it
   const normalizedRouteSession = routeSession ? normalizeSession(routeSession) : null;
   const routeSessionHasDetails = hasRealPassageDetails(normalizedRouteSession);
 
-  // Added by Angelo: start with whatever we already have from navigation so screen renders immediately
   const [sessionData, setSessionData] = useState<PracticeSession | null>(
     normalizedRouteSession
   );
   const [isLoadingSession, setIsLoadingSession] = useState(false);
 
-  // Added by Angelo: restore remembered expand/collapse state per session
   const uiSessionId = sessionData?.id ?? sessionId;
   const initialUI =
     routeUI ??
@@ -72,7 +68,6 @@ export default function SessionDetailsScreen({ route, navigation }: Props) {
     initialUI.showTextById
   );
 
-  // Added by Angelo: custom back action always returns to Dashboard for this screen
   const goToDashboard = React.useCallback(() => {
     navigation.reset({
       index: 0,
@@ -80,7 +75,6 @@ export default function SessionDetailsScreen({ route, navigation }: Props) {
     });
   }, [navigation]);
 
-  // Added by Angelo: reload saved expand/collapse UI when revisiting the screen
   useFocusEffect(
     React.useCallback(() => {
       const currentId = sessionData?.id ?? sessionId;
@@ -92,7 +86,6 @@ export default function SessionDetailsScreen({ route, navigation }: Props) {
     }, [sessionData?.id, sessionId])
   );
 
-  // Added by Angelo: hardware back button should behave like the header back button
   useFocusEffect(
     React.useCallback(() => {
       const onBackPress = () => {
@@ -105,8 +98,6 @@ export default function SessionDetailsScreen({ route, navigation }: Props) {
     }, [goToDashboard])
   );
 
-  // Added by Angelo: only fetch from backend when this screen does NOT already have real details.
-  // This avoids the 405 spam and also prevents rich dashboard data from being overwritten.
   useFocusEffect(
     React.useCallback(() => {
       let active = true;
@@ -114,7 +105,6 @@ export default function SessionDetailsScreen({ route, navigation }: Props) {
       const loadFullSession = async () => {
         if (!sessionId) return;
 
-        // Added by Angelo: if Dashboard already passed full passage details, keep them and skip fetch
         if (routeSessionHasDetails) {
           setSessionData(normalizedRouteSession);
           return;
@@ -135,8 +125,6 @@ export default function SessionDetailsScreen({ route, navigation }: Props) {
 
           const normalizedIncoming = normalizeSession(payload);
 
-          // Added by Angelo: if we already have richer in-memory data,
-          // do NOT let a sparse backend payload wipe out passage details
           setSessionData((prev) => {
             const previous = prev ? normalizeSession(prev) : null;
 
@@ -167,7 +155,6 @@ export default function SessionDetailsScreen({ route, navigation }: Props) {
     }, [sessionId, routeSessionHasDetails])
   );
 
-  // Added by Angelo: save UI expand/show-text state both in React state and local store
   const commitUI = (next: UIState) => {
     setExpandedById(next.expandedById);
     setShowTextById(next.showTextById);
@@ -180,14 +167,25 @@ export default function SessionDetailsScreen({ route, navigation }: Props) {
 
   const session = sessionData;
   const passages = session?.passages ?? [];
-
-  // Added by Angelo: durationMin is already in MINUTES from backend, not milliseconds
   const durationMinWhole = Math.max(0, Math.floor(session?.durationMin ?? 0));
   const durationSecWhole = Math.max(
     0,
     Math.round(((session?.durationMin ?? 0) - durationMinWhole) * 60)
   );
   const useMin = durationMinWhole > 0;
+  let durationText;
+  if (durationMinWhole >= 60) {
+    const hr = Math.floor(durationMinWhole / 60);
+    const min = durationMinWhole % 60;
+    durationText = min > 0 ? `${hr} hr ${min} min` : `${hr} hr`;
+  } else if (useMin) {
+    durationText = `${durationMinWhole} min${
+      durationSecWhole > 0 ? ` ${durationSecWhole} sec` : ""
+    }`;
+  } else {
+    durationText = `${durationSecWhole} sec`;
+  }
+  
 
   const sessionLanguage =
     session?.languageTags?.[0] ?? session?.passages?.[0]?.languageTag ?? "EN";
@@ -319,25 +317,17 @@ export default function SessionDetailsScreen({ route, navigation }: Props) {
               value={String(session.passagesCount)}
             />
 
-            {useMin ? (
-              <MiniStat
-                t={t}
-                styles={styles}
-                iconName="time-outline"
-                label="Duration"
-                value={`${durationMinWhole} min${
-                  durationSecWhole > 0 ? ` ${durationSecWhole} sec` : ""
-                }`}
-              />
-            ) : (
-              <MiniStat
-                t={t}
-                styles={styles}
-                iconName="time-outline"
-                label="Duration"
-                value={`${durationSecWhole} sec`}
-              />
-            )}
+            
+            <MiniStat
+              t={t}
+              styles={styles}
+              iconName="time-outline"
+              label="Duration"
+              value={durationText}
+            />
+            
+              
+            
 
             <MiniStat
               t={t}
@@ -830,14 +820,12 @@ function BreakBox({
   );
 }
 
-// Added by Angelo: consistent score color rules for session/passage score labels
 function scoreColor(score: number, t: Theme) {
   if (score >= 80) return { color: t.colors.success };
   if (score >= 70) return { color: t.colors.warning };
   return { color: t.colors.danger };
 }
 
-// Added by Angelo: token chip background based on backend scoring result
 function tokenBg(t: Theme, status: WordStatus) {
   switch (status) {
     case "correct":
@@ -855,7 +843,6 @@ function tokenBg(t: Theme, status: WordStatus) {
   }
 }
 
-// Added by Angelo: normalize session payload so UI always gets safe arrays/numbers
 function normalizeSession(payload: any): PracticeSession {
   const passages: PassageAttempt[] = Array.isArray(payload?.passages)
     ? payload.passages.map((p: any) => ({
@@ -893,7 +880,6 @@ function normalizeSession(payload: any): PracticeSession {
   };
 }
 
-// Added by Angelo: decide whether a session contains real detailed data
 function hasRealPassageDetails(session: PracticeSession | null | undefined) {
   if (!session?.passages?.length) return false;
 
@@ -909,7 +895,6 @@ function hasRealPassageDetails(session: PracticeSession | null | undefined) {
   );
 }
 
-// Added by Angelo: runtime guard for token status coming back from backend
 function isValidWordStatus(status: any): status is WordStatus {
   return (
     status === "correct" ||
