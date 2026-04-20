@@ -649,7 +649,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
 
       const statusData = await statusRes.json();
       progress = statusData?.progress ?? 0;
-      let msg = "Evaluationg...";
+      let msg = "Evaluating...";
 
       if (progress < 30) {
         msg = "Preprocessing audio..."
