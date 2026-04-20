@@ -8,6 +8,8 @@ from backend.services.email_service import *
 import re
 from typing import Optional
 
+# File implemented by Ariq Chowdhury and Angelo Kodra
+
 class UserRegistrationService:
     def __init__(self, user):
         self.__user = user
