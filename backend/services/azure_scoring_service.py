@@ -1,3 +1,17 @@
+# This file handles Azure-based pronunciation scoring logic in the SpeechMatch backend.
+#
+# It provides helpers and services for:
+# - Comparing user and reference phoneme sequences
+# - Applying phoneme tolerance rules with Azure NBest phoneme data
+# - Detecting mispronunciations, skipped words, added words, and timing issues
+# - Producing detailed pronunciation scoring through AzureScoringService
+#
+# Ariq implemented the original AzureScoringService class and base added/skipped scoring logic.
+# Sarah implemented _normalize_words(), _has_visible_phoneme_labels(), _build_corrected_added_slot_map(),
+# _get_unplaced_added_after_reference_index(), _asr_replace_candidates(), and modified __added_skipped().
+# Angelo implemented the phoneme comparison, NBest tolerance, mismatch severity, mispronunciation,
+# reclassification, and timing deviation helpers.
+
 from backend.db_connection.db import *
 import json
 from typing import Dict, Any, List, Optional
@@ -8,7 +22,6 @@ import inflect
 
 
 _inflect = inflect.engine()
-#Implemented by Ariq Chowdhury, Sarah Shishani, and Angelo Kodra
 
 MISPRONUNCIATION_THRESHOLD = 0.6
 PHONEME_LOW_ACCURACY_THRESHOLD = 65.0 # phoneme accuracy below this triggers mispronunciation

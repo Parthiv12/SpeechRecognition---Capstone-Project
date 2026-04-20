@@ -1,3 +1,17 @@
+# This file handles Azure pronunciation assessment processing in the SpeechMatch backend.
+#
+# It provides services and helpers for:
+# - Running Azure pronunciation assessment on user audio through AzureService
+# - Normalizing recognized words and comparing Azure output with ASR output
+# - Rescuing insertion words that Azure pronunciation assessment may miss
+# - Building structured Azure payloads for reference audio analysis
+# - Combining raw Azure results into a format the rest of the backend can use
+#
+# Ariq implemented the core AzureService pronunciation assessment flow.
+# Sarah implemented run_azure_on_reference() and _build_reference_azure_payload() for reference audio processing.
+# Angelo implemented helper functions near the top of the file for normalization, similarity matching,
+# and insertion rescue.
+
 import os
 from pathlib import Path
 from dotenv import load_dotenv
@@ -11,10 +25,6 @@ from backend.db_connection.db import *
 
 import string
 from backend.services.azure_scoring_service import *
-
-#File implemented by Ariq Chowdhury
-#Sarah added functions: run_azure_on_reference(), and build_reference_azure_payload() to the file 
-#to extend Ariq's Azure pronounciation assessment logic for reference audio processing 
 
 RESCUE_INSERTION_SIM_THRESHOLD = 0.52 # Similarity threshold for rescuing ASR insertions that PA missed
 
