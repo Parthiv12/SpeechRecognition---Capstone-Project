@@ -682,6 +682,12 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
             </Pressable>
           </View>
 
+          <View style={styles.textCounterRow}>
+            <Text style={[styles.counterText, styles.textCounterAlignedRight, { color: textCountColor }]}>
+              {passageText.length}/{PASSG_MAX_CHARS}
+            </Text>
+          </View>
+
           {hasOcrImported ? (
             <Text style={styles.ocrImportedText}>OCR imported — please review before submit.</Text>
           ) : null}
@@ -692,9 +698,6 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
             </Text>
           ) : null}
 
-          <Text style={[styles.counterText, { color: textCountColor }]}>
-            {passageText.length}/{PASSG_MAX_CHARS}
-          </Text>
         </View>
 
         {/* Reference Audio */}
@@ -854,6 +857,7 @@ function makeStyles(t: any) {
       backgroundColor: t.colors.surface,
       borderWidth: 1,
       borderColor: t.colors.border,
+      alignItems: "center",
     },
     clearTextBtnText: {
       color: t.colors.textMuted,
@@ -884,6 +888,13 @@ function makeStyles(t: any) {
       justifyContent: "space-between",
     },
     counterText: { marginLeft: 8, marginTop: 1 },
+    textCounterRow: {
+      marginTop: 4,
+      flexDirection: "row",
+      justifyContent: "flex-end",
+      paddingRight: 6,
+    },
+    textCounterAlignedRight: { marginLeft: 0, marginTop: 0 },
     titleWarningText: {
       fontSize: 12,
       color: t.colors.textMuted,
