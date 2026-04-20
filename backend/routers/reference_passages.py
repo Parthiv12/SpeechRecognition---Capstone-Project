@@ -1,4 +1,15 @@
-#file made by Sarah
+# This file defines API routes for managing reference passages in the SpeechMatch backend.
+#
+# It connects frontend requests to backend services, including:
+# - Retrieving available reference passages
+# - Uploading custom passages (synchronous and async job-based flows)
+# - Checking for duplicate passage titles
+# - Deleting user-created passages
+#
+# Sarah implemented the core reference passage flow.
+# Angelo implemented the async job-based upload and status tracking routes.
+# Parthiv contributed to deletion and duplicate passage title handling logic.
+
 from backend.services.reference_passage_service import *
 from backend.models.models import *
 from fastapi import APIRouter, Depends, UploadFile, File, Form, BackgroundTasks, HTTPException, status
@@ -8,6 +19,7 @@ router = APIRouter()
 
 oauth2 = OAuth2PasswordBearer(tokenUrl="auth/login")
 
+# Added by Parthiv
 @router.get("/reference_passages")
 def get_library_passages(
     session_id: int,
@@ -16,6 +28,7 @@ def get_library_passages(
     service = GetLibraryPassagesService(token, session_id)
     return service.get_library_passages()
 
+# Added by Parthiv
 @router.delete("/reference_passages/{reference_passage_id}")
 def delete_custom_reference_passage(
     reference_passage_id: int,
@@ -24,6 +37,7 @@ def delete_custom_reference_passage(
     service = DeleteCustomPassageService(token, reference_passage_id)
     return service.delete_custom_passage()
 
+# Added by Sarah: handles custom passage upload (validation, preprocessing, Azure analysis, and database storage)
 @router.post("/reference_passages/upload_custom", response_model=UploadCustomPassageResponse)
 async def upload_custom_passage(
     session_id: int = Form(...),
@@ -35,7 +49,7 @@ async def upload_custom_passage(
     service = UploadCustomPassageService(token, session_id, title, passage_text, audio_file)
     return await service.upload_custom_passage()
 
-
+# Added by Parthiv
 @router.get("/reference_passages/upload_custom/title_exists")
 def custom_passage_title_exists(
     session_id: int,
@@ -98,7 +112,7 @@ def get_upload_custom_passage_status(
     service = UploadCustomPassageJobService(token)
     return service.get_status(job_id)
 
-
+# Added by Parthiv
 @router.delete("/reference_passages/{reference_passage_id}")
 def delete_custom_passage(
     reference_passage_id: int,
