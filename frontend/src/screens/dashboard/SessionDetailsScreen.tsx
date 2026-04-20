@@ -1,5 +1,7 @@
 // SessionDetailsScreen.tsx
 // Session Details screen by Angelo Kodra and Parthiv Gajula
+// Parthiv implemented drop downs and functionality for audio playback
+// Angelo implemented the main session details screen, including passage cards and stats
 
 import React, { useMemo, useState } from "react";
 import {
