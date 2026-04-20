@@ -40,7 +40,7 @@ class UserRegistrationService:
                 )
                 conn.commit()
         except UniqueViolation:
-            print("error1")
+            print("Registration failed: duplicate email")
             conn.rollback()
             return 2
         except Exception as e:
@@ -188,11 +188,7 @@ class UserPasswordChangeService:
 
     def _get_user_id_email(self):
         if isinstance(self.current_user, dict):
-            uid = (
-                self.current_user.get("id")
-                or self.current_user.get("user_id")
-                or self.current_user.get("sub")
-            )
+            uid = self.current_user.get("id") or self.current_user.get("user_id")
             email = self.current_user.get("email")
             return uid, email
         uid = getattr(self.current_user, "id", None) or getattr(self.current_user, "user_id", None)
@@ -268,11 +264,7 @@ class UserDeleteAccountService:
 
     def _get_user_id_email(self):
         if isinstance(self.current_user, dict):
-            uid = (
-                self.current_user.get("id")
-                or self.current_user.get("user_id")
-                or self.current_user.get("sub")
-            )
+            uid = self.current_user.get("id") or self.current_user.get("user_id")
             email = self.current_user.get("email")
             return uid, email
         uid = getattr(self.current_user, "id", None) or getattr(self.current_user, "user_id", None)
