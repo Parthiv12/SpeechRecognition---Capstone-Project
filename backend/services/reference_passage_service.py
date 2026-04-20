@@ -1,5 +1,19 @@
-#file for validating and inserting user uploaded custom passage information into respective tables by sarah 
-#Angelo and parthiv added one or more classes to this file, see below
+# This file handles custom reference passage management in the SpeechMatch backend.
+#
+# It provides services for:
+# - Retrieving available reference passages (GetLibraryPassagesService)
+# - Deleting user-created passages (DeleteCustomPassageService)
+# - Uploading new custom passages with audio (UploadCustomPassageService)
+# - Asynchronous upload processing with job tracking (UploadCustomPassageJobService)
+#
+# It also calls core functionalities in the speech pipeline for the reference audio:
+# - Audio preprocessing integration using AudioPreprocessService
+# - Azure Pronunciation Assessment integration for reference audio
+# - Storage of structured Azure results in the reference_azure table
+# - End-to-end upload pipeline (file handling → preprocessing → Azure → database)
+#
+# Sarah, Angelo, and Parthiv have contributed to this file. Names are above each function and class.
+
 from backend.db_connection.db import *
 from backend.models.models import *
 from fastapi import HTTPException, status, UploadFile, BackgroundTasks
@@ -9,23 +23,19 @@ import uuid
 import json
 
 import asyncio
+
+# For running Azure on reference audio, and preprocessing of reference audio
 from backend.services.azure_service import run_azure_on_reference
-
-#import tempfile 
 from backend.services.audio_preprocess_service import AudioPreprocessService
-from backend.services.mfa_service import MFAService
-from backend.services.gop_service import GOPService
 
+# Added by Sarah for backend-side reference file validation
 ALLOWED_EXTENSIONS = {".wav", ".mp3", ".m4a", ".aac"}
 MAX_BYTES = 10 * 1024 * 1024  
 PASSG_MAX_CHARS = 500
 TITLE_MAX_CHARS = 40
+
+# Parthiv
 ARCHIVED_LANGUAGE_CODE = "__ARCHIVED__"
-
-#toggle to turn MFA on or off during custom passage upload (for testing)
-RUN_MFA_ON_UPLOAD = False
-RUN_GOP_ON_UPLOAD = False
-
 
 def get_user_id_from_token(token: str) -> int:
     try:
@@ -41,7 +51,7 @@ def get_user_id_from_token(token: str) -> int:
     except Exception:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
 
-
+# Parthiv
 def ensure_deleted_at_column(conn):
     try:
         with conn.cursor() as cursor:
@@ -62,11 +72,11 @@ def ensure_deleted_at_column(conn):
         conn.rollback()
         print("Ensure deleted_at column Error:", repr(e))
 
-
+# Parthiv
 def _normalize_title(title: str) -> str:
     return (title or "").strip().lower()
 
-
+# Parthiv
 def _custom_passage_title_exists(conn, user_id: int, title: str) -> bool:
     normalized_title = _normalize_title(title)
     if not normalized_title:
@@ -87,6 +97,7 @@ def _custom_passage_title_exists(conn, user_id: int, title: str) -> bool:
         )
         return cursor.fetchone() is not None
 
+# Parthiv
 class GetLibraryPassagesService:
     def __init__(self, token: str, session_id: int):
         self.__token = token
@@ -188,7 +199,7 @@ class GetLibraryPassagesService:
         finally:
             release_conn(conn)
 
-
+# Parthiv
 class DeleteCustomPassageService:
     def __init__(self, token: str, reference_passage_id: int):
         self.__token = token
@@ -240,6 +251,7 @@ class DeleteCustomPassageService:
         finally:
             release_conn(conn)
 
+# Added by Sarah
 class UploadCustomPassageService:
 
     def __init__(self, token: str, session_id: int, title: str, passage_text: str, audio_file: UploadFile):
@@ -267,38 +279,43 @@ class UploadCustomPassageService:
         except Exception:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
 
+    # Added by Sarah - makes upload custom passages functional, and runs audio preprocessing and Azure on upload
+    # Validates user input: title, passagetext, audio file. 
+    # Stores reference_passage related information in the database (reference_passages, reference_audio, reference_azure)
     async def __upload_custom_passage(self):
         user_id = self.__get_user_id_from_token()
 
         title = (self.__title or "").strip()
         passage_text = (self.__passage_text or "").strip()
 
+        # Backend side validation for title, passage text, and reference audio
+        # More backend side validation for audio is located in the audio_preprocess_service.py
         if not title:
             raise HTTPException(status_code=400, detail="Title required")
 
         if not passage_text:
             raise HTTPException(status_code=400, detail="Passage text required")
 
-        #Current 500 max character passage validation
+        # 500 max character passage validation
         if len(title) > TITLE_MAX_CHARS: #fixed error, I had passage_text instead of title
             raise HTTPException(status_code=400, detail="Title is too long (40 characters max)")
         
-        #Current 40 max character title validation
+        # 40 max character title validation
         if len(passage_text) > PASSG_MAX_CHARS:
             raise HTTPException(status_code=400, detail="Passage text is too long (500 characters max)")
 
-        #Validation file type of accepted files
+        # Validation file type of accepted files
         filename = self.__audio_file.filename or "audio"
         ext = os.path.splitext(filename.lower())[1]
         if ext not in ALLOWED_EXTENSIONS:
             raise HTTPException(status_code=400, detail="Invalid audio format (WAV, MP3, M4A, AAC)")
 
-        #Current audio file size limit
+        # Current audio file size limit
         data = await self.__audio_file.read()
         if len(data) > MAX_BYTES:
             raise HTTPException(status_code=400, detail="Audio file too large (max 10MB)")
 
-        #Save audio to temp file for processing
+        # Save audio to temp file for processing
         tmp_dir = os.path.join("backend", "uploads", "tmp")
         os.makedirs(tmp_dir, exist_ok=True)
 
@@ -316,7 +333,7 @@ class UploadCustomPassageService:
 
         try:
             with conn.cursor() as cursor:
-                #Fetch the language code that was selected from the session setup
+                # Fetch the language code that was selected from the session setup
                 cursor.execute(
                     """
                     SELECT language_code
@@ -339,7 +356,7 @@ class UploadCustomPassageService:
                         detail="A custom passage with that title already exists.",
                     )
 
-                #preprocess the temp audio and save it as the reference audio
+                # Preprocess the temp audio and save it as the reference audio
                 uploads_dir = os.path.join("backend", "uploads", "reference_audio")
                 os.makedirs(uploads_dir, exist_ok=True)
 
@@ -354,9 +371,8 @@ class UploadCustomPassageService:
                 processed_filename = os.path.basename(processed_abs_path)
                 processed_audio_url = f"/uploads/reference_audio/{processed_filename}"
                     
-            #now the db stores the processed reference audio
+            # reference_passages table insert
             with conn.cursor() as cursor:
-                #difficulty = "challenging" if len(passage_text) >= 100 else "easy" taking away default difficulty 
                 cursor.execute(
                     """
                     INSERT INTO reference_passages
@@ -368,7 +384,7 @@ class UploadCustomPassageService:
                 )
                 passage_id = cursor.fetchone()[0]
 
-                #Insert audio
+                # reference_audio table insert
                 cursor.execute(
                     """
                     INSERT INTO reference_audio
@@ -380,7 +396,7 @@ class UploadCustomPassageService:
                 )
                 audio_id = cursor.fetchone()[0]
 
-                #added azure pronounciation assessment on reference audio 3/26 sarah
+                # Calling the run azure on reference function from azure_service.py
                 print("RUNNING AZURE IN NORMAL UPLOAD FLOW")
                 azure_payload = await run_azure_on_reference(
                     audio_path=processed_abs_path,
@@ -392,7 +408,8 @@ class UploadCustomPassageService:
                 if azure_payload is None:
                     raise Exception("Azure could not recognize the reference audio — check audio quality and language setting")
 
-                #stores the full Azure result in the reference_azure table
+                # For saving the structured Azure pronounciation assessment JSON output
+                # into the reference_azure table for later scoring/comparison
                 _save_reference_azure_result(
                     conn,
                     reference_passage_id=passage_id,
@@ -400,85 +417,7 @@ class UploadCustomPassageService:
                     azure_payload=azure_payload,
                 )
 
-            if RUN_MFA_ON_UPLOAD:
-                mfa = MFAService(language_code=language_code)
-                alignment_json = mfa.run_alignment( 
-                    audio_wav_path=processed_abs_path,
-                    transcript_text=passage_text,
-                )
-
-                #for phoneme_sequence field in db based off of MFA output
-                phones_tier = next(
-                    (
-                        t
-                        for t in alignment_json.get("tiers", [])
-                        if (t.get("name") or "").strip().lower() in ("phones", "phonemes")
-                    ),
-                    None,
-                )
-
-                phoneme_sequence = None
-                if phones_tier:
-                    phoneme_sequence = " ".join(
-                        (it.get("label") or "").strip()
-                        for it in phones_tier.get("intervals", [])
-                        if (it.get("label") or "").strip()
-
-                    ) or None
-                    
-                    #fail if there are no phones
-                    if not phoneme_sequence:
-                        raise HTTPException(status_code=400, detail="MFA output missing phones")
-                    
-                with conn.cursor() as cursor:
-                    cursor.execute(
-                        """
-                        INSERT INTO reference_alignment
-                        (reference_passage_id, phoneme_sequence, alignment_timestamps, model_used)
-                        VALUES (%s, %s, %s::jsonb, %s)
-                        RETURNING id;
-                        """,
-                        (
-                            passage_id,
-                            phoneme_sequence,
-                            json_dumps(alignment_json),
-                            f"MFA-{language_code}",
-                        )
-                    )
-                    reference_alignment_id = cursor.fetchone()[0]
-
-            if RUN_MFA_ON_UPLOAD and RUN_GOP_ON_UPLOAD:
-                gop = GOPService(language_code=language_code)
-                gop_result = gop.extract_gop_features(
-                    audio_wav_path=processed_abs_path,
-                    alignment_json=alignment_json,
-                )
-
-                with conn.cursor() as cursor:
-                    cursor.execute(
-                        """
-                        INSERT INTO reference_gop
-                        (reference_passage_id, reference_alignment_id, gop_scores_jsonb, feature_matrix_jsonb, kaldi_model_used)
-                        VALUES (%s, %s, %s::jsonb, %s::jsonb, %s)
-                        ON CONFLICT (reference_passage_id)
-                        DO UPDATE SET
-                            reference_alignment_id = EXCLUDED.reference_alignment_id,
-                            gop_scores_jsonb = EXCLUDED.gop_scores_jsonb,
-                            feature_matrix_jsonb = EXCLUDED.feature_matrix_jsonb,
-                            kaldi_model_used = EXCLUDED.kaldi_model_used,
-                            created_at = CURRENT_TIMESTAMP;
-                        """,
-                        (
-                            passage_id,
-                            reference_alignment_id,
-                            json_dumps(gop_result["gop_scores"]),
-                            json_dumps(gop_result["feature_matrix"]),
-                            gop_result["kaldi_model_used"],
-                        )
-                    )
-
             conn.commit()
-
 
             return UploadCustomPassageResponse(
                 reference_passage_id=passage_id,
@@ -507,7 +446,8 @@ class UploadCustomPassageService:
             except Exception:
                 pass
 
-    #clean up files if db fails after saving the audio
+    # Added by Sarah - to clean up temporary and processed audio files on failure
+    # during upload, preprocessing, or database operations to prevent leftover files
     def _cleanup_files(self, tmp_path: str, processed_path: str | None):
         try:
             if processed_path and os.path.exists(processed_path):
@@ -805,7 +745,6 @@ class UploadCustomPassageJobService:
             )
 
             with conn.cursor() as cursor:
-                #difficulty = "challenging" if len(passage_text) >= 100 else "easy"
                 cursor.execute(
                     """
                     INSERT INTO reference_passages
@@ -865,100 +804,6 @@ class UploadCustomPassageJobService:
                 reference_audio_id=audio_id,
                 azure_payload=azure_payload,
             )
-
-            reference_alignment_id = None
-            alignment_json = None
-
-            if RUN_MFA_ON_UPLOAD:
-                _update_upload_job(
-                    job_id,
-                    status="processing",
-                    stage="running_mfa",
-                    progress_percent=65,
-                    message="Running alignment...",
-                )
-
-                mfa = MFAService(language_code=language_code)
-                alignment_json = mfa.run_alignment(
-                    audio_wav_path=processed_abs_path,
-                    transcript_text=passage_text,
-                )
-
-                phones_tier = next(
-                    (
-                        t
-                        for t in alignment_json.get("tiers", [])
-                        if (t.get("name") or "").strip().lower() in ("phones", "phonemes")
-                    ),
-                    None,
-                )
-
-                phoneme_sequence = None
-                if phones_tier:
-                    phoneme_sequence = " ".join(
-                        (it.get("label") or "").strip()
-                        for it in phones_tier.get("intervals", [])
-                        if (it.get("label") or "").strip()
-                    ) or None
-
-                    if not phoneme_sequence:
-                        raise HTTPException(status_code=400, detail="MFA output missing phones")
-
-                with conn.cursor() as cursor:
-                    cursor.execute(
-                        """
-                        INSERT INTO reference_alignment
-                        (reference_passage_id, phoneme_sequence, alignment_timestamps, model_used)
-                        VALUES (%s, %s, %s::jsonb, %s)
-                        RETURNING id;
-                        """,
-                        (
-                            passage_id,
-                            phoneme_sequence,
-                            json_dumps(alignment_json),
-                            f"MFA-{language_code}",
-                        )
-                    )
-                    reference_alignment_id = cursor.fetchone()[0]
-
-            if RUN_MFA_ON_UPLOAD and RUN_GOP_ON_UPLOAD and alignment_json is not None and reference_alignment_id is not None:
-                _update_upload_job(
-                    job_id,
-                    status="processing",
-                    stage="running_gop",
-                    progress_percent=85,
-                    message="Calculating pronunciation features...",
-                )
-
-                gop = GOPService(language_code=language_code)
-                gop_result = gop.extract_gop_features(
-                    audio_wav_path=processed_abs_path,
-                    alignment_json=alignment_json,
-                )
-
-                with conn.cursor() as cursor:
-                    cursor.execute(
-                        """
-                        INSERT INTO reference_gop
-                        (reference_passage_id, reference_alignment_id, gop_scores_jsonb, feature_matrix_jsonb, kaldi_model_used)
-                        VALUES (%s, %s, %s::jsonb, %s::jsonb, %s)
-                        ON CONFLICT (reference_passage_id)
-                        DO UPDATE SET
-                            reference_alignment_id = EXCLUDED.reference_alignment_id,
-                            gop_scores_jsonb = EXCLUDED.gop_scores_jsonb,
-                            feature_matrix_jsonb = EXCLUDED.feature_matrix_jsonb,
-                            kaldi_model_used = EXCLUDED.kaldi_model_used,
-                            created_at = CURRENT_TIMESTAMP;
-                        """,
-                        (
-                            passage_id,
-                            reference_alignment_id,
-                            json_dumps(gop_result["gop_scores"]),
-                            json_dumps(gop_result["feature_matrix"]),
-                            gop_result["kaldi_model_used"],
-                        )
-                    )
-
             conn.commit()
 
             _update_upload_job(
@@ -1017,17 +862,10 @@ class UploadCustomPassageJobService:
         except Exception:
             pass
 
-
-#to help convert the alignment dictionary to json string
-def json_dumps(obj) -> str:
-  import json
-  return json.dumps(obj, ensure_ascii=False)
-
-
-#inserts azure pronounciation results into the reference_azure table
+# Added by Sarah: inserts azure pronounciation results into the reference_azure table
 def _save_reference_azure_result(conn, reference_passage_id: int, reference_audio_id: int, azure_payload: dict):
-    #added for debugging to see what was saving into the db
-    print("ABOUT TO SAVE AZURE PAYLOAD:")
+    # Debug statement to see what is saved into the payload
+    print("ABOUT TO SAVE REFERENCE AUDIO AZURE PAYLOAD:")
     print(json.dumps(azure_payload, indent=2, ensure_ascii=False))
 
     with conn.cursor() as cursor:
