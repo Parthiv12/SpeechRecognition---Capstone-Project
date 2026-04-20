@@ -1,4 +1,13 @@
-#file made by Sarah
+# This file defines session-related API routes for the SpeechMatch backend.
+# It connects frontend requests to backend services, including:
+# - creating sessions
+# - retrieving session history and details
+# - renaming and deleting sessions
+# - updating tracked session duration
+#
+# Sarah implemented session creation and session duration update routing.
+# Angelo implemented session history, session details, rename, and delete routing.
+
 from backend.security import get_current_user
 from backend.services.session_service import *
 from backend.models.models import *
@@ -9,6 +18,7 @@ router = APIRouter()
 
 oauth2 = OAuth2PasswordBearer(tokenUrl="auth/login") 
 
+# Added by Sarah: creates a new session for the authenticated user
 @router.post("/sessions", response_model=CreateSessionResponse)
 def create_session(session: CreateSession, token: str = Depends(oauth2)):
     service = CreateSessionService(token, session)
@@ -54,7 +64,7 @@ def get_session_details(session_id: int, current_user=Depends(get_current_user))
     service = SessionDetailsService(current_user, session_id)
     return service.get_details()
 
-# Added by sarah: updating session time based off of the time spent on the recording screen.
+# Added by Sarah: updating session time based off of the time spent on the recording screen.
 # This was chosen because the user may spend extra time reading and practicing in addition to recording audio.
 @router.patch("/sessions/{session_id}/duration")
 def update_session_duration(
