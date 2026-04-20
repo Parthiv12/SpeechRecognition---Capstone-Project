@@ -5,6 +5,7 @@
 - Installation of Visual Studio Code 1.115.0 (version 1.100+ and any future versions are recommended)
 - Installation of GitHub Desktop (signed in with your GitHub account)
 - Installation of Git (installed in your system)
+- Installation of PostgreSQL version 17 or higher (version 18.3 recommended)
 
 ### Hardware Requirements
 #### Mobile Device
@@ -43,7 +44,7 @@
 ### Prerequisites
 
 - pip
-- Python 3.10+
+- Python 3.10+ installed and in PATH
 
 ### Create a Virtual Environment
 ### MacOS/Linux
@@ -60,7 +61,7 @@ deactivate
 ```
 
 ### Windows
-
+On VS code, open an integrated terminal (PowerShell) in the root SpeechMatch project folder, and type:
 ```bash
 # Create virtual environment
 python -m venv myenv
@@ -76,38 +77,45 @@ deactivate
 ```
 
 ### Installation
-
+ 
 1. Install dependencies.
+   On VS code, on the SpeechMatch root directory PowerShell terminal, make sure myenv is activated (myenv\Scripts\Activate.ps1), then run:
 ```bash
 pip install -r requirements.txt
 ```
-
-2. Run the backend server.
+2. Run to confirm successful installation:
 ```bash
-uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
+pip list
 ```
-
-
+The list will match those in requirements.txt. 
+   
 ## Part C: Setting up the .env files
 
 ### Steps
 On the SpeechMatch repository in VS Code, there are two main folders: frontend and backend. An .env file needs to
-be created for both of them.
+be created for both of them:
 
 1. Right-click the backend folder, select New File, and name it .env. Press Enter and verify the file is created.
 2. Right-click the frontend folder, select New File, and name it .env. Press Enter and verify the file is created.
 3. Save both files.
+4. Go back to the backend .env file, and add the SpeechMatch email and password (supplemented separate from this README due to security reasons).  
+The format should be:  
+```bash
+MAIL_USER='SpeechMatch_Email'
+MAIL_PASS='SpeechMatch_Email_Pass'
+```
+5. Save the file.  
 
-Note: Leave both files blank for now. New additions such as API keys and service URLs are outlined in Parts D-H.
+Note: Leave both files as is for now even though the frontend .env is blank. New additions such as API keys and service URLs are outlined in Parts D-H.
 
 
-## Part D: Setting up the database
+## Part D: Setting up the database and Running the Backend for the First Time
 
 ### Goal
 Install PostgreSQL, create the SpeechMatch database, run the schema from [schema.sql](schema.sql), and add backend DB configuration to [backend/.env](backend/.env).
 
 ### Prerequisites
-- PostgreSQL 12+ (PostgreSQL 14+ recommended)
+- PostgreSQL 17+ (PostgreSQL 18.3 recommended)
 - pgAdmin 4 (optional but recommended for GUI workflow)
 - The project opened at the SpeechMatch root (same folder where [schema.sql](schema.sql) is located)
 
@@ -121,14 +129,14 @@ Install PostgreSQL, create the SpeechMatch database, run the schema from [schema
 
 ### Step 2: Choose DB credentials (recommended values)
 Use these values unless your machine already has a standard setup:
-- DB name: `DB_NAME`
-- DB user: `DB_USERNAME` (or your existing PostgreSQL admin user)
-- DB password: `YOUR_PASSWORD`
-- DB host: `HOST_NAME`
-- DB port: `PORT_NAME`
+- DB name: desired_db_name (ex.speechmatch_db)
+- DB user: your_PostgreSQL_username (your existing PostgreSQL admin username, default is usually postgres)
+- DB password: your_postgres_password (your existing PostgreSQL admin password)
+- DB host: localhost
+- DB port: 5432
 
 ### Step 3: Create the database
-Open terminal and run:
+Open any terminal (example: VS Code SpeechMatch root directory terminal) and run:
 
 ```bash
 psql -U postgres
@@ -145,7 +153,7 @@ CREATE DATABASE speechmatch_db;
 
 ### Step 4: Run schema.sql to create all tables
 From the SpeechMatch root directory (same folder as [schema.sql](schema.sql)):
-
+If you use a different PostgreSQL username, replace `postgres` with that username.
 ```bash
 psql -U postgres -d speechmatch_db -f schema.sql
 ```
@@ -154,7 +162,7 @@ This creates the full table structure, foreign keys, and indexes.
 
 ### Step 5: Verify table creation
 Connect and list tables:
-
+If you use a different PostgreSQL username, replace `postgres` with that username.
 ```bash
 psql -U postgres -d speechmatch_db
 ```
@@ -162,24 +170,35 @@ psql -U postgres -d speechmatch_db
 Then run:
 
 ```sql
+psql -U postgres -d speechmatch_db
 \dt
 \q
 ```
 
 You should see SpeechMatch tables such as `users`, `sessions`, `attempts`, and `reference_passages`.
 
-### Step 6: Add DB settings to backend .env
+### Step 6: Add DB settings and refresh token settings to backend .env
 Open [backend/.env](backend/.env) and add:
 
-```ini
-DB_HOST=HOST_NAME
-DB_PORT=PORT_NAME
-DB_NAME=DB_NAME
-DB_USER=DB_USERNAME
-DB_PASSWORD=YOUR_PASSWORD
+```bash
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=speechmatch_db
+DB_USER=your_PostgreSQL_username (your existing PostgreSQL admin username, default is usually postgres)
+DB_password=your_postgres_password (your existing PostgreSQL admin password)
 ```
+and 
 
-If you used a different username, replace `postgres` in both `DATABASE_URL` and `DB_USER`.
+```bash
+SECRET_KEY=your_secret_key
+REFRESH_SECRET_KEY=your_refresh_secret_key
+ALGORITHM=HS256
+ACCESS_TOKEN_EXPIRE_MINUTES=30
+REFRESH_TOKEN_EXPIRE_DAYS=7
+```
+Note:   
+SECRET_KEY: a long random string used to sign access tokens (ex. hd67a6fhkmgh383462ad887fd9ssssa99aa9)  
+REFRESH_SECRET_KEY: a long random string used to sign refresh tokens  
 
 ### Step 7: Common issues and fixes
 - `psql: command not found`
@@ -193,6 +212,17 @@ If you used a different username, replace `postgres` in both `DATABASE_URL` and 
 - `ERROR: relation ... already exists`
   - Schema was already applied; either keep as is or reset DB before re-running.
 
+### Step 8: Running the backend
+1. Close any old terminals and open a fresh terminal in the root directory of the VS code SpeechMatch project.
+2. If your virtual environment is not activated, (myenv), activate it (in the root terminal):
+```bash
+myenv\Scripts\Activate.ps1
+```
+3. Run command to activate the backend (root terminal):
+```bash
+uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
+```
+Note: Save this command. It should be ran everytime the application is being used.
 
 ## Part E: Setting up the frontend and Expo Go Application
 
@@ -212,11 +242,17 @@ Note:
 	npm install
 	```
 	and press Enter to install all required frontend packages.
-4. After step 3, if any issues arise, type the command:
+4. OPTIONAL: Fix Vulnerabilities (with caution)
+   If npm install results in vulnerabilities mentioned on the terminal, you can choose to run this command
+   but it could update package versions and introduce breaking changes. Only run this if you're confident.
+   ```bash
+   npm audit fix
+   ```
+5. OPTIONAL: If any issues ever occur using npm install or npm audit fix, run this:
 	```bash
 	npx expo-doctor
 	```
-	press Enter and follow the prompts. This is a useful tool for frontend package or
+	press Enter and follow the prompts. This is a useful diagnostic tool for frontend package or
 	configuration issues.
 
 ### Expo Go Setup Steps
@@ -238,12 +274,12 @@ Note:
 	npx expo start
 	```
 8. If terminal says "using development build", press `s` to switch to "using Expo Go" mode.
-9. Open Expo Go on your phone and scan the QR code.
-10. If loading fails:
+9. Open the camera on your phone and scan the QR code. Click the link to be navigated to the expo go app. If it asks
+   how would you like to open the app, press expo go, not development build. Wait for it to load.
+11. If loading fails:
 	- Verify the IPv4 address in [frontend/.env](frontend/.env).
 	- Ensure both devices are on the same network.
 	- If multiple IPv4 addresses appear, try the other active adapter IP.
-
 
 ## Part F: Setting up NGROK
 
@@ -255,8 +291,8 @@ This is required because the password reset email must contain a public backend 
 ### Prerequisites
 
 - The SpeechMatch backend is already running on port `8000`
-- You have created a free ngrok account
-- You have access to your ngrok auth token from the ngrok dashboard
+- You have created a free ngrok account (https://dashboard.ngrok.com/signup)
+- You have access to your ngrok auth token from the ngrok dashboard (sign in and see lefthand side panel "Your Authtoken")
 
 ### 1. Install ngrok
 
@@ -264,7 +300,7 @@ Use the official ngrok install method for your operating system.
 
 #### Windows
 
-Install from the Windows App Store, or download the agent from ngrok's download page.
+Install from the Microsoft App Store, or download the agent from ngrok's download page.
 
 After installation, open PowerShell and verify:
 
@@ -334,17 +370,26 @@ This is required so SpeechMatch can generate a public password reset link in the
 After updating the backend `.env` file:
 
 1. Stop the backend server
-3. Restart the backend
+3. Restart the backend in the root terminal (uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload)
+4. Open a seperate terminal in the frontend directory and run expo go (npx expo start  Note: press s after to switch to expo go if its in expo dev mode)
 
-### 7. Test Forgot Password
 
-1. Open the SpeechMatch app
-2. Go to the Sign Up screen
-3. Select Forgot Password
-4. Enter an email address connected to a test account
-5. Submit the forgot password request
-6. Open the password reset email
-7. Confirm that the reset link starts with the ngrok URL
+Note for steps 7 + 8: Whenever email verification or forgot password functions are in use, ngrok needs to also be running in a seperate terminal (ngrok http 8000)
+
+### 7. Test email verification
+1. Open the SpeechMatch app.
+2. Go to the Sign Up screen.
+3. Sign up with an account, then check the respective email to verify.
+4. The first time the email is verified you will be brought to another page by ngrok and will have to click visit website to verify the email.
+5. If it works, you should also be able to log in with the now verified account.
+
+### 8. Test Forgot Password
+1. Open the SpeechMatch app.
+2. Select Forgot Password.
+3. Enter the verified email address connected to a test account.
+4. Submit the forgot password request.
+5. Open the password reset email.
+6. Confirm that the reset link starts with the ngrok URL.
 
 Example:
 
@@ -381,64 +426,42 @@ https://github.com/UB-Mannheim/tesseract/wiki
 
 Steps:
 1. Run installer
-2. Check **Add Tesseract to PATH**
-3. Include **Spanish language data**
-4. Install to:
+2. Select English as the language
+3. Select I Agree to the terms and conditions
+4. Select install for anyone on this computer
+5. If add to PATH is shown, check it. If not, do steps 9-13. In both cases continue at step 14 (Step 14 is important).
+6. On the choose components screen with all the check boxes, click the '+' sign
+   next to additional language data. Scroll down to Spanish and check the box.
+7. Include **Spanish language data**
+8. Install to:
 
 ```
 C:\Program Files\Tesseract-OCR
 ```
-
----
-
-### macOS
-```
-brew install tesseract
-brew install tesseract-lang
-```
-
----
-
-### Linux (Ubuntu)
-```
-sudo apt update
-sudo apt install tesseract-ocr
-sudo apt install tesseract-ocr-spa
-```
-
----
-
-## 2. Verify Installation
-
-Run this in:
-- Windows → **Command Prompt or PowerShell**
-- macOS/Linux → **Terminal**
-
-You can run this from **any directory**:
-
-```
+8. Finish the istaller steps by going next and hitting install.
+9. To add tesseract to PATH, press the windows key and search environment variables.
+10. Click edit system environment variables.
+11. Under system veriables, find: Path. Click edit.
+12. Click new, and paste the installed directory: C:\Program Files\Tesseract-OCR
+13. Click ok on all environment variable windows.
+14. Restart all terminals and restart VS Code (IMPORTANT).
+15. Open VS code again, open any terminal and run commands to verify installation:
+```bash
 tesseract --version
 ```
-
-You should see a version number.
-
----
-
-## 3. Verify Installed Languages
-
-```
+you should see information about tesseract. If not, you haven't restarted VS code or need to set tesseract to PATH.
+16. If step 15 works, confirm tesseract languages:
+```bash
 tesseract --list-langs
 ```
+you should see eng and spa. Ignore osd if that appears as well.
 
-Expected:
-```
-eng
-spa
-```
+Note: OCR for both English and Spanish should work after this point, for both languages. The camera option isn't so accurate,
+but downloading an image of text and using that is a lot more accurate. Passage text may have to be adjusted for small errors.
 
----
+-For testing, common issues, or more information on OCR, see below sections. A .env tesseract configuration is not necessary. 
 
-## 4. Download Language Files (if missing)
+## 2. Download Language Files (if missing)
 
 If `eng` or `spa` is missing:
 
@@ -450,7 +473,7 @@ https://github.com/tesseract-ocr/tessdata/blob/main/eng.traineddata
 
 ---
 
-## 5. Place Language Files
+## 3. Place Language Files
 
 ### Windows
 ```
@@ -465,7 +488,7 @@ C:\Program Files\Tesseract-OCR\tessdata\
 
 ---
 
-## 6. (Optional) Configure Tesseract Paths
+## 4. (Optional) Configure Tesseract Paths
 
 In most cases, you **DO NOT need this step**.
 
@@ -618,8 +641,35 @@ tesseract sample.png output -l spa
 
 If both work → OCR is fully configured.
 ---
+## Part H: Setting up FFmpeg - Audio Preprocessing 
+### Steps 
+1. Go to the site: https://www.gyan.dev/ffmpeg/builds/
+2. Under "Release builds," click:
+   ffmpeg-release-essentials.zip
+   Download it.
+3. Go to your downloads folder -> right click the zip -> extract all (in the downloads folder is fine)
+4. Open another tab in file explorer, and navigate to C:\
+5. Right click to add a new folder in C:\ called "Tools"
+6. Inside Tools, create a foolder named: "ffmpeg". Double click to enter that folder.
+7. Go back to downloads in the other tab on file explorer, and double click on
+   the extracted folder "ffmpeg-7.0-essentials_build". You should be navigated to the
+   "bin" folder.  Note: If it says version 8.1 instead of 7.0, that works too. 
+8. Right click the bin folder, click copy, then paste it into C:\Tools\ffmpeg in the other tab.
+9. Final result should be C:\Tools\ffmpeg\bin\ffmpeg.exe  (and two other executables within bin)
+10. To add ffmpeg to PATH, search environment variables from the windows bar.
+11. Click edit the system environment variables.
+12. Click environment variables. 
+13. Under user variables find Path then select it and click edit.
+14. Add a new one:  C:\Tools\ffmpeg\bin
+15. Click ok on every window. 
+16. Close all terminals, restart VS code, and then open a terminal and type
+```bash
+ffmpeg -version
+```
+If it was installed and added to PATH, you should see version information. If it does not work for any reason,
+uploading a custom passage will fail and you will get an ffmpeg error.
 
-## Part H: Setting up Azure Speech Services
+## Part I: Setting up Azure Speech Services
 ### Setting up free one year Azure Student Subscription 
 1. Go to https://azure.microsoft.com/en-us/free/students
 2. Click on Start free.
@@ -662,6 +712,30 @@ If both work → OCR is fully configured.
 9. Click select members, then on the right hand side, one by one, type the email of the person you want to add and select them
    until you add everyone you want. Leave everything else the same, and click select when you are done. 
 11. Click Review + assign. Click it again.
-12. If it worked, if you start from step 1-4, and check role assignments from the IAM section, all selected members should be there.
+12. If it worked, if you start from step 1-4, and check role assignments from the IAM section, all selected members should be there.'
+13. Teammates should also be able to access the azure portal with their school email and use the Azure resource.
 
-## Part I: Recommended Summary Steps for Running the SpeechMatch Application
+
+## Part J: Recommended Summary Steps for Running the SpeechMatch Application
+Each time you want full access to the SpeechMatch Application:
+1. Run backend:
+   Open a Powershell terminal in the root directory of the SpeechMatch project and run:
+   ```bash
+   uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
+   ```
+2. Run Expo Go app:
+   Open a Powershell terminal in the frontend directory of the SpeechMatch project and run:
+   ```bash
+   npx expo start
+   ```
+   You may need to press 's' right after each time to switch it to expo go mode (check the mode in the terminal).
+3. NGROK for when using email verification and reset password features:
+   Open any seperate terminal, example, Windows powershell, and run:
+   ```bash
+   ngrok http 8000
+   ```
+Notes:     
+1. For easier access to the database and database related changes, Pg Admin 4 is available and preinstalled with PostgreSQL.
+2. Expo Go also gives access to Android Mode. If you set up an Android emulator you can run it on there to test UI differences.
+It's not recommended for testing audio evaluation due to bugs. 
+
