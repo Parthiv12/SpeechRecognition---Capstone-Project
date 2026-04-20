@@ -1,7 +1,13 @@
-// SessionDetailsScreen.tsx
-// Session Details screen by Angelo Kodra and Parthiv Gajula
-// Parthiv implemented drop downs and functionality for audio playback
-// Angelo implemented the main session details screen, including passage cards and stats
+// This file defines the Session Details screen in the SpeechMatch frontend.
+//
+// It is responsible for:
+// - Showing one session's overall stats and attempted passages
+// - Rendering expandable passage cards with score breakdowns
+// - Playing reference and user audio from the saved session
+// - Preserving UI state for expanded details and passage text
+//
+// Angelo implemented the main session details screen, including passage cards, stats, and session data handling.
+// Parthiv implemented the dropdowns and audio playback functionality.
 
 import React, { useMemo, useState } from "react";
 import {

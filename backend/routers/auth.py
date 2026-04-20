@@ -1,3 +1,15 @@
+# This file defines API routes for authentication and account management in the SpeechMatch backend.
+#
+# It connects frontend requests to backend services, including:
+# - User registration and login
+# - Refreshing access tokens
+# - Returning the current authenticated user
+# - Changing passwords and deleting accounts
+# - Forgot password and reset password flows
+#
+# Ariq implemented the core authentication flow.
+# Angelo implemented account settings and password reset routes.
+
 from backend.services.auth_service import (
     UserRegistrationService,
     UserLoginService,

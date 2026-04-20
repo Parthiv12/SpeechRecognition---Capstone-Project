@@ -1,3 +1,17 @@
+# This file handles authentication and account management services in the SpeechMatch backend.
+#
+# It provides services for:
+# - Registering new users and hashing passwords
+# - Logging users in and issuing tokens
+# - Refreshing access tokens
+# - Returning the current authenticated user
+# - Changing passwords, deleting accounts, and resetting passwords
+#
+# It also supports the email-based password reset flow through PasswordResetEmailService.
+#
+# Ariq implemented UserRegistrationService, UserLoginService, RefreshService, and CurrentUserService.
+# Angelo implemented the remaining account management and password reset services.
+
 from backend.db_connection.db import *
 from psycopg2.errors import UniqueViolation
 import bcrypt
@@ -7,8 +21,6 @@ from fastapi import HTTPException, status
 from backend.services.email_service import *
 import re
 from typing import Optional
-
-# File implemented by Ariq Chowdhury and Angelo Kodra
 
 class UserRegistrationService:
     def __init__(self, user):
