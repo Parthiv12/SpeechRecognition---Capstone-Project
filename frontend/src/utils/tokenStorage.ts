@@ -1,3 +1,8 @@
+// This utility manages secure, cross-platform storage for authentication tokens.
+// It automatically handles environmental differences: using localStorage for 
+// web environments and the encrypted expo-secure-store for native mobile apps.
+//
+// Implemented by Parthiv.
 import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
 

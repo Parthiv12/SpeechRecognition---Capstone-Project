@@ -1,3 +1,11 @@
+# This file defines API routes for the OCR (Optical Character Recognition) functionality.
+#
+# It handles incoming image uploads from the frontend and passes them to the OCR service, including:
+# - Validating requested OCR languages
+# - Receiving image files via multipart/form-data
+# - Logging request performance and success/failure rates
+#
+# Created and implemented by Parthiv.
 import os
 import logging
 import time
