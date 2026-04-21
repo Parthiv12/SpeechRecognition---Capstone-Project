@@ -1,3 +1,14 @@
+// This file renders the Progress Analytics screen for SpeechMatch.
+//
+// It is responsible for:
+// - Summarizing overall practice activity across saved sessions
+// - Calculating totals for sessions, passages, practice time, and common issues
+// - Grouping results by language and computing per-language averages
+// - Displaying the trophy system and allowing the user to swap trophy languages
+// - Showing score breakdowns and recent session snapshots in a dashboard-style layout
+//
+// Angelo implemented this screen and its analytics calculations.
+
 import React, { useMemo, useState } from "react";
 import { View, Text, StyleSheet, ScrollView, Pressable } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -537,7 +548,6 @@ function formatIssueLabel(issueKey: string) {
   }
 }
 
-// Added by Angelo: build analytics grouped by language
 function buildLanguageStats(sessions: PracticeSession[]) {
   const languageMap = new Map<string, LanguageStats>();
 
@@ -569,7 +579,6 @@ function buildLanguageStats(sessions: PracticeSession[]) {
         entry.totalScore += passage.scorePercent ?? 0;
         entry.bestScore = Math.max(entry.bestScore, passage.scorePercent ?? 0);
 
-        // Added by Angelo: only add session duration once per language per session
         if (!entry.sessionIds.has(session.id)) {
           entry.sessionIds.add(session.id);
           entry.totalDurationMin += session.durationMin ?? 0;
