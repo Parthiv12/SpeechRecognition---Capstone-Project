@@ -647,9 +647,31 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
         }
       });
 
+      // Sarah: Added lines 655 to 672 to fix uncaught no speech error. 
+      // This error is triggered in 3 cases:
+      // 1. Audio < 1 sec - done by Rico
+      // 2. Audio > 1 sec that has no speech
+      // 3. Audio that has no words in it and causes Azure to cancel naturally - something like "blehblehblehhh"
       const statusData = await statusRes.json();
+      if (statusData?.status === "error") {
+        setIsLoading(false);       
+        setDoneEvaluation(false);   
+
+        Alert.alert(
+          "Recording Error",
+          "Your recording is too short or has no detected speech. Please try again.",
+          [
+            {
+              text: "OK",
+              onPress: () => refresh(),
+            },
+          ]
+        );
+        return false;
+      }
+
       progress = statusData?.progress ?? 0;
-      let msg = "Evaluationg...";
+      let msg = "Evaluating...";
 
       if (progress < 30) {
         msg = "Preprocessing audio..."
@@ -812,8 +834,16 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
 
       if (!valid) {
         console.log("7. loadAudio returned false before upload");
-        Alert.alert("Recording Error", "Recording too short.");
-        refresh();
+        Alert.alert(
+          "Recording Error",
+          "Your recording is too short or has no detected speech. Please try again.",
+          [
+            {
+              text: "OK",
+              onPress: () => refresh(),
+            },
+          ]
+        );
         return;
       }
 

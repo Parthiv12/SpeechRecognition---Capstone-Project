@@ -1,3 +1,11 @@
+# This file provides the core OCR processing logic using Tesseract.
+#
+# It handles the direct interaction with the Tesseract OCR engine, including:
+# - Resolving the Tesseract executable path across environments
+# - Preprocessing uploaded images using OpenCV (grayscale, denoising, thresholding)
+# - Extracting and cleaning text from images based on requested languages
+#
+# Created and implemented by Parthiv.
 import pytesseract
 import cv2
 import numpy as np

@@ -1,3 +1,13 @@
+// This file renders the user's Library screen in the SpeechMatch frontend.
+//
+// It displays a list of available reading passages, including:
+// - Fetching and rendering base and custom uploaded passages
+// - Filtering passages by difficulty and searching by title/content
+// - Initiating reading sessions from selected passages
+// - Deleting custom user-created passages
+//
+// Library screen fully implemented by Parthiv.
+// Additional edits from Sarah, Angelo, and Rico for retainable passage difficulty, dark mode, and passing session information between screens.
 import React, { useCallback, useMemo, useState } from "react";
 import {
   View,
@@ -137,22 +147,6 @@ export default function LibraryScreen({ navigation, route }: LibraryScreenProps)
   const isUserUploadedPassage = (source: string) =>
     String(source || "").trim().toLowerCase() === "user";
 
-
-  const basePassages = useMemo(
-    () => [
-      {
-        id: "p1",
-        title: "The Gettysburg Address",
-        languageCode: "EN",
-        reference_passage_id: 2,
-        excerpt:
-          "Four score and seven years ago our fathers brought forth on this continent, a new nation, conceived in Liberty, and dedicated to the proposition that all men are created equal...",
-        fullText:
-          "Four score and seven years ago our fathers brought forth on this continent, a new nation, conceived in Liberty, and dedicated to the proposition that all men are created equal. Now we are engaged in a great civil war, testing whether that nation, or any nation so conceived and so dedicated, can long endure. We are met on a great battle-field of that war. We have come to dedicate a portion of that field, as a final resting place for those who here gave their lives that that nation might live. It is altogether fitting and proper that we should do this.",
-      },
-    ],
-    []
-  );
 
   const allPassages: Passage[] = useMemo(() => {
   return passagesFromApi.map((passage) => {

@@ -1,3 +1,17 @@
+# This file handles Azure pronunciation assessment processing in the SpeechMatch backend.
+#
+# It provides services and helpers for:
+# - Running Azure pronunciation assessment on user audio through AzureService
+# - Normalizing recognized words and comparing Azure output with ASR output
+# - Rescuing insertion words that Azure pronunciation assessment may miss
+# - Building structured Azure payloads for reference audio analysis
+# - Combining raw Azure results into a format the rest of the backend can use
+#
+# Ariq implemented the core AzureService pronunciation assessment flow.
+# Sarah implemented reference-audio Azure processing and payload construction.
+# Angelo implemented helper functions near the top of the file for normalization, similarity matching,
+# and insertion rescue.
+
 import os
 from pathlib import Path
 from dotenv import load_dotenv
@@ -11,10 +25,6 @@ from backend.db_connection.db import *
 
 import string
 from backend.services.azure_scoring_service import *
-
-#File implemented by Ariq Chowdhury
-#Sarah added functions: run_azure_on_reference(), and build_reference_azure_payload() to the file 
-#to extend Ariq's Azure pronounciation assessment logic for reference audio processing 
 
 RESCUE_INSERTION_SIM_THRESHOLD = 0.52 # Similarity threshold for rescuing ASR insertions that PA missed
 
@@ -36,7 +46,7 @@ def _normalize_word_list(words):
             normalized.append(w)
     return normalized
 
-# Added by Sarah
+# Added by Sarah: normalizes ASR tokens for consistent storage and comparison
 def _normalize_tokens(words):
     return [
         _norm_word(w)
@@ -452,7 +462,7 @@ class AzureService:
             final_accuracy_scores.append(accuracy)
         accuracy_score = sum(final_accuracy_scores) / len(final_accuracy_scores) if final_accuracy_scores else 0.0
         # Re-calculate fluency score
-        fluency_score = sum([x * y for (x, y) in zip(fluency_scores, durations)]) / sum(durations)
+        # fluency_score = sum([x * y for (x, y) in zip(fluency_scores, durations)]) / sum(durations) -remove and keep whats below for division by zero protection -Sarah
         total_duration = sum(durations)
 
         if total_duration > 0:
@@ -475,7 +485,7 @@ class AzureService:
             self._update_job(95)
             print("UPDATED JOB TO 95")
             scoring_service = AzureScoringService(
-                attempt_id=self.attempt_id,     #added for getting attempt id for db insert in azure scoring service -sarah
+                attempt_id=self.attempt_id,    
                 reference_passage_id=self.__reference_passage_id,
                 user_audio_json=output,
                 reference_passage_text=self.__reference_passage_text,
@@ -520,10 +530,16 @@ class AzureService:
                 )
             release_conn(conn)
             return result
+        print("No raw results from Azure — marking job as error")
+
+        if self.job_id:
+            self._update_job(80, "error")
 
         return None
     
-#update reference passage difficulty based on attempt scores -sarah
+    
+# Added by Sarah: Update reference passage difficulty based on avg attempt scores 
+# allowing difficulty to adapt dynamically based on user performance.
 def _update_reference_passage_difficulty(conn, reference_passage_id: int):
     with conn.cursor() as cursor:
         cursor.execute(
@@ -613,14 +629,15 @@ def combine_final_raw(final_words, raw_json):
     
     
 
-#azure for the reference audio -Sarah
-#builds the payload stored in the reference_azure table in JSON format
-#uses the same scoring logic as the user azure service to ensure consistency
+# Added by Sarah: Azure for the reference audio 
+# Builds the structured Azure reference payload used for database storage.
+# Uses the same scoring logic as the user azure service Ariq implemented to ensure consistency
 def _build_reference_azure_payload(raw_results, recognized_words, reference_text, fluency_scores, prosody_scores, durations, enable_miscue=True, asr_words=None):
     
-    #normalize the reference passage text
+    # Normalize the reference passage text
     reference_words = [w.strip(string.punctuation) for w in reference_text.lower().split()]
-    #Align the reference words with recognized words
+
+    # Align the reference words with recognized words
     if enable_miscue:
         diff = difflib.SequenceMatcher(None, reference_words, [x.word.lower() for x in recognized_words])
         final_words = []
@@ -631,7 +648,7 @@ def _build_reference_azure_payload(raw_results, recognized_words, reference_text
                     if word.error_type == "None":
                         word._error_type = "Insertion"
                     final_words.append(word)
-            #skipped words
+            # Skipped words
             if tag in ["delete", "replace"]:
                 for word_text in reference_words[i1:i2]:
                     word = speechsdk.PronunciationAssessmentWordResult({
@@ -641,13 +658,13 @@ def _build_reference_azure_payload(raw_results, recognized_words, reference_text
                         }
                     })
                     final_words.append(word)
-            #correct matched words
+            # Correct matched words
             if tag == "equal":
                 final_words += recognized_words[j1:j2]
     else:
         final_words = recognized_words
     
-    #calculate the accuracy score but ignore scoring on extra inserted words and omissions
+    # Calculate the accuracy score but ignore scoring on extra inserted words and omissions
     final_accuracy_scores = []
     for word in final_words:
         if word.error_type == "Insertion":
@@ -686,18 +703,20 @@ def _build_reference_azure_payload(raw_results, recognized_words, reference_text
         + fluency_score * 0.2
         + completeness_score * 0.2
     )
-    #return raw azure output and calculated scores
+    # Return raw azure output and calculated scores
     recognized_text = " ".join(
         [getattr(w, "word", "") for w in recognized_words if getattr(w, "word", None)]
     )
 
+    # Store a normalized ASR transcript alongside Azure scores for later fallback logic in mispronounciation
+    # in cases where phoneme labels are unavailable
     normalized_asr_words = _normalize_tokens(asr_words or recognized_text.split())
 
     return {
         "reference_text": reference_text,
         "recognized_text": recognized_text,
         "asr_text": " ".join(normalized_asr_words),
-        "asr_words": normalized_asr_words,
+        "asr_words": normalized_asr_words, # useful for languages that don't print phonemes
         "scores": {
             "accuracy_score": accuracy_score,
             "fluency_score": fluency_score,
@@ -707,7 +726,10 @@ def _build_reference_azure_payload(raw_results, recognized_words, reference_text
         "raw_results": raw_results,
     }
 
-#runs azure on the reference audio using the same method as Rico's attempt audio, but without inserting anything into attempts
+# Runs Azure pronunciation assessment on reference audio (not user attempts).
+# Performs an ASR pass to capture normalized reference words, then runs
+# pronunciation assessment and builds a structured payload for storage
+# in the reference_azure table.
 async def run_azure_on_reference(audio_path: str, reference_text: str, lang: str):
     speech_config = speechsdk.SpeechConfig(
         subscription=os.getenv("AZURE_KEY"),
@@ -719,7 +741,7 @@ async def run_azure_on_reference(audio_path: str, reference_text: str, lang: str
     enable_miscue = True
     enable_prosody_assessment = True
 
-    #configure azure assessment to return phoneme level deails and miscue detection
+    # Configure azure assessment to return phoneme level deails and miscue detection
     language = "en-US" if (lang or "").upper() == "EN" else "es-ES"
     pronunciation_config = speechsdk.PronunciationAssessmentConfig(
         json_string=json.dumps({
@@ -738,7 +760,7 @@ async def run_azure_on_reference(audio_path: str, reference_text: str, lang: str
     language = "en-US" if (lang or "").upper() == "EN" else "es-ES"
     print(f"REFERENCE AZURE: lang param={lang!r}, resolved={language}")
 
-    #ASR pass for storing reference transcript words
+    # ASR pass for storing reference transcript words
     asr_recognizer = speechsdk.SpeechRecognizer(
         speech_config=speech_config,
         language=language,
@@ -774,6 +796,8 @@ async def run_azure_on_reference(audio_path: str, reference_text: str, lang: str
 
     print("REFERENCE ASR WORDS:", reference_asr_words)
 
+    # Second pass: run Azure pronunciation assessment on the same reference audio
+    # to collect scoring, phoneme, and raw result details
     speech_recognizer = speechsdk.SpeechRecognizer(
         speech_config=speech_config,
         language=language,
@@ -793,9 +817,9 @@ async def run_azure_on_reference(audio_path: str, reference_text: str, lang: str
         nonlocal done
         done = True
 
-    #collecting SDK word objectd and raw azure json 
-    #sdk words have word level accuracy score and error type
-    #raw json has the other details
+    # Collecting SDK word objectd and raw azure json 
+    # Sdk words have word level accuracy score and error type
+    # Raw json has the other details
     def recognized(evt):
         pronunciation_result = speechsdk.PronunciationAssessmentResult(evt.result)
 
@@ -804,7 +828,7 @@ async def run_azure_on_reference(audio_path: str, reference_text: str, lang: str
         fluency_scores.append(pronunciation_result.fluency_score)
         prosody_scores.append(pronunciation_result.prosody_score)
        
-        #capture the raw Azure JSON for terminal output and the json extraction
+        # Capture the raw Azure JSON for terminal output and the json extraction
         json_result = evt.result.properties.get(
             speechsdk.PropertyId.SpeechServiceResponse_JsonResult
         )
@@ -819,7 +843,7 @@ async def run_azure_on_reference(audio_path: str, reference_text: str, lang: str
 
     speech_recognizer.recognized.connect(recognized)
 
-    #debug logs
+    # Debug logs
     speech_recognizer.session_started.connect(lambda evt: print("REFERENCE SESSION STARTED:", evt))
     speech_recognizer.session_stopped.connect(lambda evt: print("REFERENCE SESSION STOPPED:", evt))
     def ref_canceled(evt):
@@ -838,7 +862,7 @@ async def run_azure_on_reference(audio_path: str, reference_text: str, lang: str
         print("WARNING: Azure recognized nothing for reference audio")
         return None
 
-    #build the payload for db table storage
+    # Build the payload for db table storage
     payload = _build_reference_azure_payload(
         raw_results=raw_results,
         recognized_words=recognized_words,
@@ -852,13 +876,13 @@ async def run_azure_on_reference(audio_path: str, reference_text: str, lang: str
 
     terminal_view = extract_terminal_view(payload, recognized_words)
 
-    #for printing terminal output
+    # For printing terminal output
     print("REFERENCE TERMINAL VIEW:")
     print(json.dumps(terminal_view, indent=2, ensure_ascii=False))
 
     return terminal_view
     
-#extracts a JSON view from the terminal payload
+# Added by Sarah: converts Azure raw results and SDK word objects into a structured JSON format
 def extract_terminal_view(reference_azure_json, recognized_words):
     raw = reference_azure_json["raw_results"][-1]
     nbest = raw["NBest"][0]
@@ -876,7 +900,7 @@ def extract_terminal_view(reference_azure_json, recognized_words):
         },
         "pronunciation_assessment": nbest.get("PronunciationAssessment", {}),
         "asr_text": reference_azure_json.get("asr_text", ""),
-        "asr_words": reference_azure_json.get("asr_words", []),
+        "asr_words": reference_azure_json.get("asr_words", []), # important for languages that don't print phonemes
         "words": [],
     }
     

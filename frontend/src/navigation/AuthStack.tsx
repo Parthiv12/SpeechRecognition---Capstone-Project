@@ -1,4 +1,10 @@
 // AuthStack.tsx
+// Defines the main navigation stack for the SpeechMatch app using React Navigation.
+// Handles routing between authentication, dashboard, session, and library screens,
+// and customizes headers and back navigation behavior across screens.
+// Includes custom back navigation logic to return users to the Dashboard
+// and prevent accidental loss of session progress.
+
 import React, { useMemo } from "react";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { Pressable, Text, Alert } from "react-native";
@@ -13,7 +19,6 @@ import ProfileSettingsScreen from "../screens/dashboard/ProfileSettingsScreen";
 import SessionDetailsScreen from "../screens/dashboard/SessionDetailsScreen";
 import LibraryScreen from "../screens/library/LibraryScreen";
 import UploadCustomScreen from "../screens/library/UploadCustomScreen";
-import PassageDetailScreen from "../screens/library/PassageDetailScreen";
 import ProgressAnalyticsScreen from "../screens/dashboard/ProgressAnalyticsScreen";
 import RecordingScreen from "../screens/dashboard/RecordingScreen";
 import NewSessionSetupScreen from "../screens/session-create/NewSessionSetupScreen";
@@ -134,17 +139,7 @@ export default function AuthStack() {
             headerLeft: dashboardBackIcon(navigation),
           })}
         />
-
-      <Stack.Screen
-        name="PassageDetail"
-        component={PassageDetailScreen}
-        options={{
-          headerShown: true,
-          title: "Passage Details",
-          headerBackTitle: "Back",
-        }}
-      />
-
+        
       <Stack.Screen
       name="RecordingScreen"
       component={RecordingScreen}

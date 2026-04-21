@@ -1,6 +1,9 @@
-//This is the sign up screen by Sarah.
-// Functions for validation are on the validation.ts file. Styles shared between 
-//log in and sign up styles are on the authStyles.ts file. 
+// SignupScreen.tsx
+// Handles user registration, including form validation, error handling,
+// and account creation. 
+// By Sarah
+// Modified by Ariq to handle backend route
+// Modified by Angelo to apply dark theme 
 import React, { useMemo, useState } from "react";
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, View, Text, Image, Pressable } from "react-native";
 
@@ -30,15 +33,15 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
-  //To apply the backend driven error that was implemented by Ariq
+  
   const [emailExistsError, setEmailExistsError] = useState<string | null>(null);
 
-  //For toggling password visibility 
+  // For toggling password visibility 
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [showPasswordInfo, setShowPasswordInfo] = useState(false); //for info icon
 
-  //to track if the user interacted with the field yet, for field errors
+  // To track if the user interacted with the field yet, for field errors
   const [touched, setTouched] = useState({
     firstName: false,
     lastName: false,
@@ -47,24 +50,24 @@ export default function SignupScreen({ navigation }: SignupScreenProps) {
     confirmPassword: false,
   });
   
-  //for the live field validation
+  // For the live field validation
   const errors = useMemo(() => {
     return{
-      firstName: validateFirstName(firstName), //validation.ts already trims and allows for empty field
-      lastName: validateLastName(lastName), //validation.ts already trims and allows for empty field
+      firstName: validateFirstName(firstName), 
+      lastName: validateLastName(lastName),
       email: validateEmail(email),
       password: validatePassword(password),
       confirmPassword: validateConfirmPassword(password, confirmPassword),
     };
   }, [firstName, lastName, email, password, confirmPassword]);
 
-  //User can't submit if there's any error
+  // User can't submit if there's any error
   const hasError =
     !!errors.firstName || !!errors.lastName || !!errors.email ||
     !!errors.password || !!errors.confirmPassword || !!emailExistsError;
 
-  //added startedTyping and canSubmit for button disabling when 
-  //the user starts typing but didnt complete the form requirements 
+  // Added startedTyping and canSubmit for button disabling when 
+  // The user starts typing but didnt complete the form requirements 
   const startedTyping =
     touched.firstName ||
     touched.lastName ||
@@ -88,8 +91,8 @@ const handleSignup = async () => {
   
     setTouched((prev) => ({
       ...prev,
-      firstName: true, //reincluded first and last name to show format errors
-      lastName: true,  //IF the user fills in the optional fields
+      firstName: true, // Reincluded first and last name to show format errors
+      lastName: true,  // IF the user fills in the optional fields
       email: true,
       password: true,
       confirmPassword: true,
@@ -123,14 +126,14 @@ const handleSignup = async () => {
     if (!res.ok) {
       if (res.status === 409) {
       setEmailExistsError("An account with this email already exists."); 
-      setTouched((prev) => ({ ...prev, email: true })); //show this error right after the user attempts to sign up with a pre-existing email
+      setTouched((prev) => ({ ...prev, email: true })); // Show this error right after the user attempts to sign up with a pre-existing email
       return;
       }
       const errText = await res.text();
       throw new Error(errText || "Signup failed");
     }
 
-    // Lines 117-130 implemented by Ariq Chowdhury
+    // Lines 135- 160 implemented by Ariq Chowdhury
     const emailRes = await fetch(`${API_URL}/email_verification`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },

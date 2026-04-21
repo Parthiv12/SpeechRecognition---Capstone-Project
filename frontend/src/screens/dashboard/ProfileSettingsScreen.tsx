@@ -1,3 +1,16 @@
+// This file renders the profile and settings screen for SpeechMatch.
+//
+// It is responsible for:
+// - Displaying core account and profile settings for the signed-in user
+// - Handling password change flows with shared frontend validation rules
+// - Managing email visibility and related account preferences
+// - Providing theme controls, including dark mode preference toggles
+// - Supporting account deletion and other sensitive account actions
+//
+// Parthiv created the initial screen structure.
+// Angelo added the password change flow, email visibility controls,
+// dark mode toggles, and account deletion features.
+
 import React, { useMemo, useState, useEffect } from "react";
 import {
   View,
@@ -8,7 +21,7 @@ import {
   Alert,
   Switch,
   useColorScheme,
-  Modal, // Added by Angelo for delete account functionality
+  Modal,
 } from "react-native";
 import { api } from "../../api";
 import { Ionicons } from "@expo/vector-icons";
@@ -71,7 +84,7 @@ export default function ProfileSettingsScreen({
   // Added by Angelo: force absolute backend URL
   const API_URL = useMemo(() => {
     const raw = process.env.EXPO_PUBLIC_API_URL || "";
-    return raw.replace(/\/$/, ""); // remove trailing slash
+    return raw.replace(/\/$/, "");
   }, []);
 
   useEffect(() => {
@@ -80,12 +93,10 @@ export default function ProfileSettingsScreen({
     (async () => {
       try {
         if (!API_URL) {
-          // Added by Angelo: if env var missing, don’t silently fail
           Alert.alert("Config error", "EXPO_PUBLIC_API_URL is not set.");
           return;
         }
 
-        // Added by Angelo: use absolute URL so it actually hits FastAPI
         const res = await api.get(`${API_URL}/auth/me`);
         console.log("GET /auth/me data:", res?.data);
 
@@ -115,7 +126,6 @@ export default function ProfileSettingsScreen({
     };
   }, [currentPassword, newPassword, confirmPassword]);
 
-  // Added by Angelo: only validation errors here (backend error is separate)
   const hasValidationError =
     !!errors.currentPassword || !!errors.newPassword || !!errors.confirmPassword;
 
@@ -141,7 +151,6 @@ export default function ProfileSettingsScreen({
       confirmPassword: true,
     });
 
-    // Added by Angelo: clear backend error before submit
     setCurrentPasswordError(null);
 
     if (!API_URL) {
@@ -166,7 +175,6 @@ export default function ProfileSettingsScreen({
       const url = `${API_URL}/auth/change_password`;
       console.log("POST change_password ->", url);
 
-      // Added by Angelo: call absolute URL (still uses api interceptors for token)
       const res = await api.post(url, {
         current_password: currentPassword,
         new_password: newPassword,
@@ -175,7 +183,6 @@ export default function ProfileSettingsScreen({
 
       console.log("change_password response:", res?.status, res?.data);
 
-      // Added by Angelo: don’t show success unless backend returns the expected JSON
       if (
         !res ||
         typeof res.data !== "object" ||
@@ -205,7 +212,6 @@ export default function ProfileSettingsScreen({
 
       console.log("POST /auth/change_password failed:", status, data ?? err?.message);
 
-      // Added by Angelo: wrong current password
       if (status === 401) {
         setCurrentPasswordError("Current password is incorrect.");
         return;
@@ -228,7 +234,6 @@ export default function ProfileSettingsScreen({
       {
         text: "Sign Out",
         onPress: () => {
-          // TODO: Clear auth tokens/session
           navigation.navigate("Login");
         },
         style: "default",

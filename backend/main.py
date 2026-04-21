@@ -1,3 +1,6 @@
+# main.py
+# Entry point of the SpeechMatch backend API.
+# Core structure implemented by Ariq.
 from typing import Union
 from fastapi import FastAPI, HTTPException, status, Depends
 from fastapi.security import OAuth2PasswordBearer
@@ -5,10 +8,8 @@ from backend.services.auth_service import *
 from backend.routers import auth, email, sessions, reference_passages, record, home, evaluation, ocr
 from backend.models.models import *
 from fastapi.middleware.cors import CORSMiddleware
-
-from fastapi.staticfiles import StaticFiles #added by Sarah
+from fastapi.staticfiles import StaticFiles 
 import os
-from backend.seed_base_passages import seed_base_passages
 
 #Implemented by Ariq Chowdhury
 app = FastAPI()
@@ -30,11 +31,7 @@ app.add_middleware(
     allow_headers=['*']
 )
 
-#Seed base passages on startup
-@app.on_event("startup")
-def startup_event():
-    print("Running base passage seeding...")
-    seed_base_passages()
+
 
 #Routes 
 app.include_router(auth.router, prefix='/auth')
@@ -43,12 +40,13 @@ app.include_router(home.router, prefix='')
 app.include_router(record.router, prefix='/record')
 app.include_router(evaluation.router, prefix='')
 app.include_router(ocr.router, prefix='')
-app.include_router(sessions.router, prefix='') #added sessions router -Sarah
-app.include_router(reference_passages.router) #added reference passages router -sarah
+app.include_router(sessions.router, prefix='') 
+app.include_router(reference_passages.router) 
 
-#for uploaded reference audio -sarah
+# Added by Sarah: Uploaded reference audio automatic directory creation on first upload 
 os.makedirs("backend/uploads", exist_ok=True)
 app.mount("/uploads", StaticFiles(directory="backend/uploads"), name="uploads")
 
+# Added by Ariq: Automatic user attempt audio directory creation 
 os.makedirs("backend/user_audio_upload", exist_ok=True)
 app.mount("/user_audio_upload", StaticFiles(directory="backend/user_audio_upload"), name="user_audio_upload")
