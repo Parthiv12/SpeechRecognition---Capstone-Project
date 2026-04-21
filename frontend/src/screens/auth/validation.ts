@@ -1,4 +1,9 @@
-//Validation helpers for auth
+// validation.ts
+// Provides reusable validation helpers for authentication forms (login, signup, forgot password).
+// Includes validation for names, email, and passwords using shared rules and patterns,
+// and returns user-friendly error messages for UI display.
+// file by Sarah 
+
 export const NAME_MIN = 2;
 export const NAME_MAX = 30;
 export const PASS_MIN = 8;

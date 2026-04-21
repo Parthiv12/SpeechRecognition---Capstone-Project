@@ -768,15 +768,12 @@ function makeStyles(t: Theme) {
       alignItems: "center",
     },
     breakdownExcellent: {
-      //backgroundColor: t.colors.success,
       backgroundColor: "rgba(46,125,50,0.15)",
     },
     breakdownGood: {
-      //backgroundColor: t.colors.warning,
       backgroundColor: "rgba(245,158,11,0.15)",
     },
     breakdownNeedsWork: {
-      //backgroundColor: t.colors.danger,
       backgroundColor: "rgba(239,68,68,0.15)",
     },
     breakdownValue: {
