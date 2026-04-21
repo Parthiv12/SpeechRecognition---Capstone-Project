@@ -1,5 +1,5 @@
-// styles for the Session Details screen (theme-based)
-// This file was coded by Angelo; converted to theme tokens for light now + dark later.
+// styles for the Session Details screen
+// This file was coded by Angelo 
 import { StyleSheet } from "react-native";
 import type { Theme } from "../theme/theme";
 
