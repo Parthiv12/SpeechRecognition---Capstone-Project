@@ -1,4 +1,4 @@
-# Seeding script for base passages
+# Parthiv: Seeding script for base passages
 # Run with: python -m backend.seed_base_passages
 
 from backend.db_connection.db import get_conn, release_conn

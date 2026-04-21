@@ -1,7 +1,7 @@
 // LoginScreen.tsx
 // Handles user authentication, including login validation, error handling,
 // and token storage. Uses shared auth styles and integrates with backend login API.
-// Entire file by Sarah
+// By Sarah
 // Modified by Angelo to fix imports and use a global theme, and implement dark mode
 // Parthiv added a token storage import
 
