@@ -1,3 +1,15 @@
+# This file defines API routes for authentication and account management in the SpeechMatch backend.
+#
+# It connects frontend requests to backend services, including:
+# - User registration and login
+# - Refreshing access tokens
+# - Returning the current authenticated user
+# - Changing passwords and deleting accounts
+# - Forgot password and reset password flows
+#
+# Ariq implemented the core authentication flow.
+# Angelo implemented account settings and password reset routes.
+
 from backend.services.auth_service import (
     UserRegistrationService,
     UserLoginService,
@@ -22,28 +34,23 @@ from fastapi import Form
 from backend.security import get_current_user
 from pydantic import BaseModel
 
-
-#File implemented by Ariq Chowdhury and Angelo Kodra
+# File implemented by Ariq Chowdhury and Angelo Kodra
 
 router = APIRouter()
 
-# Added by Angelo: local login payload model to avoid request model mixups
 class LoginRequest(BaseModel):
     email: str
     password: str
 
-#Route for registration
 @router.post('/register', response_model=RegistrationResponse)
 def register(user: Registration):
-    # Added by Angelo: avoid logging sensitive password fields
-    print("REGISTRATION EMAIL: ", getattr(user, "email", None))
+    print("REGISTRATION EMAIL: ", user.email)
 
     services = UserRegistrationService(user)
     register = services.register()
-    #Conditions passed from business logic functions that determine if a user has successfully registered or not
     if register == 2:
         raise HTTPException (
-            status_code=status.HTTP_409_CONFLICT, #changed the error to distinguish from other potential sign up errors -sarah
+            status_code=status.HTTP_409_CONFLICT,
             detail="Email already in use"
         )
     elif register != 1:
@@ -55,23 +62,18 @@ def register(user: Registration):
         "email": user.email
     }
 
-#Route for login
-#Route for login
 @router.post('/login')
 async def login(user: LoginRequest):
     services = UserLoginService(user)
     login = services.login()
-    #Conditions passed from business logic functions that determine if a user has successfully logged in or not
     if login is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Email or pass is incorrect")
-    #Will not let a user log in if they have not verified their email.
     if not login.get("verified"):
         service = EmailVerificationService(user.email)
         await service.email_verification()
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail={"code": "EMAIL_NOT_VERIFIED"})
     return login
 
-#Route to get access token after posting refresh token
 @router.post('/refresh')
 def refresh(refresh_token: str):
     services = RefreshService(refresh_token)
@@ -83,7 +85,6 @@ def me(current_user=Depends(get_current_user)):
     return {"email": getattr(current_user, "email", None) if not isinstance(current_user, dict) else current_user.get("email"),
             "current_user": current_user}
 
-# Added by Angelo: change password route
 @router.post("/change_password")
 def change_password(payload: ChangePassword, current_user=Depends(get_current_user)):
     services = UserPasswordChangeService(current_user, payload)
@@ -102,7 +103,6 @@ def change_password(payload: ChangePassword, current_user=Depends(get_current_us
 
     return {"message": "Password updated successfully"}
 
-# Added by Angelo: delete account route (requires current password)
 @router.post("/delete_account")
 def delete_account(payload: DeleteAccount, current_user=Depends(get_current_user)):
     services = UserDeleteAccountService(current_user, payload)
@@ -121,13 +121,11 @@ def delete_account(payload: DeleteAccount, current_user=Depends(get_current_user
 
     return {"message": "Account deleted successfully"}
 
-#Added by Angelo: sends reset password email from forgot password flow
 @router.post("/forgot_password")
 async def forgot_password(payload: ForgotPasswordRequest):
     services = ForgotPasswordService(payload.email)
     return await services.send_reset_email()
 
-# Added by Angelo: handles password reset after user clicks link in reset email
 @router.post("/reset_password")
 def reset_password(payload: ResetPasswordRequest):
     services = ResetPasswordService(payload.token, payload.new_password, payload.pass2)
@@ -141,7 +139,6 @@ def reset_password(payload: ResetPasswordRequest):
 
     return {"message": "Password reset successful"}
 
-#Added by Angelo: simple reset password page opened from link
 @router.get("/reset_password_form")
 def reset_password_form(token: str):
     return HTMLResponse(f"""
@@ -198,7 +195,7 @@ def reset_password_form(token: str):
                     <div style="border: 1px solid #ccc; border-radius: 10px; padding: 12px; margin-bottom: 12px;">
                         <div style="font-weight: 700; margin-bottom: 8px;">Password requirements</div>
                         <ul style="margin: 0; padding-left: 18px; line-height: 1.7;">
-                            <li id="rule-length">8–20 characters</li>
+                            <li id="rule-length">8-20 characters</li>
                             <li id="rule-upper">At least 1 uppercase letter</li>
                             <li id="rule-lower">At least 1 lowercase letter</li>
                             <li id="rule-number">At least 1 number</li>
@@ -284,7 +281,6 @@ def reset_password_form(token: str):
         </html>
     """)
 
-# Added by Angelo: handles form submission from reset password page
 @router.post("/reset_password_form_submit")
 def reset_password_form_submit(
     token: str = Form(...),

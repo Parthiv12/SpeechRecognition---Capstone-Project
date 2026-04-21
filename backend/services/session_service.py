@@ -1,5 +1,9 @@
-# file for creating a new session made by Sarah
-# gets the user_id and inserts it into sessions, then returns the created sessions table row
+# This file handles session management in the SpeechMatch backend.
+# It includes creating sessions, retrieving session history/details,
+# renaming/deleting sessions, and updating session duration.
+#
+# Sarah implemented session creation and duration tracking.
+# Angelo implemented session history, rename, delete, details, and helpers.
 
 from backend.db_connection.db import *
 from backend.models.models import *
@@ -8,7 +12,7 @@ import os
 from jose import jwt
 
 
-# Added by Angelo: safely resolve current user's id from auth dependency
+# Added by Angelo: resolves the current user's ID from token or email for authenticated database access
 def _resolve_current_user_id(current_user) -> int | None:
     if isinstance(current_user, dict):
         uid = current_user.get("id") or current_user.get("user_id") or current_user.get("sub")
@@ -39,94 +43,19 @@ def _resolve_current_user_id(current_user) -> int | None:
         release_conn(conn)
 
 
-# Added by Angelo: normalize backend token status to only the values the frontend expects
+# Added by Angelo: validates and normalizes word status values to ensure only supported labels are returned
 def _safe_word_status(status_value):
     allowed = {"correct", "mispronounced", "skipped", "timing", "added"}
     status_str = str(status_value or "").strip().lower()
     return status_str if status_str in allowed else "correct"
 
 
-# Added by Angelo: build safe date label without platform-specific strftime tricks
+# Added by Angelo: formats a session start time into a readable date string for display
 def _build_date_label(start_time):
     if start_time:
         return f"{start_time.strftime('%B')} {start_time.day}, {start_time.year}"
     return "Unknown Date"
-
-
-# # Added by Angelo: convert one attempt row into the frontend passage shape
-# def _build_passage_payload(
-#     cursor,
-#     attempt_id,
-#     title,
-#     language_tag,
-#     score_percent,
-#     accuracy_percent,
-#     words_total,
-#     correct_words,
-#     mispronounced_words,
-#     skipped_words,
-#     added_words,
-#     timing_words,
-#     final_scoring_id,
-#     reference_audio_url,
-# ):
-#     tokens = []
-
-#     if final_scoring_id:
-#         cursor.execute(
-#             """
-#             SELECT word_text, status
-#             FROM final_scoring_words
-#             WHERE final_scoring_id = %s
-#             ORDER BY word_index ASC
-#             """,
-#             (final_scoring_id,),
-#         )
-#         token_rows = cursor.fetchall()
-
-#         tokens = [
-#             {
-#                 "word": str(word_text or ""),
-#                 "status": _safe_word_status(status_value),
-#             }
-#             for word_text, status_value in token_rows
-#         ]
-
-#     user_audio_url = None
-#     try:
-#         cursor.execute(
-#             "SELECT user_audio_url FROM attempts WHERE id = %s",
-#             (attempt_id,)
-#         )
-#         row = cursor.fetchone()
-#         audio_val = row[0] if row else None
-#         if audio_val:
-#             if not audio_val.startswith("/user_audio_upload/") and not audio_val.startswith("http"):
-#                 user_audio_url = f"/user_audio_upload/{audio_val}"
-#             else:
-#                 user_audio_url = audio_val
-#     except Exception as e:
-#         print(f"[DEBUG] Could not fetch user audio for attempt {attempt_id}: {e}")
-
-#     return {
-#         "id": int(attempt_id),
-#         "title": title or "Untitled Passage",
-#         "languageTag": language_tag or "EN",
-#         "scorePercent": int(round(score_percent or 0)),
-#         "accuracyPercent": int(round(accuracy_percent or 0)),
-#         "wordsMatched": int(correct_words or 0),
-#         "wordsTotal": int(words_total or 0),
-#         "mispronounced": int(mispronounced_words or 0),
-#         "skipped": int(skipped_words or 0),
-#         "added": int(added_words or 0),
-#         "timing": int(timing_words or 0),
-#         "tokens": tokens,
-#         "userAudioUrl": user_audio_url,
-#         "referenceAudioUrl": reference_audio_url,
-#     }
-
-# Added by Angelo: convert one attempt row into the frontend passage shape
-# Made small changes - Ariq
+# Angelo: constructs a structured passage response including scoring data, tokens, and audio URLs
 def _build_passage_payload(
     cursor,
     attempt_id,
@@ -206,7 +135,7 @@ def _build_passage_payload(
     }
 
 
-# Added by Angelo: load every attempt for a session with real final scoring data
+# Added by Angelo: retrieves all attempts for a session and builds their corresponding passage payloads
 def _load_session_passages(cursor, session_id, fallback_language_code):
     cursor.execute(
         """
@@ -277,62 +206,9 @@ def _load_session_passages(cursor, session_id, fallback_language_code):
 
     return passages
 
-
-def _compute_session_duration_minutes(cursor, session_id, start_time, end_time):
-    cursor.execute(
-        """
-        SELECT
-            SUM(span_seconds) AS total_seconds,
-            COUNT(*)::int AS attempts_with_span
-        FROM (
-            SELECT
-                fs.attempt_id,
-                (
-                    MAX(fsw.attempt_end)::double precision
-                    - MIN(fsw.attempt_start)::double precision
-                ) AS span_seconds
-            FROM final_scoring fs
-            INNER JOIN final_scoring_words fsw
-                ON fsw.final_scoring_id = fs.id
-            INNER JOIN attempts a
-                ON a.id = fs.attempt_id
-            WHERE a.session_id = %s
-              AND fsw.attempt_start IS NOT NULL
-              AND fsw.attempt_end IS NOT NULL
-            GROUP BY fs.attempt_id
-            HAVING MAX(fsw.attempt_end)::double precision >= MIN(fsw.attempt_start)::double precision
-        ) spans
-        """,
-        (session_id,),
-    )
-    scoring_row = cursor.fetchone()
-    scoring_total_seconds = float(scoring_row[0]) if scoring_row and scoring_row[0] is not None else None
-
-    if scoring_total_seconds is not None and scoring_total_seconds > 0:
-        return max(0.0, scoring_total_seconds / 60.0)
-
-    cursor.execute(
-        """
-        SELECT EXTRACT(EPOCH FROM (MAX(created_at) - MIN(created_at)))
-        FROM attempts
-        WHERE session_id = %s
-        """,
-        (session_id,),
-    )
-    attempt_timeline_seconds = cursor.fetchone()[0]
-    if attempt_timeline_seconds is not None:
-        return max(0.0, float(attempt_timeline_seconds) / 60.0)
-
-    if start_time and end_time:
-        return max(0.0, (end_time - start_time).total_seconds() / 60.0)
-
-    return 0.0
-
-
-# Added by Angelo: build one full session payload in the frontend shape
+# Added by Angelo: constructs the full session response including data, duration, and associated passages
 def _build_session_payload(cursor, row):
     session_id, session_name, language_code, start_time, end_time, duration_ms, avg_score, passages_count = row
-    #duration_min = _compute_session_duration_minutes(cursor, session_id, start_time, end_time)  no longer using compute session duration function
     duration_min = (float(duration_ms or 0) / 1000.0) / 60.0 #added -sarah
     passages = _load_session_passages(cursor, session_id, language_code or "EN")
 
@@ -347,7 +223,8 @@ def _build_session_payload(cursor, row):
         "passages": passages,
     }
 
-
+# Added by Sarah: handles creation of a new session for an authenticated user
+# including token validation and inserting session information into the database
 class CreateSessionService:
     def __init__(self, token: str, session: CreateSession):
         self.__token = token
@@ -356,7 +233,7 @@ class CreateSessionService:
     def create_session(self):
         return self.__create_session()
 
-    # for rejecting request if token is invalid or missing
+    # For rejecting request if token is invalid or missing
     def __get_user_id_from_token(self) -> int:
         try:
             payload = jwt.decode(
@@ -421,7 +298,7 @@ class CreateSessionService:
 
 
 class SessionHistoryService:
-    # Added by Angelo: build dashboard data using real final scoring details
+    # Added by Angelo: retrieves all sessions for a user and returns formatted session history data for the dashboard
     def __init__(self, current_user):
         self.__current_user = current_user
 
@@ -464,7 +341,7 @@ class SessionHistoryService:
 
 
 class SessionDetailsService:
-    # Added by Angelo: return one full session payload for SessionDetails screen
+    # Added by Angelo: retrieves detailed information for a specific session, including all associated attempts
     def __init__(self, current_user, session_id: int):
         self.__current_user = current_user
         self.__session_id = session_id
@@ -511,7 +388,7 @@ class SessionDetailsService:
 
 
 class SessionRenameService:
-    # Added by Angelo: rename a session from dashboard/details
+    # Added by Angelo: updates the name of a session for the authenticated user
     def __init__(self, current_user, session_id: int, payload):
         self.__current_user = current_user
         self.__session_id = session_id
@@ -549,7 +426,7 @@ class SessionRenameService:
 
 
 class SessionDeleteService:
-    # Added by Angelo: delete a session and let FK cascades remove child rows
+    # Added by Angelo: deletes a session and its associated data for the authenticated user
     def __init__(self, current_user, session_id: int):
         self.__current_user = current_user
         self.__session_id = session_id
@@ -578,10 +455,11 @@ class SessionDeleteService:
             return 1
         finally:
             release_conn(conn)
+            
+# Added by Sarah: updates session duration by incrementally adding time spent on the recording screen
+# it allows the session duration to update each time the user re-enters recording screen
+# of the respective session
 class SessionDurationService:
-    #added by Sarah: updates session duration with the time spend on the recording screen
-    #it allows the session duration to update each time the user re-enters recording screen
-    #of the respective session
     def __init__(self, current_user, session_id: int, payload):
         self.__current_user = current_user
         self.__session_id = session_id
