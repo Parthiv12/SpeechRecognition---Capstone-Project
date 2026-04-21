@@ -462,7 +462,7 @@ class AzureService:
             final_accuracy_scores.append(accuracy)
         accuracy_score = sum(final_accuracy_scores) / len(final_accuracy_scores) if final_accuracy_scores else 0.0
         # Re-calculate fluency score
-        fluency_score = sum([x * y for (x, y) in zip(fluency_scores, durations)]) / sum(durations)
+        # fluency_score = sum([x * y for (x, y) in zip(fluency_scores, durations)]) / sum(durations) -remove and keep whats below for division by zero protection -Sarah
         total_duration = sum(durations)
 
         if total_duration > 0:
@@ -530,8 +530,13 @@ class AzureService:
                 )
             release_conn(conn)
             return result
+        print("No raw results from Azure — marking job as error")
+
+        if self.job_id:
+            self._update_job(80, "error")
 
         return None
+    
     
 # Added by Sarah: Update reference passage difficulty based on avg attempt scores 
 # allowing difficulty to adapt dynamically based on user performance.
