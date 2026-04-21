@@ -37,13 +37,15 @@ import {
 } from "../../state/uploadCustomDraftStore";
 
 type UploadCustomScreenProps = NativeStackScreenProps<AuthStackParams, "UploadCustom">;
-//type added by sarah
+
+// Added by Sarah: structured object for storing selected reference audio metadata
 type PickedAudio = {
   uri: string;
   name: string;
   type: string;
 };
 
+// Added by Parthiv: stores OCR image metadata
 type PickedImage = {
   uri: string;
   name: string;
@@ -126,7 +128,7 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
     setLastSavedAt(new Date());
   }, [draftKey, passageTitle, passageText, audioFile, hasOcrImported, lastOcrImage]);
 
-  // Added by Angelo: stop polling if screen unmounts
+  // Added by Angelo: stop polling if screen unmounts - line 129-198
   useEffect(() => {
     return () => {
       if (pollIntervalRef.current) {
@@ -197,6 +199,7 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
     }, 1000);
   };
 
+  // Added by Sarah - file validation helpers
   const isAllowedAudioName = (filename: string) => {
     const lower = filename.toLowerCase();
     return (
@@ -207,6 +210,7 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
     );
   };
 
+  // Parthiv: OCR section
   const isAllowedImageName = (filename: string) => {
     const lower = filename.toLowerCase();
     return (
@@ -402,6 +406,7 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
     runOcrFromImage(lastOcrImage, "replace");
   };
 
+  // Parthiv: duplicate title error checking
   const checkTitleExists = async (title: string) => {
     const cleanedTitle = title.trim();
     if (!cleanedTitle || !sessionId) {
@@ -450,6 +455,7 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
     ]);
   };
 
+  // Added by Sarah: reference audio file handling
   const handleAudioUpload = async () => {
     try {
       const res = await DocumentPicker.getDocumentAsync({
@@ -483,6 +489,7 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
     setAudioFile(null);
   };
 
+  // Implemented by Sarah: validates inputs and starts backend upload
   const handleStartPractice = async () => {
     if (!sessionId) {
       console.error("UploadCustomScreen mounted without sessionId. Check nav flow.");
@@ -498,7 +505,8 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
       Alert.alert("Title too long", "Title must be 40 characters or less.");
       return;
     }
-
+    
+    //Added by Parthiv: Duplicate title validation
     if (titleDuplicateWarning) {
       Alert.alert(
         "Title already exists",
