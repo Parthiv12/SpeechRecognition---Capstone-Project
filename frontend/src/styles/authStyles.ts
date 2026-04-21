@@ -1,5 +1,7 @@
 // authStyles.ts
-// Shared styles for the Login and Sign up screens
+// Shared, theme-based styles for authentication screens (Login, Signup, Forgot Password).
+// By Sarah
+// Modified by Angelo to factor in dark mode
 import { StyleSheet } from "react-native";
 import type { Theme } from "../theme/theme";
 
