@@ -1,8 +1,6 @@
-# main.py
 # Entry point of the SpeechMatch backend API.
 # Core structure implemented by Ariq.
-from typing import Union
-from fastapi import FastAPI, HTTPException, status, Depends
+from fastapi import FastAPI
 from fastapi.security import OAuth2PasswordBearer
 from backend.services.auth_service import *
 from backend.routers import auth, email, sessions, reference_passages, record, home, evaluation, ocr
