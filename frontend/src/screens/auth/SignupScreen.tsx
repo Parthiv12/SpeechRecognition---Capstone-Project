@@ -1,5 +1,5 @@
 //This is the sign up screen by Sarah.
-// Functions for validation are on the validation.ts file. Styles shared between 
+//Functions for validation are on the validation.ts file. Styles shared between 
 //log in and sign up styles are on the authStyles.ts file. 
 import React, { useMemo, useState } from "react";
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, View, Text, Image, Pressable } from "react-native";
