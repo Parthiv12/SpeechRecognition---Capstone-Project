@@ -1,8 +1,14 @@
+# This file defines shared Pydantic request and response models used by
+# API endpoints and services in the SpeechMatch backend.
+# Ariq implemented the original core auth and user models, and the insert attempt model.
+# Sarah added session creation, session duration, and custom passage upload models.
+# Angelo added password reset, settings, session rename, and upload job response models.
+
 from pydantic import BaseModel, model_validator, Field
 from typing import Optional
 from datetime import datetime #added -sarah
 from pydantic import BaseModel #added by Angelo
-# Entire file implemented by Ariq Chowdhury
+
 
 # Pydantic model that requires fields and validates attributes for registration
 class Registration(BaseModel):
@@ -30,16 +36,17 @@ class Login(BaseModel):
     password: str
 
 
-#Required fields to get a users saved information, such as session details, personal info, etc
+# Required fields to get a users saved information, such as session details, personal info, etc
 class GetUser(BaseModel):
     name: str
     email: str
 
-#added CreateSession and CreateSessionResponse classes -Sarah
+# Sarah: request model for creating a new session
 class CreateSession(BaseModel):
     name: str = Field(min_length=1, max_length=40)
     language_code: str = Field(min_length=2, max_length=5)  
 
+# Sarah: response model returned after a session is successfully created
 class CreateSessionResponse(BaseModel):
     id: int
     user_id: int
@@ -50,11 +57,11 @@ class CreateSessionResponse(BaseModel):
     updated_at: datetime
     duration_ms: int 
 
-#delta_ms represents the active time spent on the recording screen 
+# Sarah: delta_ms represents the active time spent on the recording screen 
 class SessionDurationUpdate(BaseModel):
     delta_ms: int
 
-# added upload custom passage class -sarah
+# Sarah: response model for custom reference passage upload
 class UploadCustomPassageResponse(BaseModel):
     reference_passage_id: int
     reference_audio_id: int
@@ -80,17 +87,17 @@ class InsertAttempt(BaseModel):
     score: int
     user_audio_url: str
 
-# added by Angelo: change password model for settings screen
+# Added by Angelo: change password model for settings screen
 class ChangePassword(BaseModel):
     current_password: str
     new_password: str
     pass2: str
 
-# added by Angelo: delete account model for settings screen
+# Added by Angelo: delete account model for settings screen
 class DeleteAccount(BaseModel):
     current_password: str
 
-# added by Angelo: forgot password and reset password models for forgot password flow
+# Added by Angelo: forgot password and reset password models for forgot password flow
 class ForgotPasswordRequest(BaseModel):
     email: str
 

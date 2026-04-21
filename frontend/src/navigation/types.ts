@@ -1,5 +1,7 @@
 // navigation/types.ts
-
+// Defines shared TypeScript types used for navigation and UI state in the frontend.
+// Includes session, passage attempt, and screen parameter types for React Navigation.
+// Everyone contributed types to this file.
 export type WordStatus =
   | "correct"
   | "mispronounced"
@@ -74,17 +76,17 @@ export type AuthStackParams = {
   };
 
   Library: {
-    sessionId: number;   //sarah- added to pass in session id to library after creating session
-    sessionDateLabel?: string;
+    sessionId: number;   // Sarah
+    sessionDateLabel?: string; //Sarah
     passages: PassageAttempt[]; // Added by Ariq
     durationMs: number; // Added by Ariq
     score: number[]; // Added by Ariq
     avgScorePercent: number; // Added by Ariq
     passageCount: number;   // Added by Ariq
-    sessionName?: string;
-    languageCode: string;
+    sessionName?: string;  //Sarah
+    languageCode: string; //Sarah
   };
-
+  
   UploadCustom: {
     sessionId: number;
     languageCode: string;
