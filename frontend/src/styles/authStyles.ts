@@ -1,5 +1,5 @@
 // authStyles.ts
-//Shared styles for the Login and Sign up screens
+// Shared styles for the Login and Sign up screens
 import { StyleSheet } from "react-native";
 import type { Theme } from "../theme/theme";
 

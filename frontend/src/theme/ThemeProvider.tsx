@@ -1,4 +1,5 @@
-// Author: Angelo. To make theme preference global
+// Author: Angelo
+// To make theme preference global
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { useColorScheme } from "react-native";
 import * as SecureStore from "expo-secure-store";
