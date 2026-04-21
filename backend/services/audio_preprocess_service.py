@@ -1,3 +1,13 @@
+# AudioPreprocessService
+# This file handles preprocessing of audio for SpeechMatch using FFmpeg and Silero VAD.
+# The application implements this on both the reference and user audio before Azure for consistency.
+# 
+# FFmpeg standardizes audio format (mono, 16kHz PCM), and it trims the audio based off of speech regeions 
+# detected by SileroVAD
+# 
+# Fully implemented by Sarah: implemented full preprocessing pipeline including validation,
+# VAD-based trimming, and audio normalization, for both reference and user audio.
+
 from __future__ import annotations
 
 import os
@@ -6,7 +16,6 @@ import tempfile
 import time
 from dataclasses import dataclass
 from typing import Optional, List, Tuple
-
 from fastapi import HTTPException
 
 import numpy as np
@@ -21,7 +30,6 @@ class VadResult:
     speech_end_s: Optional[float] = None
     speech_segments: Optional[List[Tuple[float, float]]] = None
     speech_ratio: Optional[float] = None
-
 
 class AudioPreprocessService:
     _silero_model = None
@@ -58,19 +66,19 @@ class AudioPreprocessService:
         output_basename: str,
         *,
         vad_threshold: float = 0.5,
-        min_speech_s: float = 0.5, #min speech duration requirement
-        pad_ms: int = 120, #so first and last sounds dont accidentally get cut off during trimming
+        min_speech_s: float = 0.5, #min seconds speech duration requirement  in an audio- change to your preference
+        pad_ms: int = 120, #120 ms padding so first and last sounds dont accidentally get cut off during trimming
         target_sr: int = 16000,
     ) -> tuple[str, VadResult]:
         
         os.makedirs(output_dir, exist_ok=True)
         processed_out = os.path.join(output_dir, f"{output_basename}.wav")
 
-        #make a temp wav file for silero VAD
+        # Make a temp wav file for silero VAD
         with tempfile.TemporaryDirectory() as td:
             std_wav = os.path.join(td, "standard.wav")
 
-            #ffmpeg to standardize audio to wav 16k mono
+            # Ffmpeg to standardize audio to wav 16k mono
             self._ffmpeg_decode_to_wav(
                 input_path=input_path,
                 output_path=std_wav,
@@ -83,16 +91,16 @@ class AudioPreprocessService:
                 threshold=vad_threshold,
                 target_sr=target_sr,
             )
-            #if no speech is detected reject the audio note:add front end side validation later
+            # If no speech is detected, reject the audio 
             if not vad.has_speech or vad.speech_start_s is None or vad.speech_end_s is None:
                 raise HTTPException(status_code=400, detail="No speech detected in audio")
 
-            #Check for minimmum required speech duration
+            # Check for minimmum required speech duration
             speech_dur = max(0.0, vad.speech_end_s - vad.speech_start_s)
             if speech_dur < min_speech_s:
                 raise HTTPException(status_code=400, detail="Speech too short. Please upload a longer reference audio.")
 
-            #Trim based off of VAD results and normalize loudness
+            # Trim based off of VAD results and normalize loudness
             start = max(0.0, vad.speech_start_s - (pad_ms / 1000.0))
             end = vad.speech_end_s + (pad_ms / 1000.0)
             self._ffmpeg_trim_and_normalize(
@@ -155,7 +163,7 @@ class AudioPreprocessService:
     def _run_cmd(self, cmd: list[str], err_msg: str) -> None:
         try:
             p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-            #if ffmpeg fails, capture the last 800 characters of the error msg
+            # If ffmpeg fails, capture the last 800 characters of the error msg
             if p.returncode != 0:
                 tail = (p.stderr or "")[-800:]
                 raise HTTPException(status_code=400, detail=f"{err_msg} {tail}")
@@ -212,7 +220,7 @@ class AudioPreprocessService:
                 segs.append((start_s, end_s))
                 total_speech += (end_s - start_s)
 
-        #Get file duration
+        # Get file duration
         dur = float(wav.numel()) / float(target_sr)
         speech_start = segs[0][0]
         speech_end = segs[-1][1]
