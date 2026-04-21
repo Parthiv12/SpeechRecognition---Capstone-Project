@@ -1,4 +1,4 @@
-// Fully implemented by me, Parthiv
+// Fully implemented by Parthiv
 type DraftAudio = {
   uri: string;
   name: string;
