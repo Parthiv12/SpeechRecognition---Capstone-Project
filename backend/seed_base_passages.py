@@ -1,3 +1,4 @@
+# Added by Parthiv
 # Seeding script for base passages
 # Run with: python -m backend.seed_base_passages
 

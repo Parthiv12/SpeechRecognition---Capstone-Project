@@ -1,3 +1,12 @@
+// This file renders the user's Library screen in the SpeechMatch frontend.
+//
+// It displays a list of available reading passages, including:
+// - Fetching and rendering base and custom uploaded passages
+// - Filtering passages by difficulty and searching by title/content
+// - Initiating reading sessions from selected passages
+// - Deleting custom user-created passages
+//
+// Library screen fully implemented by Parthiv.
 import React, { useCallback, useMemo, useState } from "react";
 import {
   View,

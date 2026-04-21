@@ -1,4 +1,5 @@
 // UploadCustomScreen.tsx
+// Initial custom upload screen implementation by Parthiv
 import React, { useMemo, useState, useRef, useEffect } from "react";
 import {
   View,
@@ -553,34 +554,34 @@ export default function UploadCustomScreen({ navigation, route }: UploadCustomSc
       setJobStatus(initialJob);
       startPollingJob(initialJob.job_id, token);
     } catch (err: any) {
-        console.log("Starting upload custom passage job failed:", err?.response?.data ?? err);
+      console.log("Starting upload custom passage job failed:", err?.response?.data ?? err);
 
-        const msg =
-          err?.response?.data?.detail ||
-          err?.response?.data?.message ||
-          "Failed to upload passage";
+      const msg =
+        err?.response?.data?.detail ||
+        err?.response?.data?.message ||
+        "Failed to upload passage";
 
-        if (String(msg).toLowerCase().includes("already exists")) {
-          Alert.alert("Title already exists", String(msg));
-          setTitleDuplicateWarning("Title already exists");
-          setIsLoading(false);
-          return;
-        }
+      if (String(msg).toLowerCase().includes("already exists")) {
+        Alert.alert("Title already exists", String(msg));
+        setTitleDuplicateWarning("Title already exists");
+        setIsLoading(false);
+        return;
+      }
 
-        if (
-          String(msg).toLowerCase().includes("too short") ||
-          String(msg).toLowerCase().includes("no speech")
-        ) {
-          Alert.alert(
-            "Reference Audio Error",
-            "Your uploaded audio is too short or does not contain enough speech. Please upload a longer clip and try again."
-          );
+      if (
+        String(msg).toLowerCase().includes("too short") ||
+        String(msg).toLowerCase().includes("no speech")
+      ) {
+        Alert.alert(
+          "Reference Audio Error",
+          "Your uploaded audio is too short or does not contain enough speech. Please upload a longer clip and try again."
+        );
       } else {
         Alert.alert("Error", msg);
       }
 
       setIsLoading(false);
-      }
+    }
   };
 
   const titleCountColor =

@@ -1,4 +1,10 @@
 // AuthStack.tsx
+// Defines the main navigation stack for the SpeechMatch app using React Navigation.
+// Handles routing between authentication, dashboard, session, and library screens,
+// and customizes headers and back navigation behavior across screens.
+// Includes custom back navigation logic to return users to the Dashboard
+// and prevent accidental loss of session progress.
+
 import React, { useMemo } from "react";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { Pressable, Text, Alert } from "react-native";

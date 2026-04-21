@@ -8,7 +8,7 @@ import type { Theme } from "../theme/theme";
 type PrimaryButtonProps = {
   title: string;
   onPress: () => void;
-  disabled?: boolean; //added this to make it quicker to disable buttons
+  disabled?: boolean;
 };
 
 //to trigger the primary action on the screen

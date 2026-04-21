@@ -1,4 +1,5 @@
 # This file handles Azure-based pronunciation scoring logic in the SpeechMatch backend.
+# Core scoring engine that compares user audio against reference audio using Azure results.
 #
 # It provides helpers and services for:
 # - Comparing user and reference phoneme sequences
@@ -6,9 +7,10 @@
 # - Detecting mispronunciations, skipped words, added words, and timing issues
 # - Producing detailed pronunciation scoring through AzureScoringService
 #
-# Ariq implemented the original AzureScoringService class and base added/skipped scoring logic.
-# Sarah implemented _normalize_words(), _has_visible_phoneme_labels(), _build_corrected_added_slot_map(),
-# _get_unplaced_added_after_reference_index(), _asr_replace_candidates(), and modified __added_skipped().
+# Ariq implemented the original AzureScoringService class, base added/skipped scoring logic,
+# and supporting helpers such as _reconcile_with_asr() and _asr_insertions().
+# Sarah implemented normalization helpers, ASR-based alignment improvements,
+# added word placement logic, and database persistence functionality, and no phoneme fallback.
 # Angelo implemented the phoneme comparison, NBest tolerance, mismatch severity, mispronunciation,
 # reclassification, and timing deviation helpers.
 
@@ -16,7 +18,7 @@ from backend.db_connection.db import *
 import json
 from typing import Dict, Any, List, Optional
 import difflib
-import jellyfish # pip install jellyfish
+import jellyfish 
 import string
 import inflect
 
@@ -158,7 +160,7 @@ def _has_visible_phoneme_labels(phoneme_entries, is_reference=False):
 
 class AzureScoringService:
     def __init__(self, attempt_id, reference_passage_id, reference_passage_text, user_audio_json, actual_text, asr_pass):
-        self.attempt_id = attempt_id #added for db -sarah
+        self.attempt_id = attempt_id 
         self.reference_passage_id = reference_passage_id
         self.reference_passage_text = reference_passage_text
         self.user_audio_json = user_audio_json
@@ -310,7 +312,8 @@ class AzureScoringService:
             "overall_accuracy": round(overall_accuracy, 1),
         }
     
-    
+    # Added by Rico
+    # Sarah added summary information for database storing (summary_for_db)
     def __calculate_score(self):
         #Get ref audio json
         conn = get_conn()
@@ -329,8 +332,7 @@ class AzureScoringService:
                 row = cursor.fetchone()
                 self.reference_azure_id = row[0]  #for db
                 self.reference_audio_json = row[3]
-                #self.reference_audio_json = cursor.fetchone()[3]
-
+  
                 if isinstance(self.reference_audio_json, str):
                     self.reference_audio_json = json.loads(self.reference_audio_json)
                     
@@ -347,8 +349,6 @@ class AzureScoringService:
                 if not self.reference_audio_json:
                     print("SELF REF AUDIO IS EMPTY WHEN GRABBED FROM DB")
                     raise
-                # print("REF AUDIO JSON: ", self.reference_audio_json)
-                # print("USER JSON: ", self.user_audio_json)
                 word_and_duration = []
                 i = 0
                 for words in self.reference_audio_json['words']:
@@ -379,7 +379,8 @@ class AzureScoringService:
                     "display_words": word_summary["display_words"],
                     "ref_audio_words": word_and_duration
                 }
-                #sarah: lines from summary_for_db to return result
+                #Sarah: aggregates scoring results and persists them to the database
+                # (final_scoring_azure and final_scoring_words_2 tables)
                 #summary object for db insert
                 summary_for_db = {
                     "attempt_id": self.attempt_id,
@@ -424,8 +425,8 @@ class AzureScoringService:
             release_conn(conn)
             print("success")
 
-    #added by Sarah, to preserve the slot positions for the added words on the UI so the added words 
-    #can be in the right place
+    # Added by Sarah, to preserve the slot positions for the added words on the UI so the added words 
+    # can be in the right place
     def _build_corrected_added_slot_map(self):
         self.corrected_added_slots = {}
         self.unplaced_added_words = []
@@ -490,8 +491,8 @@ class AzureScoringService:
             else:
                 self.unplaced_added_words.append(corrected_word)
 
-    #added by Sarah -uses ASR insertions as a fallback for extra added words
-    #that the PA failed to create insertion slots for   
+    # Added by Sarah -uses ASR insertions as a fallback for extra added words
+    # that the PA failed to create insertion slots for   
     def _get_unplaced_added_after_reference_index(self):
         placement_map = {}
 
@@ -540,6 +541,7 @@ class AzureScoringService:
 
         return placement_map
 
+    # Added by Ariq
     def _reconcile_with_asr(self, pa_added, asr_added):
         
         result = []
@@ -570,6 +572,7 @@ class AzureScoringService:
 
         return result
     
+    # Added by Ariq
     def _asr_insertions(self):
         
         def normalize(w):
@@ -589,11 +592,12 @@ class AzureScoringService:
         insertions = []
         for tag, i1, i2, j1, j2 in matcher.get_opcodes():
             #if tag in ("insert", "replace"): 
-            if tag == "insert": #changed to just insert so a substitution doesnt count as an added an mispronounced word, but counts as one mispronounced word. -sarah
+            if tag == "insert": #changed to just insert so a substitution doesnt count as an added and mispronounced word, but counts as one mispronounced word. - Sarah
                 insertions.extend(self.asr_pass[j1:j2])
         return insertions
     
-    #Ariq and modified by Sarah to call the build_corrected_added_slot_map helper and other minor edits
+    # Added by Ariq
+    # Modified by Sarah to call the build_corrected_added_slot_map helper 
     def __added_skipped(self):
         print("PASSED IN OUTPUT: ")
 
@@ -603,10 +607,9 @@ class AzureScoringService:
         for output in self.user_audio_json:
             print("Word: ", output["word"])
             print("Error: ", output['error_type'])
-            # print("phonemes: ", output['phonemes'])
+
             # Insertions are extra spoken words, regardless of whether Azure
             # attached phoneme detail to that inserted token.
-            
             if output['error_type'] == "Insertion":
                 raw_word = output["word"]
 
@@ -643,7 +646,8 @@ class AzureScoringService:
         print("skipped words amt: ", self.skipped_amt)
         print("skipped words: ", self.skipped_lst)
 
-    #added by Sarah
+    # Added by Sarah: identidies substituted words using ASR alignment 
+    # Note: added words (insertions) are handled separaetly in _asr_insertions() by Ariq
     def _asr_replace_candidates(self):
         reference_tokens = self.reference_asr_words or [
             self.__normalize_word_text(w)
@@ -657,6 +661,7 @@ class AzureScoringService:
             if self.__normalize_word_text(w)
         ]
 
+        # Align reference and ASR token sequences to detect substitutions
         matcher = difflib.SequenceMatcher(None, reference_tokens, user_tokens)
         replacements = {}
 
@@ -667,6 +672,7 @@ class AzureScoringService:
             ref_chunk = reference_tokens[i1:i2]
             user_chunk = user_tokens[j1:j2]
 
+            # Pair the expected and spoken words within the replacement segment
             for offset in range(min(len(ref_chunk), len(user_chunk))):
                 expected = ref_chunk[offset]
                 said = user_chunk[offset]
@@ -695,8 +701,6 @@ class AzureScoringService:
 
         ref_index = 0
         
-        #cooldown_remaining = 0 #added -sarah
-
         for i, output in enumerate(self.user_audio_json):
             error_type = output.get("error_type", "")
             if error_type == "Insertion":
@@ -710,10 +714,6 @@ class AzureScoringService:
             ref_slot = ref_word_slots[ref_index] if ref_index < len(ref_word_slots) else {}
             ref_phonemes = ref_slot.get("phonemes", []) or []
             
-            #if word_text != expected_word:
-            #    ref_index += 1
-            #    continue
-
             # Nothing spoken in this reference slot
             if error_type == "Omission" and not user_phonemes:
                 ref_index += 1
@@ -721,30 +721,6 @@ class AzureScoringService:
             if not user_phonemes:
                 ref_index += 1
                 continue
-
-            #fixed issue of added words not properly recognized by Azure messing up the alignment  
-            #and marking everything else after as incorrect -sarah 
-            #creates a "cooldown" state if the user word doesnt match the reference word
-            #temporarily to prevent words to be mistakenly scored as mispronoucned
-            #exit cooldown if the spoken word matches the reference word
-            #if cooldown_remaining > 0:
-            #    if word_text == expected_word:
-            #        cooldown_remaining = 0
-            #    else:
-            #        cooldown_remaining -= 1
-            #        continue
-            #check if spoken and expected word are aligned
-            #words_match_exact = bool(word_text and expected_word and word_text == expected_word)
-            #close match is still aligned
-            #words_match_close = (
-            #    bool(word_text and expected_word)
-            #    and jellyfish.jaro_winkler_similarity(word_text, expected_word) >= 0.88
-            #)
-            #if the user word is not exact or close, assume alignment has shifted because azure missed an added word
-            #instead of marking the word as mispronounced, start a cooldown
-            #if not words_match_exact and not words_match_close:
-            #    cooldown_remaining = 2 #skip next 2 words to realign. consider changing it to 1
-            #    continue    
 
             # Azure bleeds the next inserted word's phoneme into this word's last phoneme
             # Skip it
@@ -948,8 +924,8 @@ class AzureScoringService:
 
         print(f"Timing deviation ({self.timing_deviation_amt}): {self.timing_deviation_lst}")
 
-    #added by sarah
-    #inserts the overall scoring summary for a user attempt into the final_score_azure table
+    # Added by sarah
+    # Inserts the overall scoring summary for a user attempt into the final_score_azure table
     def _insert_final_scoring_azure(self, conn, summary: Dict[str, Any]) -> int:
         with conn.cursor() as cursor:
             cursor.execute(
@@ -985,11 +961,11 @@ class AzureScoringService:
             )
             return cursor.fetchone()[0]
     
-    #added by sarah
-    #stores word level results for the final scoring
-    #word status: [{word: "cat", status: "correct"})
-    #spoken_phonemes: what phonemes were expected and what the user spoke instead (excluding added and skipped words)
-    #can potentially be used later for analytics
+    # Added by sarah
+    # Stores word level results for the final scoring
+    # Word status: [{word: "cat", status: "correct"})
+    # Spoken_phonemes: what phonemes were expected and what the user spoke instead (excluding added and skipped words)
+    # Can potentially be used later for phoneme-level analytics for languages that print phonemes
     def _insert_final_scoring_words_2(
         self,
         conn,
@@ -1017,9 +993,9 @@ class AzureScoringService:
             )
             return cursor.fetchone()[0]
     
-    #sarah    
-    #extracting simple word-level results for storage
-    #important for session history and end session details word highlighting
+    # Added by Sarah    
+    # Extracting simple word-level results for storage
+    # Important for session history and end session details word highlighting
     def _build_word_status_payload(self, display_words: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         return [
             {
@@ -1029,9 +1005,9 @@ class AzureScoringService:
             for item in display_words
         ]
     
-    #sarah
-    #For generating expected phoneme (reference) vs spoken phoneme data (top Nbest result from Azure)
-    #returns non if no valid phoneme data exists
+    # Added by Sarah
+    # For generating expected phoneme (reference) vs spoken phoneme data (top Nbest result from Azure)
+    # Returns none if no valid phoneme data exists (Only English returns phoneme labels)
     def _build_spoken_phonemes_payload(self) -> Optional[List[Dict[str, Any]]]:
         spoken_phonemes = []
 
