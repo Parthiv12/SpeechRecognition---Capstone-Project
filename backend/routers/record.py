@@ -4,49 +4,23 @@ from backend.routers.home import *
 from backend.models.models import *
 from backend.main import *
 from backend.security import *
-from fastapi import HTTPException, status, APIRouter, WebSocket, UploadFile, File, Request
+from fastapi import HTTPException, APIRouter, UploadFile, File, Request
 from fastapi.responses import HTMLResponse
 import uuid
 import os
+from backend.db_connection.db import get_conn
 
 
 router = APIRouter()
 
-#Testing websocket (for live word evaluation)
-@router.websocket("/audio_stream")
-async def audio_stream(ws: WebSocket):
-    token = ws.query_params.get("token")
-    if not token:
-        await ws.close(code=1008)
-        return 
-    try:
-        payload = jwt.decode(
-            token,
-            os.environ['SECRET_KEY'],
-            algorithms=[os.environ['ALGORITHM']]
-        )
-    except:
-        await ws.close(code=1008)
-        return 
-    
-    await ws.accept()
-    print("Connected to user recording audio")
-    try:
-        while True:
-            data = await ws.receive_bytes()
-            print("Received chunk size: ", len(data))
-    except:
-        print("Websocket disconnected")
-        
+#Router to insert row into attempts table when user goes on recording screen.
 @router.post("/insert_attempt")
 def insert_attempt(attempt: InsertAttempt, current_user: GetUser = Depends(get_current_user)):
     service = AttemptService(attempt, current_user.id)
     attemptid = service.insert_attempt()
-    print("inside route this is being returned: ", attemptid)
     return attemptid
 
-from backend.db_connection.db import get_conn
-
+#Router to upload user audio to backend/user_audio_upload
 @router.post("/upload_user_audio")
 async def upload_user_audio(request: Request, file: UploadFile = File(...), attempt_id: int = None):
     if attempt_id is None:
@@ -56,7 +30,6 @@ async def upload_user_audio(request: Request, file: UploadFile = File(...), atte
     content = await file.read()
     with open(path, "wb") as f:
         f.write(content)
-    # Update the user_audio in the database (standardized)
     conn = get_conn()
     try:
         with conn.cursor() as cursor:

@@ -178,8 +178,7 @@ class AudioPreprocessService:
     def _load_silero(self):
         if AudioPreprocessService._silero_model is None:
             started = time.time()
-            print("Loading Silero VAD model...")
-
+            
             model, utils = torch.hub.load(
                 repo_or_dir="snakers4/silero-vad",
                 model="silero_vad",
@@ -192,8 +191,6 @@ class AudioPreprocessService:
             AudioPreprocessService._silero_model = model
             AudioPreprocessService._get_speech_timestamps = get_speech_timestamps
             AudioPreprocessService._read_audio = read_audio
-
-            print(f"Silero VAD loaded in {time.time() - started:.2f}s")
 
     def _run_silero_vad(self, wav_path: str, threshold: float = 0.5, target_sr: int = 16000) -> VadResult:
         self._load_silero()

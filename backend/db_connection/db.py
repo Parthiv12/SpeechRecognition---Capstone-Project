@@ -3,7 +3,10 @@ from pathlib import Path
 from psycopg2.pool import SimpleConnectionPool
 from dotenv import load_dotenv
 
+#File implemented by Ariq Chowdhury
+#Edited by Sarah
 
+#Database connection file.
 ENV_PATH = Path(__file__).resolve().parent.parent / ".env"   # backend/.env
 load_dotenv(dotenv_path=ENV_PATH)
 

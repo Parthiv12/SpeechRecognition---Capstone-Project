@@ -1,7 +1,7 @@
 from fastapi import Depends
 from backend.services.auth_service import *
 from backend.models.models import *
-from fastapi import HTTPException, status, APIRouter
+from fastapi import APIRouter
 from backend.security import *
 
 

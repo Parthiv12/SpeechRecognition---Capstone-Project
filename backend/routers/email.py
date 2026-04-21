@@ -1,6 +1,6 @@
 from backend.services.email_service import *
 from backend.models.models import *
-from fastapi import HTTPException, status, APIRouter
+from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
 
 #Entire file implemented by Ariq Chowdhury
