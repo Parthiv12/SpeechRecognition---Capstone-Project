@@ -1,21 +1,27 @@
-// DashboardScreen.tsx
-// Dashboard screen by Angelo
-// Small parts edited by Sarah for a modified look at the top of the page
+// This file renders the main dashboard screen for SpeechMatch.
+//
+// It is responsible for:
+// - Loading the signed-in user's first name for the dashboard greeting
+// - Fetching and displaying saved practice sessions from the backend
+// - Showing top-level dashboard summary cards for sessions, passages, and trophies
+// - Linking to Progress Analytics and supporting trophy-language swapping on the dashboard
+// - Letting the user rename or delete previous sessions
+// - Providing the main entry point for starting a new practice session
+//
+// Angelo implemented the dashboard logic and session management flow.
+// Sarah contributed parts of the top-section layout and visual presentation.
 
 import React, { useMemo, useCallback, useEffect, useState } from "react";
 import { Alert, TextInput, Modal, View, Text, Pressable, FlatList, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useFocusEffect } from "@react-navigation/native"; // Added by Angelo: reload sessions when returning to dashboard
+import { useFocusEffect } from "@react-navigation/native";
 
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AuthStackParams, PracticeSession } from "../../navigation/types";
 
 import { useTheme } from "../../theme/useTheme";
 import { makeDashboardStyles } from "../../styles/dashboardStyles";
-
-//for the profile icon
 import { Ionicons } from "@expo/vector-icons";
-//for loading the user's name from the backend
 import * as SecureStore from "expo-secure-store";
 import { ACCESS_TOKEN } from "../../constants";
 import { api } from "../../api";
@@ -30,17 +36,14 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
   // Start with empty string until we load the user's name from the backend. 
   // This way we can personalize the greeting (like "Hello, Angelo!") if the name is available, or just show "Welcome!" if not.
   const [firstName, setFirstName] = useState<string>("");
-  // Added by Angelo: state for real session history from backend
   const [sessions, setSessions] = useState<PracticeSession[]>([]);
-  // Added by Angelo: loading state so dashboard can show feedback while fetching sessions
   const [isLoadingSessions, setIsLoadingSessions] = useState(false);
-  // Added by Angelo: rename modal state
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [editingSessionId, setEditingSessionId] = useState<number | null>(null);
   const [editingSessionName, setEditingSessionName] = useState("");
   const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const [trophyLanguageIndex, setTrophyLanguageIndex] = useState(0);
 
-  // Added by Angelo: load session history from backend
   const loadSessions = useCallback(async () => {
     try {
       setIsLoadingSessions(true);
@@ -55,7 +58,6 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
         headers: { Authorization: `Bearer ${token}` },
       });
 
-      // Added by Angelo: keep it safe in case backend sends something unexpected
       const sessionData = Array.isArray(res.data) ? res.data : [];
       setSessions(sessionData);
     } catch (err) {
@@ -92,7 +94,6 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
     loadUserName();
   }, [loadUserName]);
 
-  // Added by Angelo: refresh sessions each time dashboard comes back into focus
   useFocusEffect(
     React.useCallback(() => {
       loadSessions();
@@ -100,40 +101,23 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
   );
 
   const stats = useMemo(() => {
-    if (sessions.length === 0) {
-      return {
-        count: 0,
-        bestLanguageAvg: 0,
-        bestLanguageName: "--",
-      };
-    }
-
-    const count = sessions.length;
-    const languageStats = new Map<string, { totalScore: number; count: number }>();
-
-    sessions.forEach((session) => {
-      const languageCode =
-        session.languageTags?.[0] ?? session.passages?.[0]?.languageTag ?? "Unknown";
-      const entry = languageStats.get(languageCode) ?? { totalScore: 0, count: 0 };
-      entry.totalScore += session.avgScorePercent ?? 0;
-      entry.count += 1;
-      languageStats.set(languageCode, entry);
-    });
-
-    const averages = Array.from(languageStats.entries()).map(([languageCode, entry]) => ({
-      languageName: getLanguageName(languageCode),
-      avgScore: entry.count > 0 ? Math.round(entry.totalScore / entry.count) : 0,
-    }));
-
-    const bestLanguage =
-      [...averages].sort((a, b) => b.avgScore - a.avgScore)[0] ?? null;
+    const trophyLanguages = getTrophyLanguages(sessions);
+    const activeTrophyLanguage =
+      trophyLanguages.length > 0
+        ? trophyLanguages[trophyLanguageIndex % trophyLanguages.length]
+        : null;
 
     return {
-      count,
-      bestLanguageAvg: bestLanguage?.avgScore ?? 0,
-      bestLanguageName: bestLanguage?.languageName ?? "--",
+      totalSessions: sessions.length,
+      totalPassages: getTotalPassages(sessions),
+      trophyLanguages,
+      trophyLanguage: activeTrophyLanguage,
     };
-  }, [sessions]);
+  }, [sessions, trophyLanguageIndex]);
+
+  const trophyTier = useMemo(() => {
+    return stats.trophyLanguage ? getTrophyTier(stats.trophyLanguage.avgScore) : null;
+  }, [stats.trophyLanguage]);
 
   const formatSessionDuration = useCallback((durationMin: number) => {
     const safeDuration = Number.isFinite(durationMin) ? Math.max(0, durationMin) : 0;
@@ -155,21 +139,18 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
     return (session as any).name || "Practice Session";
   }, []);
 
-  // Added by Angelo: open edit modal with current session name
   const openEditModal = useCallback((session: PracticeSession) => {
     setEditingSessionId(session.id);
     setEditingSessionName(getSessionName(session));
     setEditModalVisible(true);
   }, [getSessionName]);
 
-  // Added by Angelo: close edit modal + reset state
   const closeEditModal = useCallback(() => {
     setEditModalVisible(false);
     setEditingSessionId(null);
     setEditingSessionName("");
   }, []);
 
-  // Added by Angelo: rename session from dashboard
   const handleRenameSession = useCallback(async () => {
     const trimmedName = editingSessionName.trim();
 
@@ -191,7 +172,6 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
         { headers: { Authorization: `Bearer ${token}` } }
       );
 
-      // Added by Angelo: update local session list so the UI changes right away
       setSessions((prev) =>
         prev.map((s) =>
           s.id === editingSessionId ? ({ ...s, name: trimmedName } as PracticeSession) : s
@@ -217,7 +197,6 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
         headers: { Authorization: `Bearer ${token}` },
       });
 
-      // Added by Angelo: remove deleted session from local state immediately
       setSessions((prev) => prev.filter((s) => s.id !== sessionId));
     } catch (err) {
       console.log("Failed to delete session:", err);
@@ -225,10 +204,7 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
     }
   }, []);
 
-  /**
-   * Renders one session "card" in the FlatList.
-   * Pressing a card navigates to the SessionDetails screen and sends the session data.
-   */
+
   const renderSession = useCallback(
     ({ item }: { item: PracticeSession }) => {
       return (
@@ -271,7 +247,6 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
                 </View>
               </View>
 
-              {/* Right side: score */}
               <View style={styles.scoreWrap}>
                 <Text style={[styles.score, scoreColor(item.avgScorePercent, t)]}>
                   {item.avgScorePercent}%
@@ -281,7 +256,6 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
             </View>
           </Pressable>
 
-          {/* Added by Angelo: edit/delete actions for real session history */}
           <View style={styles.sessionActionsRow}>
             <Pressable
               onPress={() => openEditModal(item)}
@@ -356,7 +330,6 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
             <Text style={styles.headerSubtitle}>Track your progress and practice</Text>
           </View>
 
-          {/* Top stat cards row and pressable for the progress analytics */}
           <View style={[dashboardStyles.row, styles.statsRow]}>
             <Pressable
               onPress={() =>
@@ -364,55 +337,78 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
                   sessions,
                 })
               }
-              style={({ pressed }) => [
+              style={() => [
                 dashboardStyles.card,
                 styles.statCard,
-                pressed && { opacity: 0.92 },
               ]}
             >
-              <Ionicons
-                name="podium-outline"
-                size={18}
-                color={t.colors.textMuted}
-                style={styles.statIcon}
-              />
-              <Text style={styles.statValue}>Stats</Text>
-              <Text style={styles.statLabel}>Click to View</Text>
-            </Pressable>
-
-            <View style={[dashboardStyles.card, styles.statCard]}>
               <Ionicons
                 name="calendar-outline"
                 size={18}
                 color={t.colors.textMuted}
                 style={styles.statIcon}
               />
-              <Text style={styles.statValue}>{stats.count}</Text>
+              <Text style={styles.statValue}>{stats.totalSessions}</Text>
               <Text style={styles.statLabel}>Sessions</Text>
-            </View>
+              <View style={styles.statCornerBadge}>
+                <Ionicons name="open-outline" size={12} color={t.colors.primary} />
+              </View>
+            </Pressable>
 
             <View style={[dashboardStyles.card, styles.statCard]}>
               <Ionicons
-                name="medal-outline"
+                name="book-outline"
                 size={18}
                 color={t.colors.textMuted}
                 style={styles.statIcon}
               />
-              <Text style={styles.statValue}>{stats.bestLanguageAvg}%</Text>
+              <Text style={styles.statValue}>{stats.totalPassages}</Text>
+              <Text style={styles.statLabel}>Passages</Text>
+            </View>
+
+            <Pressable
+              onPress={
+                stats.trophyLanguages.length > 1
+                  ? () =>
+                      setTrophyLanguageIndex(
+                        (currentIndex) => (currentIndex + 1) % stats.trophyLanguages.length
+                      )
+                  : undefined
+              }
+              style={() => [
+                dashboardStyles.card,
+                styles.statCard,
+              ]}
+            >
+              <Ionicons
+                name="trophy-outline"
+                size={18}
+                color={trophyTier?.color ?? t.colors.textMuted}
+                style={styles.statIcon}
+              />
+              <Text style={[styles.statValue, trophyTier ? { color: trophyTier.color } : null]}>
+                {trophyTier?.label ?? "--"}
+              </Text>
               <Text
                 style={styles.statLabel}
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.8}
               >
-                {`${stats.bestLanguageName}`}
+                {stats.trophyLanguage
+                  ? `${stats.trophyLanguage.language} Trophy`
+                  : "Trophy"}
               </Text>
-            </View>
+              {stats.trophyLanguages.length > 1 ? (
+                <View style={styles.statCornerBadge}>
+                  <Ionicons name="swap-horizontal-outline" size={12} color={t.colors.primary} />
+                </View>
+              ) : null}
+            </Pressable>
           </View>
         </View>
 
         <View style={styles.content}>
-          {/* Start new session button */}
           <Pressable
             style={styles.startBtn}
             onPress={() => navigation.navigate("NewSessionSetup")}
@@ -420,7 +416,6 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
             <Text style={styles.startBtnText}>+  Start New Session</Text>
           </Pressable>
 
-          {/* Session history list */}
           <Text style={dashboardStyles.sectionTitle}>Previous Sessions</Text>
 
           {isLoadingSessions ? (
@@ -448,7 +443,6 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
           />
         </View>
 
-        {/* Added by Angelo: modal for renaming session */}
         <Modal
           visible={editModalVisible}
           transparent
@@ -502,10 +496,7 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
     </View>
   );
 }
-/**
- * Returns a color style depending on how good the score is.
- * This helps the user quickly recognize strong vs weaker sessions.
- */
+
 function scoreColor(score: number, t: any) {
   if (score >= 80) return { color: t.colors.success };
   if (score >= 70) return { color: t.colors.warning };
@@ -521,6 +512,109 @@ function getLanguageName(code: string) {
     default:
       return code || "Unknown";
   }
+}
+
+type TrophyTier = {
+  tier: "gold" | "silver" | "bronze";
+  label: string;
+  color: string;
+};
+
+type LanguageStats = {
+  language: string;
+  totalPassages: number;
+  totalScore: number;
+};
+
+function getTotalPassages(sessions: PracticeSession[]) {
+  const allPassages = sessions.flatMap((session) => session.passages ?? []);
+  if (allPassages.length > 0) {
+    return allPassages.length;
+  }
+
+  return sessions.reduce((sum, session) => sum + (session.passagesCount ?? 0), 0);
+}
+
+function getTrophyLanguages(sessions: PracticeSession[]) {
+  const languageStats = buildLanguageStats(sessions);
+  return [...languageStats].sort((a, b) =>
+    a.language.localeCompare(b.language)
+  );
+}
+
+function getTrophyTier(score: number): TrophyTier {
+  if (score >= 90) {
+    return {
+      tier: "gold",
+      label: "Gold",
+      color: "#B7791F",
+    };
+  }
+
+  if (score >= 75) {
+    return {
+      tier: "silver",
+      label: "Silver",
+      color: "#64748B",
+    };
+  }
+
+  return {
+    tier: "bronze",
+    label: "Bronze",
+    color: "#9A5B2E",
+  };
+}
+
+function buildLanguageStats(sessions: PracticeSession[]) {
+  const languageMap = new Map<string, LanguageStats>();
+
+  sessions.forEach((session) => {
+    const fallbackLanguage =
+      session.languageTags?.[0] ?? session.passages?.[0]?.languageTag ?? "Unknown";
+    const passages = Array.isArray(session.passages) ? session.passages : [];
+
+    if (passages.length > 0) {
+      passages.forEach((passage) => {
+        const language = passage.languageTag || fallbackLanguage;
+        if (language === "__ARCHIVED__") return;
+
+        const entry = languageMap.get(language) ?? {
+          language,
+          totalPassages: 0,
+          totalScore: 0,
+        };
+
+        entry.totalPassages += 1;
+        entry.totalScore += passage.scorePercent ?? 0;
+        languageMap.set(language, entry);
+      });
+
+      return;
+    }
+
+    if (fallbackLanguage === "__ARCHIVED__") return;
+
+    const fallbackPassageCount = session.passagesCount || 1;
+    const entry = languageMap.get(fallbackLanguage) ?? {
+      language: fallbackLanguage,
+      totalPassages: 0,
+      totalScore: 0,
+    };
+
+    entry.totalPassages += fallbackPassageCount;
+    entry.totalScore += (session.avgScorePercent ?? 0) * fallbackPassageCount;
+    languageMap.set(fallbackLanguage, entry);
+  });
+
+  return Array.from(languageMap.values()).map((entry) => ({
+    language: getLanguageName(entry.language),
+    totalPassages: entry.totalPassages,
+    avgScore:
+      entry.totalPassages > 0
+        ? Math.round(entry.totalScore / entry.totalPassages)
+        : 0,
+  }));
 }
 
 function makeStyles(t: any) {
@@ -601,6 +695,17 @@ function makeStyles(t: any) {
       color: t.colors.textMuted,
       textAlign: "center",
     },
+    statCornerBadge: {
+      position: "absolute",
+      top: 8,
+      right: 8,
+      minWidth: 24,
+      height: 24,
+      borderRadius: 12,
+      backgroundColor: t.colors.primarySoft,
+      alignItems: "center",
+      justifyContent: "center",
+    },
     startBtn: {
       marginTop: 44,
       borderRadius: 16,
@@ -654,7 +759,6 @@ function makeStyles(t: any) {
     score: { fontSize: 22, fontWeight: "900" },
     scoreLabel: { marginTop: 2, fontSize: 11, color: t.colors.textMuted, fontWeight: "700" },
 
-    // Added by Angelo: actions row for edit/delete on each real session card
     sessionActionsRow: {
       marginTop: 12,
       paddingTop: 10,
@@ -675,7 +779,6 @@ function makeStyles(t: any) {
       fontWeight: "700",
     },
 
-    // Added by Angelo: helper text for loading state
     helperText: {
       marginTop: 6,
       marginBottom: 10,
@@ -684,7 +787,6 @@ function makeStyles(t: any) {
       fontWeight: "600",
     },
 
-    // Added by Angelo: empty state for when user has no saved sessions yet
     emptyWrap: {
       flex: 1,
       minHeight: 220,

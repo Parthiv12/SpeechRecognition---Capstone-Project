@@ -19,7 +19,6 @@ import ProfileSettingsScreen from "../screens/dashboard/ProfileSettingsScreen";
 import SessionDetailsScreen from "../screens/dashboard/SessionDetailsScreen";
 import LibraryScreen from "../screens/library/LibraryScreen";
 import UploadCustomScreen from "../screens/library/UploadCustomScreen";
-import PassageDetailScreen from "../screens/library/PassageDetailScreen";
 import ProgressAnalyticsScreen from "../screens/dashboard/ProgressAnalyticsScreen";
 import RecordingScreen from "../screens/dashboard/RecordingScreen";
 import NewSessionSetupScreen from "../screens/session-create/NewSessionSetupScreen";
@@ -140,17 +139,7 @@ export default function AuthStack() {
             headerLeft: dashboardBackIcon(navigation),
           })}
         />
-
-      <Stack.Screen
-        name="PassageDetail"
-        component={PassageDetailScreen}
-        options={{
-          headerShown: true,
-          title: "Passage Details",
-          headerBackTitle: "Back",
-        }}
-      />
-
+        
       <Stack.Screen
       name="RecordingScreen"
       component={RecordingScreen}
