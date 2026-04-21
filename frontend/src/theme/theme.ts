@@ -1,4 +1,5 @@
-// Authored by Angelo. Defines the light and dark themes for the application, including colors, spacing, and border radius values.
+// Authored by Angelo
+// Defines the light and dark themes for the application, including colors, spacing, and border radius values
 export type Theme = {
   colors: {
     bg: string;

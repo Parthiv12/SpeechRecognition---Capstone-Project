@@ -7,6 +7,7 @@
 // - Deleting custom user-created passages
 //
 // Library screen fully implemented by Parthiv.
+// Additional edits from Sarah, Angelo, and Rico for retainable passage difficulty, dark mode, and passing session information between screens.
 import React, { useCallback, useMemo, useState } from "react";
 import {
   View,
