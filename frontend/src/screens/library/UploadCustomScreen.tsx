@@ -1,5 +1,14 @@
 // UploadCustomScreen.tsx
-// Initial custom upload screen implementation by Parthiv
+// Allows users to create a custom practice passage by entering text,
+// uploading reference audio, and optionally importing text via OCR.
+// Handles validation, and integrates with backend
+// upload processing using an async job system with real-time progress updates.
+//
+// Screen design, draft persistence, and OCR functionality, and duplicate custom passage title checking, implemented by Parthiv
+// Sarah implemented reference passage uploads, backend and frontend validation, session integration,
+// and audio/file handling.
+// Angelo added async job processing, progress tracking, and dark mode.
+
 import React, { useMemo, useState, useRef, useEffect } from "react";
 import {
   View,
@@ -15,7 +24,6 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AuthStackParams } from "../../navigation/types";
 import { useTheme } from "../../theme/useTheme";
 
-//imports added by sarah
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import * as ImageManipulator from "expo-image-manipulator";
