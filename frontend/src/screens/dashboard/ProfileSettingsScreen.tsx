@@ -1,3 +1,4 @@
+// Initial screen setup and sign-out feature by Parthiv, with later refinements by Angelo
 import React, { useMemo, useState, useEffect } from "react";
 import {
   View,

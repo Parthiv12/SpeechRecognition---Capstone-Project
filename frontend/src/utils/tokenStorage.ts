@@ -1,3 +1,4 @@
+// Initially setup for testing in browser but didn't end up using it. Implemented by Parthiv.
 import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
 
