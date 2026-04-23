@@ -30,6 +30,9 @@ def _resolve_current_user_id(current_user) -> int | None:
     if not email:
         return None
 
+    # Fall back to email lookup because different auth paths populate
+    # current_user differently, but all of them should still resolve to one
+    # concrete user id before any session query runs
     conn = get_conn()
     try:
         with conn.cursor() as cursor:
@@ -117,6 +120,9 @@ def _build_passage_payload(
                 user_audio_url = audio_val
     except Exception as e:
         print(f"[DEBUG] Could not fetch user audio for attempt {attempt_id}: {e}")
+
+    # Always return the same passage shape even when scoring rows or audio files
+    # are missing so the session screens can render partial history safely
     return {
         "id": int(attempt_id),
         "title": title or "Untitled Passage",
@@ -212,6 +218,8 @@ def _build_session_payload(cursor, row):
     duration_min = (float(duration_ms or 0) / 1000.0) / 60.0 #added -sarah
     passages = _load_session_passages(cursor, session_id, language_code or "EN")
 
+    # Include both the session summary and passage list so the
+    # dashboard and session-details screens can share one payload
     return {
         "id": int(session_id),
         "name": session_name,
@@ -333,6 +341,7 @@ class SessionHistoryService:
 
                 sessions = []
                 for row in session_rows:
+                    # Rebuild passage summaries here so history cards can show all data from one call
                     sessions.append(_build_session_payload(cursor, row))
 
                 return sessions
@@ -478,6 +487,8 @@ class SessionDurationService:
                 return "User not found"
 
             with conn.cursor() as cursor:
+                # Add elapsed time incrementally instead of replacing duration so
+                # repeated visits to the recording screen sum correctly
                 cursor.execute(
                     """
                     UPDATE sessions
