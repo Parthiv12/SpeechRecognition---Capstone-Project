@@ -139,6 +139,8 @@ export default function SessionDetailsScreen({ route, navigation }: Props) {
               hasRealPassageDetails(previous) &&
               !hasRealPassageDetails(normalizedIncoming)
             ) {
+              // Keep the richer copy if the refresh only returned the light
+              // dashboard payload and would otherwise erase passage details.
               return previous;
             }
 
@@ -167,6 +169,8 @@ export default function SessionDetailsScreen({ route, navigation }: Props) {
 
     const currentId = sessionData?.id ?? sessionId;
     if (currentId) {
+      // Persist expand/text toggles per session so the user returns to the same
+      // reading state after navigating away and back.
       saveSessionUI(currentId, next);
     }
   };
@@ -656,6 +660,8 @@ function AttemptAudioPlayer({ url, title, styles, t }: { url?: string; title: st
         if (!status.isLoaded) return;
         
         if (status.durationMillis) {
+            // Drive the waveform fill and timer from playback status instead of
+            // a separate interval so UI progress stays in lockstep with audio.
             const p = status.positionMillis / status.durationMillis;
             setWaveFill(p);
             
@@ -869,6 +875,8 @@ function normalizeSession(payload: any): PracticeSession {
               status: isValidWordStatus(tok?.status) ? tok.status : "correct",
             }))
           : [],
+        // Accept both frontend and backend naming variants so this screen can
+        // render saved sessions from different API shapes.
         userAudioUrl: p?.userAudioUrl ? `${p.userAudioUrl}` : (p?.user_audio ? `${p.user_audio}` : (p?.user_audio_url ? `${p.user_audio_url}` : undefined)),
         referenceAudioUrl: p?.referenceAudioUrl ? `${p.referenceAudioUrl}` : (p?.reference_audio_url ? `${p.reference_audio_url}` : undefined),
       }))

@@ -69,6 +69,8 @@ async def login(user: LoginRequest):
     if login is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Email or pass is incorrect")
     if not login.get("verified"):
+        # Trigger a fresh verification email on blocked login so the frontend
+        # can keep the user in the auth flow without a separate step
         service = EmailVerificationService(user.email)
         await service.email_verification()
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail={"code": "EMAIL_NOT_VERIFIED"})
@@ -82,6 +84,7 @@ def refresh(refresh_token: str):
 
 @router.get("/me")
 def me(current_user=Depends(get_current_user)):
+    # Return both the normalized email and the raw dependency payload
     return {"email": getattr(current_user, "email", None) if not isinstance(current_user, dict) else current_user.get("email"),
             "current_user": current_user}
 
@@ -141,6 +144,7 @@ def reset_password(payload: ResetPasswordRequest):
 
 @router.get("/reset_password_form")
 def reset_password_form(token: str):
+    # Serve a lightweight HTML form so reset links still work outside the app
     return HTMLResponse(f"""
         <html>
             <body style="font-family: Arial; max-width: 460px; margin: 60px auto; padding: 0 16px;">

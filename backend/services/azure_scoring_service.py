@@ -88,6 +88,8 @@ def _compare_phoneme_sequences(user_phonemes, ref_phonemes):
                     u_actual = user_actual[ui]
                     r_actual = ref_actual[ri]
 
+                    # Used because Azure's top phoneme can be slightly 
+                    # off while a close alternative phoneme appears in NBest
                     if u_actual in ref_nbest or r_actual in user_nbest:
                         continue  # close enough
 
@@ -131,6 +133,9 @@ def _is_severe_phoneme_mismatch(mismatched, user_phonemes, ref_phonemes):
         if item.get("ref_phoneme") is not None and item.get("user_phoneme") is not None
     )
 
+    # For short words:
+    # A single bad substitution can be the whole word,
+    # while the same count in a long word is less obvious
     if (len(mismatched) >= PHONEME_MISMATCH_MIN_COUNT and mismatch_ratio >= PHONEME_MISMATCH_RATIO_THRESHOLD):
         return True
     if substitution_count >= PHONEME_MISMATCH_MIN_COUNT:
@@ -731,6 +736,7 @@ class AzureScoringService:
                     continue
 
             if ref_phonemes and user_has_labels and ref_has_labels:
+                # Prefer phoneme-to-phoneme comparison when both sides have labels
                 mismatched = _compare_phoneme_sequences(user_phonemes, ref_phonemes)
                 if _is_severe_phoneme_mismatch(mismatched, user_phonemes, ref_phonemes):
                     self.mispronunciation_lst.append({
@@ -750,6 +756,7 @@ class AzureScoringService:
                 if replacement_word is not None:
                     used_replacement_counts[expected_word] = used_idx + 1
 
+                # If phoneme labels are missing, fall back to Azure's word-level classification
                 if error_type == "Mispronunciation":
                     self.mispronunciation_lst.append({
                         "expected": output["word"],
@@ -782,6 +789,8 @@ class AzureScoringService:
                     skipped_word.lower(), added_word.lower()
                 )
 
+                # A skipped word plus a phonetically similar added word is
+                # usually a substitution, not an omisssion plus insertion
                 if phonetic_match or jaro_score >= MISPRONUNCIATION_THRESHOLD:
                     self.mispronunciation_lst.append({
                         "expected": skipped_word,
@@ -893,6 +902,8 @@ class AzureScoringService:
             if not ref_duration:
                 continue
 
+            # Timing is only meaningful once the word is still considered the
+            # matched reference token after added/skipped reclassification
             ratio = int(user_duration) / int(ref_duration)
 
             if ratio < TIMING_TOO_SHORT_RATIO:

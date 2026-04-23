@@ -181,6 +181,8 @@ class CurrentUserService:
             release_conn(conn)
 
 def _password_policy_error(pw: str) -> Optional[str]:
+    # Keep password validation centralized so signup, change-password, and reset
+    # flows all have the same policy and return the same messages
     if pw is None:
         return "Password is required"
     if " " in pw:
@@ -237,6 +239,8 @@ class UserPasswordChangeService:
                 where_sql = "id = %s"
                 where_params = (uid,)
             else:
+                # Fall back to email when the auth dependency did not attach an
+                # id but still identified the user
                 where_sql = "email = %s"
                 where_params = (str(email).lower(),)
 
@@ -318,6 +322,8 @@ class UserDeleteAccountService:
                 if not ok:
                     return 0
 
+                # Remove user-owned custom passages first so account deletion
+                # does not leave user-authored reference content behind
                 cursor.execute(
                     "DELETE FROM reference_passages WHERE owner_user_id = %s AND source = 'user'",
                     (uid,)
@@ -368,6 +374,7 @@ class ResetPasswordService:
                 algorithms=[os.environ["ALGORITHM"]],
             )
 
+            # Verify the token type before treating the subject as a reset target
             if payload.get("type") != "password_reset":
                 return "Invalid reset token"
 

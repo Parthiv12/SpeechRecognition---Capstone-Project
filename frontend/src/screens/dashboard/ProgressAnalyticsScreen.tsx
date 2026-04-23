@@ -78,6 +78,8 @@ export default function ProgressAnalyticsScreen({ route }: Props) {
     const mostPracticedLanguage =
       [...builtLanguageStats].sort((a, b) => b.totalPassages - a.totalPassages)[0] ?? null;
 
+    // Centralize the headline metrics here so every card reads from the same
+    // snapshot instead of each section re-counting on its own
     return {
       totalSessions,
       totalPracticeMinutes,
@@ -579,6 +581,7 @@ function buildLanguageStats(sessions: PracticeSession[]) {
         entry.totalScore += passage.scorePercent ?? 0;
         entry.bestScore = Math.max(entry.bestScore, passage.scorePercent ?? 0);
 
+        // Only count session duration once per language/session pair
         if (!entry.sessionIds.has(session.id)) {
           entry.sessionIds.add(session.id);
           entry.totalDurationMin += session.durationMin ?? 0;
@@ -602,6 +605,7 @@ function buildLanguageStats(sessions: PracticeSession[]) {
       const fallbackPassageCount = session.passagesCount || 1;
 
       entry.totalPassages += fallbackPassageCount;
+      // Fall back to the session average when passage-level scores are missing
       entry.totalScore += (session.avgScorePercent ?? 0) * fallbackPassageCount;
       entry.bestScore = Math.max(entry.bestScore, session.avgScorePercent ?? 0);
 
