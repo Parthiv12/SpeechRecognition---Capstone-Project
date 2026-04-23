@@ -17,8 +17,8 @@ from backend.services.audio_preprocess_service import *
 # and final_score response handling.
 
 #Preprocesses user audio with FFMpeg
-#Aligns user audio with passage text
-#Sends user audio to gop service for scoring
+#Uses Microsoft Azure's Speech Pronunciation Assessment Tool for evaluation
+#Further refining of evaluation and scoring using custom algorithms and jellyfish library.
 router = APIRouter()
 
 @router.post("/new_evaluation")
