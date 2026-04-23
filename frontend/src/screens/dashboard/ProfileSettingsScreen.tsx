@@ -51,6 +51,7 @@ export default function ProfileSettingsScreen({
 
   const scheme = useColorScheme();
   const systemEnabled = preference === "system";
+  // Reflect the actual theme the app is using, even when the user toggles Match System
   const resolvedIsDark = systemEnabled ? scheme === "dark" : preference === "dark";
 
   const [email, setEmail] = useState("");
@@ -101,6 +102,7 @@ export default function ProfileSettingsScreen({
         console.log("GET /auth/me data:", res?.data);
 
         const e = res.data?.email;
+        // Only commit the fetched email while the screen is still mounted
         if (alive && typeof e === "string" && e.trim()) setEmail(e.trim());
       } catch (err: any) {
         console.log(
@@ -197,6 +199,7 @@ export default function ProfileSettingsScreen({
       }
 
       Alert.alert("Success", (res.data as any).message);
+      // Clear both values and touched flags so the form returns to a clean state after a password change.
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
@@ -307,6 +310,8 @@ const handleDeleteAccount = () => {
   setDeletePassword("");
   setDeletePasswordError(null);
   setShowDeletePassword(false);
+  // Open the modal in a clean state so an old failed attempt does not leak
+  // old password text or validation back into the next try
   setShowDeleteModal(true); // Added by Angelo
 };
 

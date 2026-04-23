@@ -61,6 +61,8 @@ def delete_session(session_id: int, current_user=Depends(get_current_user)):
 # Added by Angelo: Router for fetching session details
 @router.get("/sessions/{session_id}")
 def get_session_details(session_id: int, current_user=Depends(get_current_user)):
+    # Reuse the authenticated user object from the dependency so the service can
+    # enforce ownership before returning any session attempts or scores
     service = SessionDetailsService(current_user, session_id)
     return service.get_details()
 

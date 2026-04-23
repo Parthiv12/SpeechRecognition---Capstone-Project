@@ -107,6 +107,8 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps) {
         ? trophyLanguages[trophyLanguageIndex % trophyLanguages.length]
         : null;
 
+    // Keep the trophy card derived from the same session snapshot as the
+    // other summary cards so the dashboard header stays  consistent
     return {
       totalSessions: sessions.length,
       totalPassages: getTotalPassages(sessions),
@@ -579,6 +581,8 @@ function buildLanguageStats(sessions: PracticeSession[]) {
         const language = passage.languageTag || fallbackLanguage;
         if (language === "__ARCHIVED__") return;
 
+        // Count passage-level scores when we have them so mixed-language
+        // sessions still contribute to the correct trophy 
         const entry = languageMap.get(language) ?? {
           language,
           totalPassages: 0,
@@ -603,6 +607,8 @@ function buildLanguageStats(sessions: PracticeSession[]) {
     };
 
     entry.totalPassages += fallbackPassageCount;
+    // Older session payloads can only expose a session average, so use the same 
+    // logic average across the passage count to keep trophy math comparable
     entry.totalScore += (session.avgScorePercent ?? 0) * fallbackPassageCount;
     languageMap.set(fallbackLanguage, entry);
   });
