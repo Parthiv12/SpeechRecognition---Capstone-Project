@@ -1,8 +1,9 @@
-// NewSessionSetupScreen.tsx
+//NewSessionSetupScreen.tsx
 //New Session Setup Screen by Sarah
 //After creating the create new session button from the dashboard, it navigates to this screen.
 //The user will name their passage and select the language from a modal.
 //The selected language will filter available passages in the library. 
+//Angelo refactored the screen for dark mode
 import React, { useMemo, useState } from "react";
 import { View, Text, Pressable, TextInput, StyleSheet, Platform, Alert } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -17,7 +18,7 @@ import { useTheme } from "../../theme/useTheme";
 
 type Props = NativeStackScreenProps<AuthStackParams, "NewSessionSetup">;
 
-//For the session date
+// For the session date
 function formatDateLabel(d: Date) {
   return d.toLocaleDateString("en-US", {
     month: "long",
@@ -26,8 +27,7 @@ function formatDateLabel(d: Date) {
   });
 }
 
-//Language options- TODO: Implement for passage filtering later in library
-//Also, note to add a scroll if the list of languages grow
+// Language options, to be adjusted as languages are added
 const LANG_OPTIONS = [
   { label: "English", code: "EN" },
   { label: "Spanish", code: "ES" },
@@ -49,11 +49,9 @@ export default function NewSessionSetupScreen({ navigation }: Props) {
   const selectedLangLabel =
     LANG_OPTIONS.find((l) => l.code === languageCode)?.label ?? languageCode;
 
-  //Don't let the user continue if they never picked a name or language
+  // Don't let the user continue if they never picked a name or language
   const canContinue = sessionName.trim().length > 0 && !!languageCode;
 
-  //no longer immediately navigating to the library, reads access token and posts info to sessions table,
-  //then navigates with returned session Id -sarah
   const onStart = async () => {
   if (!canContinue || saving) return;
 

@@ -1,4 +1,12 @@
-// forgot password screen by Sarah
+// ForgotPasswordScreen.tsx
+// Handles the forgot password flow by validating the user's email,
+// Submitting a reset request to the backend, and showing non-revealing status feedback.
+//
+// Added by Sarah: implemented forgot password UI, validation, submission handling,
+// and safe user-facing messaging.
+// Angelo: added backend call to forgot password and implemented the backend forgot password
+// Angelo also added the dark theme to all screens
+
 import React, { useMemo, useState } from "react";
 import { KeyboardAvoidingView, Platform, Text, View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -19,22 +27,22 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
   const t = useTheme();
   const styles = useMemo(() => makeAuthStyles(t), [t]);
 
-  //email field is initially "untouched"
+  // Email field is initially "untouched"
   const [email, setEmail] = useState("");
   const [emailTouched, setEmailTouched] = useState(false);
  
-  //for live feedback
+  // For live feedback
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [hasSubmitted, setHasSubmitted] = useState(false);
 
-  //show live feedback afer the user has interacted with the field
+  // Show live feedback afer the user has interacted with the field
   const emailError = useMemo(() => {
     if (!emailTouched) return "";
     return validateEmail(email) ?? "";
   }, [email, emailTouched]);
 
-  //disable button if invalid format
+  // Disable button if invalid format
   const canSubmit = useMemo(() => {
     const err = validateEmail(email);
     return !err && email.trim().length > 0 && !isSubmitting && !hasSubmitted ;
