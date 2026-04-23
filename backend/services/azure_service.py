@@ -100,6 +100,8 @@ def _collect_asr_only_insertions(pa_words, asr_words):
         asr_block = asr_words[j1:j2]
 
         if tag == "insert":
+            # Plain ASR sometimes catches filler/extra words that pronunciation
+            # assessment omits entirely, so preserve them at the current slot
             for w in asr_block:
                 rescued.append((i1, w))
 
@@ -108,6 +110,8 @@ def _collect_asr_only_insertions(pa_words, asr_words):
             matched_all_pa = True
 
             for pa_word in pa_block:
+                # Walk the ASR block left-to-right so we only rescue words that
+                # appear between the closest pronunciation-assessment matches
                 match_idx = _find_next_similar_index(pa_word, asr_block, cursor)
 
                 if match_idx is None:
@@ -141,6 +145,8 @@ def _inject_rescued_insertions(final_words, rescued_insertions):
         err = _get_error_type(fw)
 
         if err != "Omission":
+            # Omission placeholders do not use an Azure word slot, so only
+            # advance the insertion cursor on words that came from speech
             if pa_pos in by_pos:
                 out.extend(by_pos.pop(pa_pos))
             out.append(fw)
@@ -421,6 +427,8 @@ class AzureService:
                     if tag == "equal":
                         final_words += recognized_words[j1:j2]
 
+                # Re-attach insertions the plain ASR pass saw even when Azure PA
+                # chose a cleaner alignment and dropped them from `recognized_words`.
                 rescued_insertions = _collect_asr_only_insertions(pa_words, actual_words)
                 if rescued_insertions:
                     print("RESCUED ASR-ONLY INSERTIONS:", rescued_insertions)
@@ -603,6 +611,8 @@ def combine_final_raw(final_words, raw_json):
                 azure_idx += 1
             else:
                 # Recovery if synthetic words or repeated tokens shifted alignment
+                # Keep insertion recovery local so repeated words do not jump too
+                # far forward and steal phoneme/duration data from later tokens
                 lookahead_limit = len(azure_words) if error_type != "Insertion" else min(azure_idx + 3, len(azure_words))
                 for k in range(azure_idx, lookahead_limit):
                     if _lower_raw(azure_words[k]) == word_text:
