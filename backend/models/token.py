@@ -1,7 +1,7 @@
 from pydantic import BaseModel
 from dotenv import load_dotenv
 from datetime import datetime, timedelta, timezone
-from jose import jwt, JWTError
+from jose import jwt
 import os
 
 #Entire file implemented by Ariq Chowdhury

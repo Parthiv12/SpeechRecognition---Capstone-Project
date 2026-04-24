@@ -209,7 +209,7 @@ class AzureService:
             tmp_dir = os.path.join("backend", "user_audio_upload", "tmp")
             os.makedirs(tmp_dir, exist_ok=True)
             content = self.__filebytes
-            print("SIZE OF RECORDING: ", len(content))
+            
             if len(content) < 2000:  
                 raise HTTPException(status_code=400, detail="Recording too short")
             tmp_name = f"{uuid.uuid4().hex}.{ext}"
@@ -251,10 +251,10 @@ class AzureService:
                 )
                 attempt_id = cursor.fetchone()[0]
                 conn.commit()
-                print("ATTEMPT ID: ", attempt_id)
+                
                 self.attempt_id = attempt_id
                 self._update_job(30)
-                print("UPDATED JOB TO 30")
+                
             self.processed = processed_abs_path
         except Exception as e:
             conn.rollback()
@@ -281,7 +281,7 @@ class AzureService:
         # provide a WAV file as an example. Replace it with your own.
         audio_config = speechsdk.audio.AudioConfig(filename=self.processed)
         reference_words = [w.strip(string.punctuation) for w in self.__reference_passage_text.lower().split()]
-        print("REFERENCE:", reference_words)
+        
 
         language = 'en-US' if (self.__lang or '').upper() == 'EN' else 'es-ES'
         asr_recognizer = speechsdk.SpeechRecognizer(
@@ -316,7 +316,7 @@ class AzureService:
         ]
         print("ACTUAL (ASR pass):", actual_words)
         self._update_job(65)
-        print("UPDATED JOB TO 65")
+       
         # create pronunciation assessment config, set grading system, granularity and if enable miscue based on your requirement.
         
         enable_miscue = True
@@ -335,7 +335,7 @@ class AzureService:
             pronunciation_config.enable_prosody_assessment()
 
         # Creates a speech recognizer using a file as audio input.
-        print("LANG: ", self.__lang)
+        
             
         speech_recognizer = speechsdk.SpeechRecognizer(speech_config=speech_config, language=language, audio_config=audio_config)
         
@@ -368,7 +368,6 @@ class AzureService:
             fluency_scores.append(pronunciation_result.fluency_score)
             prosody_scores.append(pronunciation_result.prosody_score)
             json_result = evt.result.properties.get(speechsdk.PropertyId.SpeechServiceResponse_JsonResult)
-            print("RAW JSON SAMPLE: ", json_result[:2000] if json_result else "NONE")
             if isinstance(json_result, bytes):
                 json_result = json_result.decode("utf-8")
             jo = json.loads(json_result, strict=False)
@@ -401,7 +400,6 @@ class AzureService:
         print("ACTUAL (PA backbone):", pa_words)
         print("ACTUAL (final):", actual_words)
         self._update_job(80)
-        print("UPDATED JOB TO 80")
         if enable_miscue:
             final_words = []
             if pa_words:
@@ -470,7 +468,6 @@ class AzureService:
             final_accuracy_scores.append(accuracy)
         accuracy_score = sum(final_accuracy_scores) / len(final_accuracy_scores) if final_accuracy_scores else 0.0
         # Re-calculate fluency score
-        fluency_score = sum([x * y for (x, y) in zip(fluency_scores, durations)]) / sum(durations)
         total_duration = sum(durations)
 
         if total_duration > 0:
@@ -487,11 +484,9 @@ class AzureService:
 
             
         if raw_results:
-            print("RAW RESULTS")
             ## Prints refined json, when scoring has been implemented this can be removed.
             output = combine_final_raw(final_words, raw_results[-1])
             self._update_job(95)
-            print("UPDATED JOB TO 95")
             scoring_service = AzureScoringService(
                 attempt_id=self.attempt_id,    
                 reference_passage_id=self.__reference_passage_id,
@@ -538,8 +533,13 @@ class AzureService:
                 )
             release_conn(conn)
             return result
+        print("No raw results from Azure — marking job as error")
+
+        if self.job_id:
+            self._update_job(80, "error")
 
         return None
+    
     
 # Added by Sarah: Update reference passage difficulty based on avg attempt scores 
 # allowing difficulty to adapt dynamically based on user performance.
@@ -576,10 +576,8 @@ def _update_reference_passage_difficulty(conn, reference_passage_id: int):
         if avg_score is None:
             return
 
-        print("AVG SCORE:", avg_score)
 
         new_difficulty = "easy" if avg_score >= 80 else "challenging"
-        print("NEW DIFFICULTY:", new_difficulty)
 
         cursor.execute(
             """
@@ -763,7 +761,7 @@ async def run_azure_on_reference(audio_path: str, reference_text: str, lang: str
         pronunciation_config.enable_prosody_assessment()
 
     language = "en-US" if (lang or "").upper() == "EN" else "es-ES"
-    print(f"REFERENCE AZURE: lang param={lang!r}, resolved={language}")
+    
 
     # ASR pass for storing reference transcript words
     asr_recognizer = speechsdk.SpeechRecognizer(
@@ -798,8 +796,6 @@ async def run_azure_on_reference(audio_path: str, reference_text: str, lang: str
         for w in text.split()
         if w.strip(string.punctuation)
     ]
-
-    print("REFERENCE ASR WORDS:", reference_asr_words)
 
     # Second pass: run Azure pronunciation assessment on the same reference audio
     # to collect scoring, phoneme, and raw result details

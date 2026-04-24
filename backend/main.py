@@ -1,8 +1,6 @@
-# main.py
 # Entry point of the SpeechMatch backend API.
 # Core structure implemented by Ariq.
-from typing import Union
-from fastapi import FastAPI, HTTPException, status, Depends
+from fastapi import FastAPI
 from fastapi.security import OAuth2PasswordBearer
 from backend.services.auth_service import *
 from backend.routers import auth, email, sessions, reference_passages, record, home, evaluation, ocr
@@ -10,7 +8,6 @@ from backend.models.models import *
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles 
 import os
-from backend.seed_base_passages import seed_base_passages
 
 #Implemented by Ariq Chowdhury
 app = FastAPI()
@@ -32,11 +29,7 @@ app.add_middleware(
     allow_headers=['*']
 )
 
-# Parthiv: Seed base passages on startup
-@app.on_event("startup")
-def startup_event():
-    print("Running base passage seeding...")
-    seed_base_passages()
+
 
 #Routes 
 app.include_router(auth.router, prefix='/auth')

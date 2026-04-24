@@ -3,7 +3,7 @@
 //After creating the create new session button from the dashboard, it navigates to this screen.
 //The user will name their passage and select the language from a modal.
 //The selected language will filter available passages in the library. 
-//Angelo refactored the screen for dark mode
+//Angelo refactored the screen for dark mode, and implemented checking for duplicate session titles
 import React, { useMemo, useState } from "react";
 import { View, Text, Pressable, TextInput, StyleSheet, Platform, Alert } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -66,7 +66,7 @@ export default function NewSessionSetupScreen({ navigation }: Props) {
       return;
     }
 
-    // Check existing sessions using the history endpoint
+    // Angelo added: check existing sessions using the history endpoint 
     const existingRes = await api.get("/sessions/history", {
       headers: { Authorization: `Bearer ${token}` },
     });

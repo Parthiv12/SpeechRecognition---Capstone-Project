@@ -428,7 +428,6 @@ class AzureScoringService:
             print("ERROR WHILE SELECTING AZURE REF AUDIO JSON: ", e)
         finally:
             release_conn(conn)
-            print("success")
 
     # Added by Sarah, to preserve the slot positions for the added words on the UI so the added words 
     # can be in the right place
@@ -604,15 +603,9 @@ class AzureScoringService:
     # Added by Ariq
     # Modified by Sarah to call the build_corrected_added_slot_map helper 
     def __added_skipped(self):
-        print("PASSED IN OUTPUT: ")
-
         insertion_slot_idx = 0
         raw_added_words = []
-
         for output in self.user_audio_json:
-            print("Word: ", output["word"])
-            print("Error: ", output['error_type'])
-
             # Insertions are extra spoken words, regardless of whether Azure
             # attached phoneme detail to that inserted token.
             if output['error_type'] == "Insertion":
@@ -642,14 +635,6 @@ class AzureScoringService:
                 self.added_amt = len(self.added_lst)
         
         self._build_corrected_added_slot_map()
-        print("unplaced added words: ", self.unplaced_added_words)
-        print("extra added fallback placement: ", self._get_unplaced_added_after_reference_index())
-        print("raw insertion slots: ", self.added_slots)
-        print("corrected insertion slot map: ", self.corrected_added_slots)
-        print("added words amt: ", self.added_amt)
-        print("added words: ", self.added_lst)
-        print("skipped words amt: ", self.skipped_amt)
-        print("skipped words: ", self.skipped_lst)
 
     # Added by Sarah: identidies substituted words using ASR alignment 
     # Note: added words (insertions) are handled separaetly in _asr_insertions() by Ariq
@@ -874,11 +859,6 @@ class AzureScoringService:
 
         self.added_lst = [w for w in self.added_lst if w not in reclassified_added]
         self.added_amt = len(self.added_lst)
-
-        print(f"After reclassification:")
-        print(f"Skipped ({self.skipped_amt}): {self.skipped_lst}")
-        print(f"Added ({self.added_amt}): {self.added_lst}")
-        print(f"Mispronounced ({self.mispronunciation_amt}): {self.mispronunciation_lst}")
     
     # Angelo
     def __timing_deviation(self):
@@ -932,8 +912,6 @@ class AzureScoringService:
             elif ratio > TIMING_TOO_LONG_RATIO:
                 self.timing_deviation_lst.append({"word": word_text, "detail": "too_long", "ratio": round(ratio, 3)})
                 self.timing_deviation_amt += 1
-
-        print(f"Timing deviation ({self.timing_deviation_amt}): {self.timing_deviation_lst}")
 
     # Added by sarah
     # Inserts the overall scoring summary for a user attempt into the final_score_azure table

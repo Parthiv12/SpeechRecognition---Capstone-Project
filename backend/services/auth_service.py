@@ -29,6 +29,7 @@ class UserRegistrationService:
     def register(self):
         return self.__register()
 
+    #Hashes password
     def __hash_pass(self):
         salt = bcrypt.gensalt()
         password = self.__user.password.strip().encode("utf-8")
@@ -70,6 +71,7 @@ class UserLoginService:
     def login(self):
         return self.__check_pass()
 
+    #Checks if given password matches hashed password using bcrypt library
     def __check_pass(self):
         conn = get_conn()
         try:
@@ -110,6 +112,8 @@ class UserLoginService:
             release_conn(conn)
         return None
 
+#Gets called when a users access token expires
+#Returns new access token
 class RefreshService:
     def __init__(self, refresh_token):
         self.__refresh_token = refresh_token
@@ -132,6 +136,7 @@ class RefreshService:
             "token_type": "bearer"
         }
 
+#Grabs current logged in user
 class CurrentUserService:
     def __init__(self, token):
         self.__token = token

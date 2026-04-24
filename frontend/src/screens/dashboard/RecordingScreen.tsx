@@ -5,10 +5,10 @@
 // Sarah refactored the footer and audio playback layout to ensure consistent layout behavior across screen sizes
 
 import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import { AppState, AppStateStatus, TouchableOpacity} from "react-native";
+import { AppState, AppStateStatus} from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { api } from "../../api";
-import { View, Text, ScrollView, StyleSheet, Pressable, Animated, Modal, ActivityIndicator, Alert, Platform, LayoutChangeEvent } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, Pressable, Modal, Alert, Platform, LayoutChangeEvent } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { AuthStackParams, PracticeSession } from "../../navigation/types";
@@ -135,20 +135,6 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
   }, [latestScore]);
 
   useEffect(() => {
-    // ### TESTING, can remove before final submission ###
-    console.log("Title: ", title);
-    console.log("Text: ", text);
-    console.log("reference uri: ", reference_audio_uri);
-    console.log("durationms: ", durationMs);
-    console.log("reference_passage_id: ", reference_passage_id);
-    console.log("Date: ", dateLabel);
-    console.log("Passage c: ", passageCount);
-    console.log("avgScore: ", avgScorePercent);
-    console.log("Score: ", score);
-    console.log("session id: ", sessionId);
-    console.log("lang code: ", languageCode);
-    console.log("Passage attempt: ", passageAttemptList);
-
     if (!API_URL) {
       throw new Error("API URL not configured, double check your frontend/.env");
     }
@@ -478,14 +464,9 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       return;
     }
     
-    try{
-      console.log("Handle single word play called: ", word_index);
+    try {
       const word = refWordMapRef.current[word_index];
-      console.log("Duration before div: ", word.duration);
-      console.log("Offset before div: ", word.offset);
-
       const uri = `${API_URL}${reference_audio_uri}`;
-      console.log("LOOKUP:", refWordMapRef.current[word_index]);
 
       const { sound } = await Audio.Sound.createAsync({ uri }, {shouldPlay: false});
       refSoundRef.current = sound;
@@ -520,7 +501,6 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       );
 
       const word_text = word.word_text;
-      console.log("REF WORD: ", offset, " ", duration, " ", word_text);
       
       setIsPlayingWord(true);
 
@@ -594,10 +574,6 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
         reference_passage_id: String(reference_passage_id),
       },
     });
-
-    console.log("upload finished");
-    console.log("response status:", response.status);
-    console.log("response headers:", response.headers);
     console.log("response body raw:", response.body);
 
     let data: any = null;
@@ -635,8 +611,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       Alert.alert("Recording Error", "Backend did not return job id.");
       setDoneEvaluation(true);
       return false;
-    }
-    console.log("JOB ID: ", jobId);    
+    }   
     let progress = 0;
     while (progress < 100) {
       await new Promise(r => setTimeout(r, 1000));
@@ -647,7 +622,29 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
         }
       });
 
+      // Sarah: Added lines 655 to 672 to fix uncaught no speech error. 
+      // This error is triggered in 3 cases:
+      // 1. Audio < 1 sec - done by Rico
+      // 2. Audio > 1 sec that has no speech
+      // 3. Audio that has no words in it and causes Azure to cancel naturally - something like "blehblehblehhh"
       const statusData = await statusRes.json();
+      if (statusData?.status === "error") {
+        setIsLoading(false);       
+        setDoneEvaluation(false);   
+
+        Alert.alert(
+          "Recording Error",
+          "Your recording is too short or has no detected speech. Please try again.",
+          [
+            {
+              text: "OK",
+              onPress: () => refresh(),
+            },
+          ]
+        );
+        return false;
+      }
+
       progress = statusData?.progress ?? 0;
       let msg = "Evaluating...";
 
@@ -760,20 +757,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
             status: "correct",
             word_index: i,
           }));
-      // TESTING
-      // console.log("---- NEXT TOKENS ----");
-      // (nextTokens as any[]).forEach((t: any, i: number) => {
-      //   console.log(
-      //     `[i=${i}] word="${t.word}" | status=${t.status} | word_index=${t.word_index}`
-      //   );
-      // });
-      
-      // console.log("---- SCORE WORDS ----");
-      // (scoreData.words as any[]).forEach((w: any, i: number) => {
-      //   console.log(
-      //     `[i=${i}] word="${w.word_text}" | word_index=${w.word_index}`
-      //   );
-      //   });
+    
      
 
     highlightPassage(nextWordResults);
@@ -786,7 +770,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
   // Ariq
   const handleRecord = async () => {
     if (recording) {
-      console.log("1. stopping recording...");
+      
       setRecording(false);
       stopAssess();
       await setAudioModeAsync({
@@ -796,24 +780,29 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       });
 
       await audioRecorder.stop();
-      console.log("2. recorder stopped");
-
       const uri = audioRecorder.uri;
-      console.log("3. recorder uri:", uri);
-
+      
       if (!uri) {
-        console.log("4. uri missing, aborting");
+        console.log("uri missing, aborting");
         return;
       }
 
-      console.log("5. validating/loading local audio first...");
+    
       const valid = await loadAudio(uri);
-      console.log("6. loadAudio valid before upload:", valid);
+      
 
       if (!valid) {
         console.log("7. loadAudio returned false before upload");
-        Alert.alert("Recording Error", "Recording too short.");
-        refresh();
+        Alert.alert(
+          "Recording Error",
+          "Your recording is too short or has no detected speech. Please try again.",
+          [
+            {
+              text: "OK",
+              onPress: () => refresh(),
+            },
+          ]
+        );
         return;
       }
 
@@ -822,9 +811,7 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       setDoneEvaluation(false);
       setCurrentWord(null);
 
-      console.log("AZURE Assessment...");
       const success = await azureEvaluation(uri);
-      console.log("9. azureEvaluation finished", success);
       
     } else {
         await setAudioModeAsync({
@@ -858,7 +845,6 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
   // loads user audio
   // Ariq
   const loadAudio = async (uri: string): Promise<boolean> => {
-    console.log("Inside load audio");
 
     await setAudioModeAsync({
       playsInSilentMode: true,
@@ -890,7 +876,6 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       setSeconds(seconds < 10 ? "0" + seconds : seconds.toString());
 
       if (audioDuration < 1000) {
-        console.log("recording duration before error: ", audioDuration);
         await setAudioModeAsync({
           playsInSilentMode: true,
           allowsRecording: true,
@@ -926,8 +911,6 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
       }
 
       setDuration(audioDuration);
-      //setDurationTotal((prev) => prev + audioDuration);  commented out summed recording length in case it conflicts with session duration -sarah
-      console.log("real duration: ", audioDuration);
       return true;
     }
 
@@ -976,7 +959,6 @@ export default function RecordingScreen({ navigation, route }: NavigationProp) {
         const p = status.positionMillis / status.durationMillis;
         setWaveFill(p);
         if (status.isLoaded && status.didJustFinish) {
-          console.log("Finished");
           setIsPlayingUser(false);
           stopTimer();
         }
